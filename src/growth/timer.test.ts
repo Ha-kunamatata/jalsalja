@@ -72,9 +72,9 @@ describe('focusProgress', () => {
 
 describe('shortMin', () => {
   it('uses hours from 60 minutes and rounds', () => {
-    expect(shortMin(45.4)).toBe('45m');
-    expect(shortMin(59.6)).toBe('1h');
-    expect(shortMin(126)).toBe('2.1h');
+    expect(shortMin(45.4)).toBe('45분');
+    expect(shortMin(59.6)).toBe('1시간');
+    expect(shortMin(126)).toBe('2.1시간');
   });
 });
 
