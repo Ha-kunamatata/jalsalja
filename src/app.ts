@@ -188,6 +188,8 @@ import {
   convertWishToGoal,
   selectLedgerCard,
   openCatSheet,
+  pickQuickCat,
+  setLedgerItemDate,
   closeCatSheet,
   openPaymentSheet,
   closePaymentSheet,
@@ -1322,6 +1324,12 @@ document.getElementById('ledger-day-items-list')?.addEventListener('click', (e) 
   const delBtn  = e.target.closest('.lday-del-btn');
   if (delBtn?.dataset.id) { deleteLedgerCurrentDayItem(delBtn.dataset.id); return; }
   // 줄 전체를 누르면 고치기
+  const fx = e.target.closest('[data-fixed-id]');
+  if (fx) {
+    const entry = (state.entries || []).find((x) => x.id === fx.dataset.fixedId);
+    if (entry) { closeLedgerDaySheet(); showForm(entry); }
+    return;
+  }
   const row = e.target.closest('.lday-edit-btn, .bs-tx-card');
   if (row?.dataset.id) openLedgerItemForm(null, row.dataset.id);
 });
@@ -1350,6 +1358,14 @@ document.getElementById('ledger-card-chips')?.addEventListener('click', (e) => {
 });
 document.getElementById('btn-ledger-item-save')?.addEventListener('click', () => {
   saveLedgerItem(); // _renderDaySheet() 내부에서 자동 갱신
+});
+document.getElementById('btn-ledger-item-more')?.addEventListener('click', () => saveLedgerItem({ keepOpen: true }));
+document.getElementById('ledger-item-date')?.addEventListener('change', (e) => setLedgerItemDate((e.target as HTMLInputElement).value));
+document.getElementById('bs-quick-cats')?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('button') as HTMLElement | null;
+  if (!b) return;
+  if (b.hasAttribute('data-qcat-all')) openCatSheet();
+  else if (b.dataset.qcat) pickQuickCat(b.dataset.qcat);
 });
 document.getElementById('btn-ledger-item-cancel')?.addEventListener('click', closeLedgerItemForm);
 document.getElementById('btn-ledger-item-delete')?.addEventListener('click', deleteCurrentLedgerItem);

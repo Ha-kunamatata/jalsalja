@@ -8,6 +8,7 @@ import { state } from '../state';
 import { buildForecast } from '../forecast';
 import { renderBudget } from './budget';
 import { getLedgerDay, getLedgerMonth, getLedgerYear } from './ledgerData';
+import { fixedForDate } from '../fixedSync';
 import { _renderHeatmap } from './report';
 
 export let currentLedgerYear = today().getFullYear();
@@ -301,23 +302,34 @@ function renderLedgerCalendar() {
 
   const { expense: monthExp, income: monthInc, dayMap } = getLedgerMonth(y, m);
   const spendDays = Object.keys(dayMap).length;
+  // 달력 칸은 고정 항목과 직접 기록을 합쳐 한 금액으로 보여준다 (날짜를 누르면 나눠서)
+  const fixedDay = {};
+  for (let day = 1; day <= totalDays; day++) {
+    const dk = dateKey(new Date(y, m, day));
+    let fe = 0, fi = 0;
+    for (const e of fixedForDate(state.entries || [], dk)) { if (e.type === 'income') fi += e.amount; else fe += e.amount; }
+    if (fe || fi) fixedDay[day] = { fe, fi };
+  }
+  const fixedExpSum = Object.values(fixedDay).reduce((t, v) => t + v.fe, 0);
+  const fixedIncSum = Object.values(fixedDay).reduce((t, v) => t + v.fi, 0);
 
   // 요약 상단 수치
   const te = document.getElementById('ledger-total-spend');
-  if (te) te.textContent = fmtShort(monthExp);
+  if (te) te.textContent = fmtShort(monthExp + fixedExpSum);
   const ti = document.getElementById('ledger-total-income');
-  if (ti) ti.textContent = fmtShort(monthInc);
+  if (ti) ti.textContent = fmtShort(monthInc + fixedIncSum);
   const tn = document.getElementById('ledger-total-net');
   if (tn) {
-    const net = monthInc - monthExp;
+    const net = (monthInc + fixedIncSum) - (monthExp + fixedExpSum);
     tn.textContent = fmtSigned(net);
     tn.style.color = net >= 0 ? 'var(--green2)' : 'var(--red2)';
   }
   const ae = document.getElementById('ledger-avg-spend');
   if (ae) ae.textContent = spendDays > 0 ? fmtShort(Math.round(monthExp / spendDays)) : '-';
 
-  // 달력 그리드
-  const maxDay = Math.max(...Object.values(dayMap), 1);
+  // 달력 그리드 (진하기도 고정 지출을 합친 금액 기준)
+  const dayTotal = (d) => (dayMap[d] || 0) + (fixedDay[d]?.fe || 0);
+  const maxDay = Math.max(...Object.keys({ ...dayMap, ...fixedDay }).map(dayTotal), 1);
   let html = '';
   for (let i = 0; i < startWd; i++) {
     html += '<div class="ledger-day empty"></div>';
@@ -330,24 +342,14 @@ function renderLedgerCalendar() {
     const isSelected = dk === _selectedLedgerDate;
     const numClass   = 'ledger-day-num' + (dow === 0 ? ' sun' : dow === 6 ? ' sat' : '');
 
-    const { expense: dayExp, income: dayInc } = getLedgerDay(dk);
+    const { expense: ledExp, income: ledInc } = getLedgerDay(dk);
+    const dayExp = ledExp + (fixedDay[day]?.fe || 0);
+    const dayInc = ledInc + (fixedDay[day]?.fi || 0);
     // 히트맵: 지출 많을수록 배경 진하게
     const heatPct = maxDay > 0 ? dayExp / maxDay : 0;
     const heatLevel = heatPct > 0.8 ? 4 : heatPct > 0.5 ? 3 : heatPct > 0.25 ? 2 : heatPct > 0 ? 1 : 0;
 
-    // 고정 항목 표시 (매월 반복 항목)
-    const fixedForDay = (state.entries || []).filter(e =>
-      e.repeat === '매월' && Math.min(Number(e.day) || 1, totalDays) === day &&
-      (!e.endMonth || parseInt(e.endMonth) >= yyyymm(new Date(y, m, 1)))
-    );
-    const fixedHtml = fixedForDay.slice(0, 2).map(e => {
-      const sign = e.type === 'income' ? '+' : '\u2212';
-      const amt = _cellAmt(e.amount || 0);
-      const cls = e.type === 'income' ? 'ledger-day-fixed-inc' : 'ledger-day-fixed-exp';
-      return `<div class="ledger-day-fixed ${cls}"><span class="ldf-pin" aria-label="고정"></span>${sign}${amt}</div>`;
-    }).join('');
-
-    const itemCount = (state.ledgerData?.[dk] || []).length;
+    const itemCount = (state.ledgerData?.[dk] || []).length + fixedForDate(state.entries || [], dk).length;
     html += `
       <div class="ledger-day ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''} ${heatLevel > 0 ? 'heat-' + heatLevel : ''}" data-dk="${dk}">
         <div class="ledger-day-top">
@@ -357,7 +359,6 @@ function renderLedgerCalendar() {
         <div class="ledger-day-amounts">
           ${dayExp > 0 ? `<div class="ledger-day-expense">\u2212${_cellAmt(dayExp)}</div>` : ''}
           ${dayInc > 0 ? `<div class="ledger-day-income">+${_cellAmt(dayInc)}</div>` : ''}
-          ${fixedHtml}
         </div>
       </div>
     `;

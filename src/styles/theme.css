@@ -1482,12 +1482,48 @@ body:not(.booting) #boot-splash .bs-icon { transform: scale(1.08); }
 
 /* 좁은 화면: 오늘 동그라미와 기록 개수 배지가 한 칸에 같이 들어가게 */
 @media (max-width: 380px) {
-  body[data-theme] .ledger-day { padding: 4px 3px; }
+  body[data-theme] .ledger-day { padding: 4px 2px; }
   body[data-theme] .ledger-day-top { gap: 1px; }
   body[data-theme] .ledger-day.today .ledger-day-num { min-width: 18px; height: 18px; padding: 0 3px; font-size: var(--fs-caption); }
   body[data-theme] .ledger-day-dot-count { flex-shrink: 0; }
+  body[data-theme] #page-ledger :is(.ledger-day-expense, .ledger-day-income) { letter-spacing: -0.06em; }
 }
 
 /* 가계부 달력: 진한 칸 위에서는 토, 일 색 대신 본문 색으로 (색 칸 위 파랑, 빨강 글자는 흐림) */
 body[data-theme] .ledger-day.heat-3 .ledger-day-num.sat, body[data-theme] .ledger-day.heat-3 .ledger-day-num.sun,
 body[data-theme] .ledger-day.heat-4 .ledger-day-num.sat, body[data-theme] .ledger-day.heat-4 .ledger-day-num.sun { color: var(--c-text); }
+
+/* ── 가계부 입력 창: 지출/수입 전환, 금액 읽기, 자주 쓰는 분류, 날짜, 계속 입력 ── */
+.bs-seg { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--c-surface2, var(--bg3)); gap: 2px; }
+.bs-seg-btn { min-width: 64px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--c-text3, var(--text3)); font: inherit; font-size: var(--fs-body); font-weight: 700; cursor: pointer; transition: background .15s, color .15s; }
+.bs-seg-btn.on { background: var(--c-surface, var(--bg2)); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.bs-seg-btn.expense.on { color: var(--c-neg, var(--red2)); }
+.bs-seg-btn.income.on { color: var(--c-pos, var(--green2)); }
+body[data-theme="dark"] .bs-seg-btn.on { background: var(--c-surface3); box-shadow: none; }
+.bs-amount-words { min-height: 18px; margin-top: 4px; font-size: var(--fs-label); font-weight: 600; color: var(--c-text3, var(--text3)); }
+body[data-theme] .bs-amount-underline { background: var(--c-line); height: 1px; }
+body[data-theme] .bs-amount-display.expense .bs-amount-value { color: var(--c-text); }
+body[data-theme] .bs-amount-display.income .bs-amount-value { color: var(--c-pos); }
+.bs-quick-cats { display: flex; gap: 6px; padding: 10px 22px 12px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--c-line, var(--border)); }
+.bs-quick-cats::-webkit-scrollbar { display: none; }
+.bs-qcat { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--c-line, var(--border)); background: var(--c-surface, transparent); color: var(--c-text2, var(--text2)); font: inherit; font-size: var(--fs-label); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.bs-qcat svg { width: 16px; height: 16px; flex-shrink: 0; }
+.bs-qcat.on { border-color: var(--c-accent); background: var(--c-accent-soft); color: var(--c-accent-text, var(--c-accent)); font-weight: 700; }
+.bs-qcat-all { color: var(--c-text3, var(--text3)); border-style: dashed; }
+.bs-info-row { padding-top: 11px; padding-bottom: 11px; }
+.bs-date-row { cursor: pointer; }
+.bs-date-input { flex: 1; min-width: 0; text-align: right; background: none; border: 0; outline: none; color: var(--c-text, var(--text)); font: inherit; font-size: var(--fs-body-sm); font-weight: 600; min-height: 24px; }
+.bs-confirm-two { display: flex; gap: 8px; }
+.bs-confirm-two .bs-confirm-btn { flex: 1.6; }
+.bs-more-btn { flex: 1; min-height: 52px; border-radius: 14px; border: 0; background: var(--c-surface2, var(--bg3)); color: var(--c-text, var(--text)); font: inherit; font-size: var(--fs-body); font-weight: 700; cursor: pointer; }
+.bs-more-btn[hidden] { display: none; }
+
+/* 날짜 창: 고정 항목과 직접 쓴 기록을 나눠서 */
+.bs-day-sec + .bs-day-sec { margin-top: 14px; }
+.bs-day-sec-head { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 4px 6px; font-size: var(--fs-label); font-weight: 700; color: var(--c-text2, var(--text2)); }
+.bs-day-sec-head span:last-child { font-variant-numeric: tabular-nums; color: var(--c-text3, var(--text3)); font-weight: 600; }
+.bs-day-sec-empty { padding: 14px 4px; font-size: var(--fs-body-sm); color: var(--c-text3, var(--text3)); }
+.bs-tx-fixed { cursor: pointer; }
+
+/* 화면 낭독기에만 읽히는 글자 */
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

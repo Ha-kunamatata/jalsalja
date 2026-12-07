@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { effectiveDay, dayDist, matchEntries, reviewEntries, findNewRecurring, settledThisMonth, nextDue } from './fixedSync';
+import { effectiveDay, dayDist, matchEntries, reviewEntries, findNewRecurring, settledThisMonth, nextDue, fixedForDate } from './fixedSync';
 import type { Card, Entry, LedgerData, LedgerItem } from './types';
 
 const today = new Date(2026, 11, 4); // 12/4
@@ -143,5 +143,19 @@ describe('settledThisMonth', () => {
     const l: LedgerData = {};
     add(l, '2026-12-02', { type: 'income', category: '월급', memo: '급여', amount: 3200000 });
     expect(settledThisMonth(l, [e], today).has('sal')).toBe(false);
+  });
+});
+
+describe('fixedForDate', () => {
+  const E = (o: Partial<Entry>): Entry => ({ id: 'x', name: 'n', type: 'expense', amount: 1000, day: 1, repeat: '매월', category: '기타', ...o } as Entry);
+  it('matches monthly items on their day, moving 31 to the last day of short months', () => {
+    const list = [E({ id: 'a', day: 5 }), E({ id: 'b', day: 31 }), E({ id: 'c', day: 5, repeat: '1회성' })];
+    expect(fixedForDate(list, '2026-12-05').map((e) => e.id)).toEqual(['a']);
+    expect(fixedForDate(list, '2026-11-30').map((e) => e.id)).toEqual(['b']);
+    expect(fixedForDate(list, '2026-12-30')).toEqual([]);
+  });
+  it('skips ended items', () => {
+    expect(fixedForDate([E({ day: 5, endMonth: '202611' })], '2026-12-05')).toEqual([]);
+    expect(fixedForDate([E({ day: 5, endMonth: '202612' })], '2026-12-05')).toHaveLength(1);
   });
 });

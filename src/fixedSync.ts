@@ -299,3 +299,14 @@ export function nextDue(e: Entry, today: Date, settled = false): Date {
   const y = t0.getFullYear(), m0 = t0.getMonth() + 1;
   return new Date(y, m0, effectiveDay(Number(e.day) || 1, y, m0));
 }
+
+/** 그 날짜(YYYY-MM-DD)에 오는 매월 고정 항목 (끝난 항목 빼고, 31일 항목은 짧은 달 말일로) */
+export function fixedForDate(entries: Entry[], dk: string): Entry[] {
+  const [y, m, d] = dk.split('-').map(Number);
+  if (!y || !m || !d) return [];
+  const ym = y * 100 + m;
+  return (entries || []).filter((e) =>
+    e.repeat === '매월' && (Number(e.amount) || 0) > 0 &&
+    effectiveDay(Number(e.day) || 1, y, m - 1) === d &&
+    (!e.endMonth || parseInt(e.endMonth, 10) >= ym));
+}
