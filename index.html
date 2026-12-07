@@ -794,7 +794,7 @@
 
 <nav class="bottom-nav" id="bottom-nav" style="display:none" aria-label="자금 메뉴">
   <button class="nav-btn active" data-page="home" aria-label="오늘"><div class="nav-indicator"></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span>오늘</span></button>
-  <button class="nav-btn" data-page="ledger" aria-label="기록"><div class="nav-indicator"></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg><span>기록</span></button>
+  <button class="nav-btn" data-page="ledger" aria-label="가계부"><div class="nav-indicator"></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg><span>가계부</span></button>
   <button class="nav-btn" data-page="report" aria-label="통계"><div class="nav-indicator"></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/></svg><span>통계</span></button>
   <button class="nav-btn" data-page="goals" aria-label="목표"><div class="nav-indicator"></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg><span>목표</span></button>
   <button class="nav-btn" data-page="assets" aria-label="자산"><div class="nav-indicator"></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7H5a2 2 0 010-4h13v4"/><path d="M3 5v14a2 2 0 002 2h15V7"/><circle cx="16" cy="14" r="1.5"/></svg><span>자산</span></button>
@@ -935,7 +935,11 @@
 
     <!-- 상단 바: 날짜 + OCR + 닫기 -->
     <div class="bs-top-bar">
-      <div id="ledger-item-sheet-title" class="bs-top-date"></div>
+      <div class="bs-seg" role="group" aria-label="지출 또는 수입">
+        <button type="button" class="bs-seg-btn expense on" id="ledger-type-expense" aria-pressed="true">지출</button>
+        <button type="button" class="bs-seg-btn income" id="ledger-type-income" aria-pressed="false">수입</button>
+      </div>
+      <div id="ledger-item-sheet-title" class="sr-only" aria-live="polite"></div>
       <div style="display:flex;align-items:center;gap:6px">
         <button type="button" class="bs-del-btn" id="btn-ledger-item-delete" hidden>삭제</button>
         <button type="button" class="bs-oneline-btn" id="btn-ledger-oneline">한 줄로</button>
@@ -953,33 +957,26 @@
         <span class="bs-amount-value" id="calc-display-value">0</span>
         <span class="bs-amount-unit">원</span>
       </div>
+      <div class="bs-amount-words" id="calc-amount-words" aria-hidden="true"></div>
       <div class="bs-amount-underline"></div>
     </div>
 
-    <!-- 분류 선택: 수입 / 지출 pill -->
-    <div class="bs-type-row">
-      <span class="bs-type-label">분류</span>
-      <div class="bs-type-pills">
-        <button class="bs-type-pill" id="ledger-type-income">수입</button>
-        <button class="bs-type-pill expense bs-type-active" id="ledger-type-expense">지출</button>
-      </div>
-    </div>
-
-    <div class="bs-rows-divider"></div>
+    <!-- 자주 쓰는 분류: 한 번에 고르기 -->
+    <div class="bs-quick-cats" id="bs-quick-cats" role="group" aria-label="자주 쓰는 분류"></div>
 
     <!-- 정보 행 (카테고리·거래처·결제수단) -->
     <div class="bs-info-rows">
       <button class="bs-info-row" id="btn-open-cat-sheet">
-        <span class="bs-info-label">카테고리</span>
+        <span class="bs-info-label">분류</span>
         <span class="bs-info-val">
           <span class="bs-cat-auto" id="bs-cat-auto" hidden></span><span id="bs-cat-icon"></span>&nbsp;<span id="bs-cat-label">기타</span>
           <svg class="bs-info-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
         </span>
       </button>
       <div class="bs-info-row bs-memo-row">
-        <span class="bs-info-label">메모</span>
+        <span class="bs-info-label">내용</span>
         <div style="flex:1;position:relative">
-          <input class="bs-memo-input" id="ledger-item-memo" type="text" placeholder="어디에 썼나요? (예: 스타벅스)" autocomplete="off" enterkeyhint="done" aria-label="메모">
+          <input class="bs-memo-input" id="ledger-item-memo" type="text" placeholder="어디에 썼나요? (예: 스타벅스)" autocomplete="off" enterkeyhint="done" aria-label="내용">
           <div id="memo-suggestions" class="memo-suggestions"></div>
         </div>
       </div>
@@ -990,11 +987,16 @@
           <svg class="bs-info-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
         </span>
       </button>
+      <label class="bs-info-row bs-date-row">
+        <span class="bs-info-label">날짜</span>
+        <input type="date" class="bs-date-input" id="ledger-item-date" aria-label="날짜">
+      </label>
     </div>
 
-    <!-- 확인 버튼 (전체폭 초록) -->
-    <div class="bs-confirm-wrap">
-      <button class="bs-confirm-btn" id="btn-ledger-item-save">확인</button>
+    <!-- 저장: 계속 입력(여러 건 연달아) + 저장 -->
+    <div class="bs-confirm-wrap bs-confirm-two">
+      <button type="button" class="bs-more-btn" id="btn-ledger-item-more">계속 입력</button>
+      <button type="button" class="bs-confirm-btn" id="btn-ledger-item-save">저장</button>
     </div>
 
     <!-- 숫자 패드 (4×4, 우측 연산자 열) -->

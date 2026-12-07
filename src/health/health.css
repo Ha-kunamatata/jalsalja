@@ -324,7 +324,9 @@ body.light-theme .space-switch { background: rgba(15,23,42,.05); border-color: r
 .cal-cell.l2, .sw.l2, .hm-cell.l2 { background: var(--hl-c2); }
 .cal-cell.l3, .sw.l3, .hm-cell.l3 { background: var(--hl-c3); }
 .cal-cell.l4, .sw.l4, .hm-cell.l4 { background: var(--hl-c4); }
-.cal-cell.l3 .cal-num, .cal-cell.l4 .cal-num, .cal-cell.l3 .cal-w, .cal-cell.l4 .cal-w { color: #fff; }
+.cal-cell.l2 .cal-w { color: var(--text); }
+.cal-cell.l3 .cal-num, .cal-cell.l3 .cal-w { color: var(--hl-on3, #fff); }
+.cal-cell.l4 .cal-num, .cal-cell.l4 .cal-w { color: var(--hl-on4, #fff); }
 .cal-cell.l0, .sw.l0 { box-shadow: inset 0 0 0 1px var(--border); }
 .cal-cell.l0.is-today { box-shadow: inset 0 0 0 2px var(--accent2); }
 .hl-cal-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 12px; font-size: var(--fs-caption); color: var(--text2); }
@@ -787,7 +789,8 @@ body.hl-resting.space-health #health-root { padding-bottom: 84px; }
 /* ── 기록 화면의 근력 운동 ── */
 .cal-lift { display: inline-flex; align-items: center; gap: 1px; font-size: .5938rem; font-weight: 800; line-height: 1; color: var(--hl-s2); font-variant-numeric: tabular-nums; }
 .cal-lift .hl-i { width: 10px; height: 10px; stroke-width: 2.6; }
-.cal-cell.l3 .cal-lift, .cal-cell.l4 .cal-lift { color: #fff; }
+.cal-cell.l3 .cal-lift { color: var(--hl-on3, #fff); }
+.cal-cell.l4 .cal-lift { color: var(--hl-on4, #fff); }
 .hl-cal-legend.lift { margin-top: 6px; gap: 4px; }
 .hl-cal-legend.lift .cal-lift { font-size: var(--fs-micro); margin: 0; }
 .hl-cal-legend.lift .cal-lift .hl-i { width: 12px; height: 12px; }

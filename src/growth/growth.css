@@ -19,9 +19,11 @@ body.light-theme {
   --hl-c0: var(--c-surface2, rgba(127,127,127,.08));
   --hl-c1: color-mix(in srgb, var(--gr) 22%, var(--c-surface, var(--bg2)));
   --hl-c2: color-mix(in srgb, var(--gr) 45%, var(--c-surface, var(--bg2)));
-  --hl-c3: color-mix(in srgb, var(--gr) 72%, var(--c-surface, var(--bg2)));
+  --hl-c3: color-mix(in srgb, var(--gr) 62%, var(--c-surface, var(--bg2)));
   --hl-c4: var(--gr);
 }
+/* 다크는 칸이 밝을수록 진한 글자가 잘 보여 3단계를 더 밝게 */
+body[data-theme="dark"] #page-growth { --hl-c3: color-mix(in srgb, var(--gr) 78%, var(--c-surface, var(--bg2))); }
 #growth-nav .nav-btn.active { color: var(--gr-text); }
 #growth-nav .nav-btn.active .nav-indicator { background: var(--gr); }
 

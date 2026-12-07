@@ -61,7 +61,7 @@ export function renderAssets() {
         <div class="asset-info">
           <div class="asset-name">${escapeHtml(a.name)}</div>
           <div style="display:flex;gap:6px;align-items:center;margin-top:3px">
-            <span class="purpose-tag" style="background:color-mix(in srgb, ${col} 14%, transparent);color:${col};border-color:transparent">${escapeHtml(a.purpose)}</span>
+            <span class="purpose-tag" style="background:color-mix(in srgb, ${col} 14%, transparent);color:color-mix(in srgb, ${col} 65%, var(--c-text, var(--text)));border-color:transparent">${escapeHtml(a.purpose)}</span>
             <span style="font-size:11px;color:var(--text3)">${escapeHtml(typeInfo.label)}</span>
           </div>
           ${a.memo ? `<div style="font-size:11px;color:var(--text3);margin-top:3px">${escapeHtml(a.memo)}</div>` : ''}
