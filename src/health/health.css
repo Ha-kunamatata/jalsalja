@@ -318,7 +318,7 @@ body.light-theme .space-switch { background: rgba(15,23,42,.05); border-color: r
 .cal-cell.is-today { box-shadow: inset 0 0 0 2px var(--accent2); }
 .cal-num { font-size: var(--fs-label); font-weight: 800; display: flex; align-items: center; gap: 1px; }
 .cal-mood { font-style: normal; font-size: .5625rem; }
-.cal-w { font-size: var(--fs-micro); color: var(--text2); min-height: 1em; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.cal-w { font-size: var(--fs-micro); color: var(--text2); min-height: 1em; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: clip; letter-spacing: -0.04em; }
 .cal-cell.l0, .sw.l0, .hm-cell.l0 { background: var(--hl-c0); }
 .cal-cell.l1, .sw.l1, .hm-cell.l1 { background: var(--hl-c1); }
 .cal-cell.l2, .sw.l2, .hm-cell.l2 { background: var(--hl-c2); }
@@ -799,7 +799,7 @@ body.hl-resting.space-health #health-root { padding-bottom: 84px; }
 .hl-lday-list li + li .hl-lday { border-top: 1px solid var(--border); border-radius: 0; }
 .hl-lday { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto 62px; align-items: center; gap: 8px; padding: 11px 8px; border: 0; background: none; border-radius: 12px; cursor: pointer; font: inherit; color: var(--text); text-align: left; font-variant-numeric: tabular-nums; }
 .hl-lday:hover { background: var(--bg3); border-radius: 12px; }
-.hl-lday .d { font-size: var(--fs-body-sm); }
+.hl-lday .d { font-size: var(--fs-body-sm); white-space: nowrap; }
 .hl-lday .s { font-size: var(--fs-body-sm); text-align: right; white-space: nowrap; }
 .hl-lday .s b { font-weight: var(--fw-heavy); }
 .hl-lday .s .hl-muted { font-size: var(--fs-caption); margin-left: 2px; }
