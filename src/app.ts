@@ -626,7 +626,7 @@ async function _checkNotifications() {
   const bigAmt = bigTomorrow ? bigTomorrow.expense - (bigTomorrow.est || 0) - loanTomorrow : 0;
   if (bigTomorrow && bigAmt >= 50000) {
     const names = bigTomorrow.events.filter(e => !e.loanId).slice(0, 2).map(e => e.name).join(', ');
-    send(`big_exp_${tomorrow.getDate()}`, '내일 큰 지출이 있어요', `${fmtShort(bigAmt)} — ${names}`);
+    send(`big_exp_${tomorrow.getDate()}`, '내일 큰 지출이 있어요', `${names}, ${fmtShort(bigAmt)}`);
   }
 
   // 5. 할부 종료 임박 (다음 달 마지막)

@@ -146,8 +146,8 @@ export function renderGoals() {
         </div>`;
       }
       if (g.targetDate && monthsLeft > 0)
-        return `<div style="font-size:11px;padding:7px 10px;border-radius:10px;background:${paceOk ? 'color-mix(in srgb, var(--green2) 8%, transparent)' : 'color-mix(in srgb, var(--red2) 8%, transparent)'};border:1px solid ${paceOk ? 'color-mix(in srgb, var(--green2) 20%, transparent)' : 'color-mix(in srgb, var(--red2) 20%, transparent)'};margin-bottom:8px">
-          현재 속도 ${fmtShort(actualMonthlySavings)}/월 ${paceOk ? '— 기한 내 달성 가능' : `— ${fmtShort(monthlyRequired - actualMonthlySavings)}/월 부족`}</div>`;
+        return `<div style="font-size:var(--fs-caption);padding:7px 10px;border-radius:10px;background:${paceOk ? 'color-mix(in srgb, var(--green2) 8%, transparent)' : 'color-mix(in srgb, var(--red2) 8%, transparent)'};border:1px solid ${paceOk ? 'color-mix(in srgb, var(--green2) 20%, transparent)' : 'color-mix(in srgb, var(--red2) 20%, transparent)'};margin-bottom:8px">
+          지금처럼 한 달 ${fmtShort(actualMonthlySavings)}씩이면 ${paceOk ? '기한 안에 모을 수 있어요' : `매달 ${fmtShort(monthlyRequired - actualMonthlySavings)}씩 모자라요`}</div>`;
       return '';
     })() : '';
 

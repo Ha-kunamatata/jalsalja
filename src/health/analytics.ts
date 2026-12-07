@@ -409,7 +409,7 @@ export function insights(h: HealthData, todayStr = D.today(), n = 4): { icon: st
     const goal = h.profile.waterGoal || 8;
     out.push({
       icon: 'drop',
-      text: `최근 7일 하루 평균 물 ${wa.toFixed(1)}잔(약 ${(wa * 0.25).toFixed(1)}L)을 마셨어요${wa >= goal ? ' — 목표 달성!' : `. 목표까지 ${(goal - wa).toFixed(1)}잔 부족해요.`}`,
+      text: `최근 7일 하루 평균 물 ${wa.toFixed(1)}잔(약 ${(wa * 0.25).toFixed(1)}L)을 마셨어요${wa >= goal ? '. 목표를 채웠어요.' : `. 목표까지 ${(goal - wa).toFixed(1)}잔 부족해요.`}`,
       tone: wa >= goal ? 'good' : undefined,
     });
   }

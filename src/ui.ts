@@ -2213,7 +2213,7 @@ export async function handleReceiptOCR(file) {
     }
 
     const filled = [result.amount > 0 ? '금액' : '', result.memo ? '메모' : '', result.date ? '날짜' : ''].filter(Boolean);
-    showBadge(`인식 완료 — ${filled.join(', ')} 자동입력`);
+    showBadge(`읽어서 ${filled.join(', ')}을 채웠어요`);
   } catch (err) {
     showBadge(`${err.message || 'OCR 실패'}`);
   } finally {
