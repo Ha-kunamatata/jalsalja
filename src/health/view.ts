@@ -579,7 +579,7 @@ function monthLiftCard(lifts: Map<string, T.DaySummary>, first: string, last: st
   const volume = days.reduce((a, [, x]) => a + x.volume, 0);
   const prs = days.reduce((a, [, x]) => a + x.prs, 0);
   const rows = days.map(([d, x]) => `<li><button type="button" class="hl-lday" data-hact="open-day" data-date="${d}">
-    <span class="d">${D.label(d)}</span>
+    <span class="d">${D.label(d).replace(/^\d+월 /, '')}</span>
     <span class="s"><b>${x.sets}</b>세트${x.volume > 0 ? `, ${vol(x.volume)}kg` : ''} <span class="hl-muted">${x.moves}종목</span></span>
     ${x.prs ? `<span class="hl-pr">${icon('trophy')}기록 ${x.prs}</span>` : '<span></span>'}
   </button></li>`).join('');
