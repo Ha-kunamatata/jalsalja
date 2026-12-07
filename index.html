@@ -402,8 +402,28 @@
       </div>
       <div id="ledger-cal-budget-bar" style="display:none;margin-bottom:10px"></div>
       <div id="ledger-cal-cat-strip" style="display:none;margin-bottom:10px"></div>
-      <div class="ledger-weekdays"><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="sat">토</div><div class="sun">일</div></div>
-      <div id="ledger-calendar-grid" class="ledger-calendar-grid"></div>
+      <div class="bs-seg ledger-mode-seg" role="group" aria-label="보기 방식">
+        <button type="button" class="bs-seg-btn on" data-lmode="cal" aria-pressed="true">달력</button>
+        <button type="button" class="bs-seg-btn" data-lmode="list" aria-pressed="false">내역</button>
+      </div>
+      <div id="ledger-cal-wrap">
+        <div class="ledger-weekdays"><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="sat">토</div><div class="sun">일</div></div>
+        <div id="ledger-calendar-grid" class="ledger-calendar-grid"></div>
+      </div>
+      <div id="ledger-list-wrap" hidden>
+        <div class="ledger-list-tools">
+          <label class="ledger-list-search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input type="search" id="ledger-list-q" placeholder="내용, 분류, 금액으로 찾기" aria-label="내역 검색" autocomplete="off">
+          </label>
+          <div class="ledger-list-filters" role="group" aria-label="종류">
+            <button type="button" class="bs-qcat on" data-lfilter="all" aria-pressed="true">전체</button>
+            <button type="button" class="bs-qcat" data-lfilter="expense" aria-pressed="false">지출</button>
+            <button type="button" class="bs-qcat" data-lfilter="income" aria-pressed="false">수입</button>
+          </div>
+        </div>
+        <div id="ledger-list-body"></div>
+      </div>
       <!-- 선택된 날짜 인라인 상세 패널 -->
       <div id="ledger-day-inline-panel" style="display:none"></div>
     </div>

@@ -75,6 +75,9 @@ import {
   setForecastFilter,
   setEntryFilter,
   changeLedgerMonth,
+  setLedgerMode,
+  setLedgerListQuery,
+  setLedgerListFilter,
   setLedgerSubTab,
   setLedgerStatsTab,
   renderLedgerStats,
@@ -1282,6 +1285,28 @@ document.getElementById('btn-lf-month-prev')?.addEventListener('click', () => sh
 document.getElementById('btn-lf-month-next')?.addEventListener('click', () => shiftLedgerForecastMonth(1));
 
 // 가계부 달력 월 이동
+// 달력 / 내역 보기
+document.querySelector('#page-ledger .ledger-mode-seg')?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('[data-lmode]') as HTMLElement | null;
+  if (b?.dataset.lmode) setLedgerMode(b.dataset.lmode);
+});
+document.getElementById('ledger-list-q')?.addEventListener('input', (e) => setLedgerListQuery((e.target as HTMLInputElement).value));
+document.querySelector('#page-ledger .ledger-list-filters')?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('[data-lfilter]') as HTMLElement | null;
+  if (b?.dataset.lfilter) setLedgerListFilter(b.dataset.lfilter);
+});
+document.getElementById('ledger-list-body')?.addEventListener('click', (e) => {
+  const row = (e.target as HTMLElement).closest('.bs-tx-card') as HTMLElement | null;
+  if (!row) return;
+  if (row.dataset.fixedId) {
+    const entry = (state.entries || []).find((x) => x.id === row.dataset.fixedId);
+    if (entry) showForm(entry);
+  } else if (row.dataset.id && row.dataset.dk) openLedgerItemForm(row.dataset.dk, row.dataset.id);
+});
+document.getElementById('ledger-list-body')?.addEventListener('keydown', (e) => {
+  const t = e.target as HTMLElement;
+  if ((e.key === 'Enter' || e.key === ' ') && t.classList?.contains('bs-tx-card')) { e.preventDefault(); t.click(); }
+});
 document.getElementById('btn-ledger-prev')?.addEventListener('click', () => changeLedgerMonth(-1));
 document.getElementById('btn-ledger-next')?.addEventListener('click', () => changeLedgerMonth(1));
 

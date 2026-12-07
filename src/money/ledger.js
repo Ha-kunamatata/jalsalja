@@ -3,13 +3,15 @@
 // ════════════════════════════════════════════════════════
 import { monthEndProjection } from '../projection';
 import { LEDGER_CAT_COLORS } from '../config';
-import { today, dateKey, yyyymm, p2, fmtShort, fmtSigned, escapeHtml } from '../utils';
+import { today, dateKey, yyyymm, p2, fmtShort, fmtSigned, fmtFull, escapeHtml } from '../utils';
 import { state } from '../state';
 import { buildForecast } from '../forecast';
 import { renderBudget } from './budget';
 import { getLedgerDay, getLedgerMonth, getLedgerYear } from './ledgerData';
 import { fixedForDate } from '../fixedSync';
 import { _renderHeatmap } from './report';
+import { catIcon } from './icons';
+import { buildMonthList } from './ledgerList';
 
 export let currentLedgerYear = today().getFullYear();
 export let currentLedgerMonth = today().getMonth();
@@ -366,6 +368,79 @@ function renderLedgerCalendar() {
 
   const grid = document.getElementById('ledger-calendar-grid');
   if (grid) grid.innerHTML = html;
+  _applyLedgerMode();
+  if (_ledgerMode === 'list') renderLedgerList();
+}
+
+// ── 달력 / 내역 보기 ────────────────────────────────────
+let _ledgerMode = 'cal'; // 'cal' | 'list'
+let _listQ = '';
+let _listFilter = 'all';
+try { if (localStorage.getItem('jalsalja_ledger_mode') === 'list') _ledgerMode = 'list'; } catch (_) {}
+
+function _applyLedgerMode() {
+  const cal = document.getElementById('ledger-cal-wrap');
+  const list = document.getElementById('ledger-list-wrap');
+  if (cal) cal.hidden = _ledgerMode !== 'cal';
+  if (list) list.hidden = _ledgerMode !== 'list';
+  document.querySelectorAll('#page-ledger [data-lmode]').forEach((b) => {
+    const on = b.dataset.lmode === _ledgerMode;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  document.querySelectorAll('#page-ledger [data-lfilter]').forEach((b) => {
+    const on = b.dataset.lfilter === _listFilter;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+
+export function setLedgerMode(mode) {
+  _ledgerMode = mode === 'list' ? 'list' : 'cal';
+  try { localStorage.setItem('jalsalja_ledger_mode', _ledgerMode); } catch (_) {}
+  _applyLedgerMode();
+  if (_ledgerMode === 'list') renderLedgerList();
+}
+
+export function setLedgerListQuery(q) { _listQ = q || ''; renderLedgerList(); }
+export function setLedgerListFilter(f) { _listFilter = f || 'all'; _applyLedgerMode(); renderLedgerList(); }
+
+const _WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+export function renderLedgerList() {
+  const body = document.getElementById('ledger-list-body');
+  if (!body) return;
+  const y = currentLedgerYear, m = currentLedgerMonth;
+  const res = buildMonthList(state.entries || [], state.ledgerData || {}, y, m, { q: _listQ, filter: _listFilter });
+  const searching = !!_listQ.trim() || _listFilter !== 'all';
+  if (!res.groups.length) {
+    body.innerHTML = `<div class="ledger-list-empty">${searching ? '찾는 기록이 없어요' : `${m + 1}월 기록이 아직 없어요`}</div>`;
+    return;
+  }
+  const cardMap = {};
+  (state.cards || []).forEach((c) => { cardMap[c.id] = c.name; });
+  const todayKey = dateKey(today());
+  const sums = (e, i) => [e ? `<span class="red">\u2212${fmtShort(e)}</span>` : '', i ? `<span class="green">+${fmtShort(i)}</span>` : ''].filter(Boolean).join(' ');
+  const head = searching
+    ? `<div class="ledger-list-sum">${res.count}건 ${sums(res.expense, res.income)}</div>`
+    : '';
+  body.innerHTML = head + res.groups.map((g) => {
+    const d = new Date(y, m, +g.dk.slice(8, 10));
+    const label = `${d.getDate()}일 ${_WD[d.getDay()]}요일${g.dk === todayKey ? ', 오늘' : ''}`;
+    const rows = g.rows.map((r) => {
+      const sign = r.type === 'expense' ? '\u2212' : '+';
+      const meta = r.kind === 'F'
+        ? `매월 고정, ${escapeHtml(r.category)}`
+        : escapeHtml(r.category) + (r.cardId && cardMap[r.cardId] ? `, ${escapeHtml(cardMap[r.cardId])}` : '');
+      const attrs = r.kind === 'F' ? `data-fixed-id="${escapeHtml(r.id)}"` : `data-id="${escapeHtml(r.id)}" data-dk="${g.dk}"`;
+      return `<div class="bs-tx-card${r.kind === 'F' ? ' bs-tx-fixed' : ''}" ${attrs} role="button" tabindex="0" aria-label="${escapeHtml(r.name)} ${fmtFull(r.amount)} 고치기">
+        ${catIcon(r.category, r.name, r.type)}
+        <div class="bs-tx-body"><div class="bs-tx-name">${escapeHtml(r.name)}</div><div class="bs-tx-meta"><span class="bs-tx-cat">${meta}</span></div></div>
+        <div class="bs-tx-right"><span class="bs-tx-amount ${r.type === 'expense' ? 'red' : 'green'}">${sign}${fmtShort(r.amount)}</span></div>
+      </div>`;
+    }).join('');
+    return `<section class="ledger-list-day"><div class="ledger-list-day-head"><span>${label}</span><span class="ledger-list-day-sum">${sums(g.expense, g.income)}</span></div>${rows}</section>`;
+  }).join('');
 }
 
 export function renderLedgerStats() {
