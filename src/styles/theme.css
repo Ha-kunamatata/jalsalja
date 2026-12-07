@@ -569,7 +569,8 @@ body[data-theme] .ledger-day.heat-1 { background: color-mix(in srgb, var(--c-acc
 body[data-theme] .ledger-day.heat-2 { background: color-mix(in srgb, var(--c-accent) 13%, var(--c-surface2)); }
 body[data-theme] .ledger-day.heat-3 { background: color-mix(in srgb, var(--c-accent) 20%, var(--c-surface2)); }
 body[data-theme] .ledger-day.heat-4 { background: color-mix(in srgb, var(--c-accent) 28%, var(--c-surface2)); border-color: transparent; }
-body[data-theme] .ledger-day-dot-count { background: var(--c-text); color: var(--c-bg); }
+body[data-theme] .ledger-day-dot-count,
+body[data-theme] .ledger-day.today .ledger-day-dot-count { background: var(--c-text); color: var(--c-bg); }
 body[data-theme] .ldf-pin { background: var(--c-surface3); color: var(--c-text3); }
 body[data-theme] .ledger-day-fixed { color: var(--c-text3); font-family: var(--ff); }
 
@@ -1473,4 +1474,12 @@ body:not(.booting) #boot-splash { opacity: 0; visibility: hidden; pointer-events
 body:not(.booting) #boot-splash .bs-icon { transform: scale(1.08); }
 @media (prefers-reduced-motion: reduce) {
   #boot-splash, #boot-splash .bs-icon { transition: none; }
+}
+
+/* 좁은 화면: 오늘 동그라미와 기록 개수 배지가 한 칸에 같이 들어가게 */
+@media (max-width: 380px) {
+  body[data-theme] .ledger-day { padding: 4px 3px; }
+  body[data-theme] .ledger-day-top { gap: 1px; }
+  body[data-theme] .ledger-day.today .ledger-day-num { min-width: 18px; height: 18px; padding: 0 3px; font-size: var(--fs-caption); }
+  body[data-theme] .ledger-day-dot-count { flex-shrink: 0; }
 }

@@ -779,9 +779,10 @@ export function changeLedgerMonth(diff) {
   if (_ledgerSubTab === 'stats') renderLedgerStats();
 }
 
-/** 달력 칸처럼 좁은 곳의 금액: 1만 원 이상은 '6.5만'처럼 줄인다 */
+/** 달력 칸처럼 좁은 곳의 금액: 1만 원 이상은 '6.5만', 천 원 이상은 '5천'처럼 줄인다 */
 function _cellAmt(n) {
   if (n >= 100000) return `${Math.round(n / 10000)}만`;
-  if (n >= 10000) return `${(Math.round(n / 1000) / 10).toString()}만`;
+  if (n >= 9500) return `${(Math.round(n / 1000) / 10).toString()}만`;
+  if (n >= 1000) return `${Math.round(n / 1000)}천`;
   return n.toLocaleString('ko-KR');
 }
