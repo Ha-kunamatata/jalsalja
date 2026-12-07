@@ -20,7 +20,7 @@ body[data-theme="warm"] {
   --c-text: #1F2420; --c-text2: #4F574F; --c-text3: #62685F; --c-text4: #B3B7B0;
   --c-brand: #167F52; --c-accent: #167F52; --c-on-accent: #F6F3EE; --c-accent-soft: #E1F1E8; --c-accent-text: #14784D;
   --c-pos: #2F7A55; --c-neg: #A84A37; --c-warn: #94600F; --c-info: #3E6C9E;
-  --c-hero: #14784D; --c-hero-text: #F6F3EE; --c-hero-sub: rgba(246,243,238,.88); --c-hero-warn: #F0CD8A; --c-hero-pos: #E8C27A;
+  --c-hero: #14784D; --c-hero-text: #F6F3EE; --c-hero-sub: rgba(246,243,238,.96); --c-hero-warn: #FFDDA6; --c-hero-pos: #FAEBC8;
   --c-hero-track: rgba(246,243,238,.22); --c-hero-bar: #E8C27A; --c-hero-line: rgba(246,243,238,.14);
   --c-nav: rgba(255,253,249,.94); --c-seg: #EBE6DD; --c-seg-on: #FFFDF9;
   --c-shadow: 0 1px 2px rgba(60,50,30,.04);
@@ -682,7 +682,11 @@ body[data-theme] {
   --hl-c2: color-mix(in srgb, var(--c-accent) 45%, var(--c-surface));
   --hl-c3: color-mix(in srgb, var(--c-accent) 70%, var(--c-surface));
   --hl-c4: var(--c-accent);
+  /* 진한 칸 위 글자: 밝은 테마는 3단계에 진한 글자, 4단계에 흰 글자. 다크는 칸이 밝아 둘 다 진한 글자 */
+  --hl-on3: var(--c-text);
+  --hl-on4: #fff;
 }
+body[data-theme="dark"] { --hl-on3: #0B0C0F; --hl-on4: #0B0C0F; }
 body[data-theme] .ring-bg { stroke: var(--c-surface3); }
 
 /* 배지: 받은 것과 다음 목표만 먼저 */
@@ -1483,3 +1487,7 @@ body:not(.booting) #boot-splash .bs-icon { transform: scale(1.08); }
   body[data-theme] .ledger-day.today .ledger-day-num { min-width: 18px; height: 18px; padding: 0 3px; font-size: var(--fs-caption); }
   body[data-theme] .ledger-day-dot-count { flex-shrink: 0; }
 }
+
+/* 가계부 달력: 진한 칸 위에서는 토, 일 색 대신 본문 색으로 (색 칸 위 파랑, 빨강 글자는 흐림) */
+body[data-theme] .ledger-day.heat-3 .ledger-day-num.sat, body[data-theme] .ledger-day.heat-3 .ledger-day-num.sun,
+body[data-theme] .ledger-day.heat-4 .ledger-day-num.sat, body[data-theme] .ledger-day.heat-4 .ledger-day-num.sun { color: var(--c-text); }
