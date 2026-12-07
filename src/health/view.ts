@@ -752,13 +752,13 @@ export function viewGoals(h: HealthData, ui: UIState, syncText: string) {
     if (gc.p < 0.5 && gc.needPerWeek < -1) facts.push(['속도 점검', '<span class="hl-muted">주 1kg 넘게 빼야 해서 무리예요. 목표일을 미뤄 보세요</span>']);
   }
   if (proj && !proj.insufficient) {
-    facts.push(['최근 4주 추세', `주 ${signed(proj.perWeek, 2)}kg${proj.perWeekLo != null ? ` <span class="hl-muted">(${signed(proj.perWeekLo, 1)}~${signed(proj.perWeekHi, 1)})</span>` : ''}`]);
+    facts.push(['최근 4주 추세', `주 ${signed(proj.perWeek, 2)}kg${proj.perWeekLo != null ? ` <span class="hl-muted">(${signed(proj.perWeekLo, 1)}에서 ${signed(proj.perWeekHi, 1)} 사이)</span>` : ''}`]);
     if (proj.plateau && !proj.reached) facts.push(['정체기', '최근 3주 변화가 오차 범위 안이에요 <span class="hl-muted">몸이 적응하는 시기라 2~3주 꾸준히 하면 다시 움직여요</span>']);
     if (proj.reached) facts.push(['예상', '<span class="good-text">목표 도달</span>']);
     else if (proj.wrongWay) facts.push(['예상', '지금 추세는 목표와 반대 방향이에요']);
     else if (proj.date) {
       const range = proj.dateEarly && proj.dateEarly !== proj.date
-        ? `${D.full(proj.dateEarly)} ~ ${proj.dateLate ? D.full(proj.dateLate) : '더 늦어질 수도'}`
+        ? `${D.full(proj.dateEarly)} ~ ${proj.dateLate ? (proj.dateLate.slice(0, 4) === proj.dateEarly.slice(0, 4) ? D.label(proj.dateLate) : D.full(proj.dateLate)) : '더 늦어질 수도'}`
         : '';
       facts.push(['예상 도달일', `${D.full(proj.date)} <span class="hl-muted">${proj.days}일 후</span>`]);
       if (range) facts.push(['80% 범위', `<span class="hl-muted">${range}</span>`]);

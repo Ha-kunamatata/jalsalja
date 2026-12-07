@@ -370,7 +370,14 @@ export function renderReport() {
     netEl.innerHTML = '<div class="empty-state" style="padding:24px 0"><div class="empty-state-desc">수입이나 지출을 기록하면<br>최근 6개월 흐름을 보여 드려요</div></div>';
   } else if (netEl) {
     const isLight = document.body.classList.contains('light-theme');
-    const maxAmt = Math.max(...months.flatMap(m => [m.income, m.expense]), 1);
+    const rawMax = Math.max(...months.flatMap(m => [m.income, m.expense]), 1);
+    // 눈금은 딱 떨어지는 값으로: 4칸 × (1, 2, 2.5, 5 × 10^n)
+    const TICKS = 4;
+    const rough = rawMax / TICKS;
+    const mag = Math.pow(10, Math.floor(Math.log10(rough)));
+    const step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(v => v >= rough) || rough;
+    const maxAmt = step * TICKS;
+    const tickLabel = (v) => v >= 1e8 ? `${+(v / 1e8).toFixed(1)}억` : v >= 1e4 ? `${+(v / 1e4).toFixed(v % 1e4 ? 1 : 0)}만` : `${Math.round(v)}`;
     const W = 340, H = 220;
     const pT = 34, pR = 6, pB = 30, pL = 44; // 위쪽은 범례 자리
     const chartW = W - pL - pR;
@@ -390,14 +397,13 @@ export function renderReport() {
     let grid = `<line x1="${pL}" y1="${pT}" x2="${pL}" y2="${pT+chartH}" stroke="${axisCol}" stroke-width="1.5"/>`;
 
     // ── Y축 눈금 4개 + 가로 그리드 라인 ─────────────────
-    const TICKS = 4;
     for (let t = 1; t <= TICKS; t++) {
       const val = maxAmt * (t / TICKS);
       const y   = (pT + chartH - chartH * (t / TICKS)).toFixed(1);
       // 그리드 라인
       grid += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="${gridCol}" stroke-width="1" stroke-dasharray="3 4"/>`;
       // Y축 눈금 텍스트 (우측 정렬, 바와 겹치지 않음)
-      grid += `<text x="${pL - 5}" y="${(parseFloat(y) + 3.5).toFixed(1)}" text-anchor="end" font-size="10.5" fill="${labelCol}" font-family="${FONT}">${fmtShort(val)}</text>`;
+      grid += `<text x="${pL - 5}" y="${(parseFloat(y) + 3.5).toFixed(1)}" text-anchor="end" font-size="10.5" fill="${labelCol}" font-family="${FONT}">${tickLabel(val)}</text>`;
     }
 
     // ── 바 + 하단 이중 라벨 ──────────────────────────────
@@ -638,7 +644,7 @@ export function renderAnnualReview() {
   const top = m.topCats[0];
   contentEl.innerHTML = `
     <div class="ar-grid">
-      <div><span>쓴 돈</span><b>${fmtShort(m.spend)}</b></div>
+      <div><span>가계부에 쓴 돈</span><b>${fmtShort(m.spend)}</b></div>
       <div><span>기록한 날</span><b>${m.recordDays}일</b></div>
       <div><span>가장 많이 쓴 곳</span><b>${top ? escapeHtml(top.category) : '-'}</b></div>
       <div><span>가장 아낀 달</span><b>${m.bestMonth ? `${m.bestMonth.month}월` : '-'}</b></div>

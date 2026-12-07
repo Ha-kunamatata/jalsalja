@@ -363,7 +363,7 @@ function viewStudy(g: GrowthData, ui: UIState, t: string) {
     const m = A.minutesOn(g, d);
     const future = d > t;
     cells.push(`<button class="cal-cell l${future ? 0 : A.heatLevel(m, g.profile.dailyMin)} ${d === t ? 'is-today' : ''} ${d === ui.selDay ? 'sel' : ''}" data-gact="sel-day" data-date="${d}" ${future ? 'disabled' : ''} aria-label="${D.label(d)} ${m ? fm(m) : '기록 없음'}">
-      <span class="cal-num">${D.parse(d).getDate()}</span><span class="cal-w">${m ? shortMin(m) : ''}</span></button>`);
+      <span class="cal-num">${D.parse(d).getDate()}</span><span class="cal-w">${m ? `${Math.round(m)}분` : ''}</span></button>`);
   }
   const monthMin = A.minutesBetween(g, first, last);
   const studied = D.range(first, last < t ? last : t).filter((d) => A.minutesOn(g, d) > 0).length;
@@ -435,7 +435,7 @@ export function viewStats(g: GrowthData, ui: UIState, links: A.GrowthLink[]) {
     ${total ? `
     <section class="hl-card">
       <div class="hl-head"><h2>${icon('calendar')}요일별 평균</h2></div>
-      <div class="gr-wk" role="img" aria-label="요일별 하루 평균 공부 시간: ${wk.map((m, i) => `${'월화수목금토일'[i]} ${fm(Math.round(m))}`).join(', ')}">${wk.map((m, i) => `<div class="col"><span class="v">${m >= 1 ? shortMin(m) : ''}</span><span class="b" style="height:${(m / wkMax) * 100}%"></span><span class="l">${'월화수목금토일'[i]}</span></div>`).join('')}</div>
+      <div class="gr-wk" role="img" aria-label="요일별 하루 평균 공부 시간: ${wk.map((m, i) => `${'월화수목금토일'[i]} ${fm(Math.round(m))}`).join(', ')}">${wk.map((m, i) => `<div class="col"><span class="v">${m >= 1 ? `${Math.round(m)}분` : ''}</span><span class="b" style="height:${(m / wkMax) * 100}%"></span><span class="l">${'월화수목금토일'[i]}</span></div>`).join('')}</div>
       <p class="hl-hint">${weekdayNote(wk)}${best ? ` 타이머 기록으로 보면 <b>${best.hour}시~${(best.hour + 2) % 24}시</b>에 가장 많이 했어요 (${pct(best.share)}).` : ''}</p>
     </section>` : ''}
     ${links.length ? `
@@ -451,10 +451,10 @@ export function viewStats(g: GrowthData, ui: UIState, links: A.GrowthLink[]) {
     </section>`;
 }
 
-/** 좁은 자리용 짧은 시간: 1.5h, 40m */
+/** 좁은 자리용 짧은 시간: 1.5시간, 40분 */
 export function shortMin(m: number) {
   const r = Math.round(m);
-  return r >= 60 ? `${(r / 60).toFixed(1).replace(/\.0$/, '')}h` : `${r}m`;
+  return r >= 60 ? `${(r / 60).toFixed(1).replace(/\.0$/, '')}시간` : `${r}분`;
 }
 
 function weekdayNote(wk: number[]) {
