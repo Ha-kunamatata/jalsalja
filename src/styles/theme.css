@@ -1524,6 +1524,23 @@ body[data-theme] .bs-amount-display.income .bs-amount-value { color: var(--c-pos
 .bs-day-sec-head span:last-child { font-variant-numeric: tabular-nums; color: var(--c-text3, var(--text3)); font-weight: 600; }
 .bs-day-sec-empty { padding: 14px 4px; font-size: var(--fs-body-sm); color: var(--c-text3, var(--text3)); }
 .bs-tx-fixed { cursor: pointer; }
+.ledger-mode-seg { display: flex; width: 100%; margin: 2px 0 12px; }
+.ledger-mode-seg .bs-seg-btn { flex: 1; min-height: 36px; }
+.ledger-mode-seg .bs-seg-btn.on { color: var(--c-text, var(--text)); }
+.ledger-list-tools { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.ledger-list-search { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--c-surface2, var(--bg3)); color: var(--c-text3, var(--text3)); }
+.ledger-list-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--c-text, var(--text)); font: inherit; font-size: var(--fs-body); }
+.ledger-list-search:focus-within { box-shadow: 0 0 0 2px var(--c-accent); }
+.ledger-list-filters { display: flex; gap: 6px; }
+.ledger-list-sum { padding: 6px 4px 2px; font-size: var(--fs-label); font-weight: 700; color: var(--c-text2, var(--text2)); font-variant-numeric: tabular-nums; }
+.ledger-list-sum span { margin-left: 6px; }
+.ledger-list-day { margin-top: 10px; }
+.ledger-list-day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--c-line, var(--border)); margin-bottom: 4px; font-size: var(--fs-label); font-weight: 700; color: var(--c-text2, var(--text2)); }
+.ledger-list-day-sum { display: flex; gap: 6px; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.ledger-list-day-sum .red, .ledger-list-sum .red { color: var(--c-neg, var(--red2)); }
+.ledger-list-day-sum .green, .ledger-list-sum .green { color: var(--c-pos, var(--green2)); }
+.ledger-list-empty { padding: 32px 8px; text-align: center; font-size: var(--fs-body-sm); color: var(--c-text3, var(--text3)); }
+#ledger-list-body .bs-tx-card { cursor: pointer; }
 
 /* 화면 낭독기에만 읽히는 글자 */
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
