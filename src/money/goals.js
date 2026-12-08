@@ -8,6 +8,43 @@ import { NON_SPENDING } from '../insights';
 import { goalOdds } from '../goalMath';
 import { fixedMatcher } from '../spendModel';
 import { emptyState } from '../emptyState';
+import { save } from '../state';
+import { showUndo } from './undoToast';
+import { toast } from '../utils';
+
+/** 목표 카드 안에서 금액 입력칸을 연다 */
+export function openGoalAdd(id) {
+  const row = document.querySelector(`.goal-add-row[data-add-row="${CSS.escape(id)}"]`);
+  if (!row) return;
+  row.innerHTML = `
+    <input class="goal-add-input" type="number" inputmode="numeric" min="1" placeholder="이번에 모은 돈" aria-label="이번에 모은 돈">
+    <button type="button" class="goal-add-ok" data-add-ok="${escapeHtml(id)}">더하기</button>
+    <button type="button" class="goal-add-cancel" data-add-cancel="1">취소</button>`;
+  const input = row.querySelector('input');
+  input?.focus();
+  input?.addEventListener('keydown', (e) => { if (e.key === 'Enter') commitGoalAdd(id); if (e.key === 'Escape') renderGoals(); });
+}
+
+/** 입력한 금액을 목표에 더한다 (실행 취소 가능) */
+export function commitGoalAdd(id) {
+  const g = (state.goals || []).find((x) => x.id === id);
+  const input = document.querySelector(`.goal-add-row[data-add-row="${CSS.escape(id)}"] input`);
+  if (!g || !input) return;
+  const amt = Math.round(Number(input.value) || 0);
+  if (amt <= 0) { toast('더할 금액을 적어 주세요'); input.focus(); return; }
+  if (amt > 100_000_000_000) { toast('한 번에 1,000억 원까지 넣을 수 있어요'); return; }
+  const before = g.savedAmount || 0;
+  const target = g.targetAmount || 0;
+  g.savedAmount = before + amt;
+  save();
+  renderGoals();
+  const reached = target > 0 && before < target && g.savedAmount >= target;
+  showUndo(reached ? `${fmtShort(amt)} 더해서 목표를 달성했어요!` : `${fmtShort(amt)} 더했어요`, () => {
+    g.savedAmount = before;
+    save();
+    renderGoals();
+  });
+}
 
 /**
  * 지난 n개월 동안 달마다 모은 돈 (가계부 기록이 있는 달만, 오래된 달부터).
@@ -207,6 +244,11 @@ export function renderGoals() {
           목표를 달성했어요. 정말 잘했어요!
         </div>
         ` : paceHtml ? paceHtml : ''}
+
+        <!-- 모은 돈 더하기 -->
+        <div class="goal-add-row" data-add-row="${g.id}">
+          <button type="button" class="goal-add-btn" data-add-id="${g.id}">+ 모은 돈 더하기</button>
+        </div>
 
         <!-- 공유 코드 -->
         <div class="goal-share-row" style="justify-content:space-between;align-items:center">

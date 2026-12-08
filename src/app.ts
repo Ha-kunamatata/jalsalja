@@ -65,6 +65,8 @@ import {
   renderLedger,
   renderReport,
   renderGoals,
+  openGoalAdd,
+  commitGoalAdd,
   renderAssets,
   renderBudget,
   renderReportCatModal,
@@ -1538,6 +1540,11 @@ document.getElementById('goals-list')?.addEventListener('click', (e) => {
   if (editBtn?.dataset.id) openGoalForm(editBtn.dataset.id);
   if (delBtn?.dataset.id) deleteGoal(delBtn.dataset.id);
   if (shareBtn?.dataset.shareId) generateGoalShareCode(shareBtn.dataset.shareId);
+  const addBtn = e.target.closest('.goal-add-btn');
+  if (addBtn?.dataset.addId) openGoalAdd(addBtn.dataset.addId);
+  const okBtn = e.target.closest('.goal-add-ok');
+  if (okBtn?.dataset.addOk) commitGoalAdd(okBtn.dataset.addOk);
+  if (e.target.closest('.goal-add-cancel')) renderGoals();
 });
 
 // 목표 공유
