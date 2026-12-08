@@ -13,6 +13,7 @@ service cloud.firestore {
     }
 
     // 개인 가계부 데이터: 본인만 읽기/쓰기
+    // (main, health, growth, 그리고 지난 해 거래를 나눠 담는 ledger-YYYY 문서가 모두 여기에 해당)
     match /users/{uid}/data/{doc} {
       allow read, write: if isSignedIn() && request.auth.uid == uid;
     }
@@ -59,7 +60,7 @@ service cloud.firestore {
         && request.auth.uid in resource.data.members;
     }
 
-    // 가계 공유 데이터: 해당 household의 멤버만 읽기/쓰기
+    // 가계 공유 데이터: 해당 household의 멤버만 읽기/쓰기 (main 과 ledger-YYYY)
     match /households/{code}/data/{doc} {
       allow read, write: if isSignedIn() && isHouseholdMember(code);
     }

@@ -17,6 +17,7 @@ import {
 } from 'firebase/auth';
 import { FIREBASE_CONFIG } from './config';
 import { toast, confirmDialog } from './utils';
+import { splitLedger, mergeLedger, daysOf, shardId, shardYear, shardsToWrite, stampOf, type LedgerDays } from './ledgerShards';
 
 const app = initializeApp(FIREBASE_CONFIG);
 const db = getFirestore(app);
@@ -87,11 +88,75 @@ export async function signOutUser(): Promise<void> {
   await signOut(auth);
 }
 
+// ── 가계부 연도별 나눔 저장 ───────────────────────────
+// main 문서에는 올해와 작년 거래만 두고, 더 오래된 해는 같은 컬렉션의 ledger-YYYY 문서에 둔다.
+// 규칙은 그대로다: users/{uid}/data/{doc}, households/{code}/data/{doc} 가 이미 같은 권한으로 덮는다.
+type ShardBook = {
+  known: Record<string, string>;   // 클라우드에 있는 해별 내용 지문
+  cache: Record<string, LedgerDays>; // 해별 거래 (마지막으로 읽거나 쓴 것)
+  prevYears: Set<string> | null;   // 지난번 저장 때 내 기록에 있던 오래된 해들
+  broken: boolean;                 // 연도 문서를 못 읽었으면 나누지 않고 예전처럼 통째로 저장
+};
+const shardBooks = new Map<string, ShardBook>();
+function bookFor(ref: DocumentReference): ShardBook {
+  const key = ref.parent.path;
+  let b = shardBooks.get(key);
+  if (!b) { b = { known: {}, cache: {}, prevYears: null, broken: false }; shardBooks.set(key, b); }
+  return b;
+}
+const shardRef = (ref: DocumentReference, year: string) => doc(ref.parent, shardId(year));
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** main 문서와 연도 문서를 함께 읽어 합친 모양으로 돌려준다. 문서가 하나도 없으면 null */
+async function readMerged(ref: DocumentReference): Promise<Record<string, unknown> | null> {
+  const book = bookFor(ref);
+  const snap = await getDoc(ref);
+  try {
+    const list = await getDocs(collection(db, ref.parent.path));
+    book.known = {};
+    book.cache = {};
+    for (const d of list.docs) {
+      const y = shardYear(d.id);
+      if (!y) continue;
+      const days = daysOf(d.data());
+      book.cache[y] = days;
+      book.known[y] = stampOf(days);
+    }
+    book.broken = false;
+  } catch (e) {
+    console.warn('지난 해 거래를 불러오지 못했어요:', e);
+    book.broken = true;
+  }
+  const main = snap.exists() ? snap.data() : null;
+  const hasShards = Object.values(book.cache).some((d) => Object.keys(d).length);
+  if (!main && !hasShards) return null;
+  return mergeLedger(main || {}, book.cache);
+}
+
+/** 나눠서 쓰기: 바뀐 해 문서를 먼저, main 문서를 마지막에 쓴다 */
+async function writeSplit(ref: DocumentReference, data: Record<string, unknown>): Promise<void> {
+  const book = bookFor(ref);
+  if (book.broken) { await setDoc(ref, data); return; }
+  const { main, years } = splitLedger(data, new Date().getFullYear());
+  const write = shardsToWrite(years, book.known);
+  // 비우기는 내 기록에서 사라진 해만 (다른 기기에서 온 해를 아직 안 받은 경우는 건드리지 않는다)
+  const now = new Set(Object.keys(years));
+  const empty = book.prevYears ? [...book.prevYears].filter((y) => !now.has(y) && y in book.known) : [];
+  await Promise.all([
+    ...Object.entries(write).map(([y, days]) => setDoc(shardRef(ref, y), { year: Number(y), days })),
+    ...empty.map((y) => setDoc(shardRef(ref, y), { year: Number(y), days: {} })),
+  ]);
+  for (const [y, days] of Object.entries(write)) { book.cache[y] = days; book.known[y] = stampOf(days); }
+  for (const y of empty) { book.cache[y] = {}; book.known[y] = stampOf({}); }
+  book.prevYears = now;
+  await setDoc(ref, main);
+}
+
 export async function saveToFirebase(data: unknown): Promise<boolean> {
   const ref = getRef();
   if (!ref) return true;
   try {
-    await setDoc(ref, data as Record<string, unknown>);
+    await writeSplit(ref, data as Record<string, unknown>);
     return true;
   } catch (e) {
     console.warn('저장 실패:', e);
@@ -103,8 +168,7 @@ export async function loadFromFirebase(): Promise<unknown> {
   const ref = getRef();
   if (!ref) return null;
   try {
-    const snap = await getDoc(ref);
-    return snap.exists() ? snap.data() : null;
+    return await readMerged(ref);
   } catch (e) {
     console.warn('불러오기 실패:', e);
     return null;
@@ -115,8 +179,34 @@ export function startSync(callback: (data: unknown) => void): void {
   const ref = getRef();
   if (!ref) return;
   if (unsubscribeSnapshot) unsubscribeSnapshot();
-  unsubscribeSnapshot = onSnapshot(ref, (snap) => {
-    if (snap.exists()) callback(snap.data());
+  const book = bookFor(ref);
+  let seq = 0;
+  unsubscribeSnapshot = onSnapshot(ref, async (snap) => {
+    if (!snap.exists()) return;
+    const my = ++seq;
+    const data = snap.data();
+    const stamps = isRecord(data.ledgerStamp) ? (data.ledgerStamp as Record<string, string>) : {};
+    // 새 방식으로 저장된 main 이면, 목록에서 빠진 해는 그 기기에서 다 지운 해다
+    // (ledgerStamp 가 없는 예전 버전 저장이면 가진 것을 그대로 둔다)
+    if (isRecord(data.ledgerStamp)) {
+      for (const y of Object.keys(book.cache)) if (!(y in stamps)) { book.cache[y] = {}; book.known[y] = stampOf({}); }
+    }
+    // 다른 기기가 바꾼 해만 다시 읽는다
+    const stale = Object.keys(stamps).filter((y) => stamps[y] !== book.known[y]);
+    if (stale.length) {
+      try {
+        const got = await Promise.all(stale.map((y) => getDoc(shardRef(ref, y))));
+        got.forEach((s, i) => {
+          const days = daysOf(s.data());
+          book.cache[stale[i]] = days;
+          book.known[stale[i]] = stampOf(days);
+        });
+      } catch (e) {
+        console.warn('지난 해 거래 동기화 오류:', e);
+      }
+    }
+    if (my !== seq) return; // 더 새로운 변경이 이미 들어왔다
+    callback(mergeLedger(data, book.cache));
   });
 }
 
@@ -195,7 +285,7 @@ export async function createHousehold(stateData: unknown): Promise<string | null
       createdAt: new Date().toISOString(),
     });
     const dataRef = doc(db, 'households', code, 'data', 'main');
-    await setDoc(dataRef, stateData as Record<string, unknown>);
+    await writeSplit(dataRef, stateData as Record<string, unknown>);
     localStorage.setItem('cashflow_household', code);
     return code;
   } catch (e) {
@@ -217,8 +307,7 @@ export async function joinHousehold(code: string): Promise<unknown> {
     const memberNames = [...new Set([...meta.memberNames, user.displayName || user.email || '알 수 없음'])];
     await setDoc(metaRef, { ...meta, members, memberNames });
     localStorage.setItem('cashflow_household', upper);
-    const dataSnap = await getDoc(doc(db, 'households', upper, 'data', 'main'));
-    return dataSnap.exists() ? dataSnap.data() : {};
+    return (await readMerged(doc(db, 'households', upper, 'data', 'main'))) || {};
   } catch (e) {
     console.warn('가계 참여 실패:', e);
     return null;
@@ -282,6 +371,11 @@ export async function initAuth(
 // ── 계정 삭제 (Play 정책: 앱 안에서 계정과 데이터를 지울 수 있어야 함) ──
 // 1) 실시간 동기화 중단  2) 가계 공유 정리(마지막 멤버면 공유 데이터까지 삭제)
 // 3) 내가 게시한 공유 목표 삭제  4) 개인 문서(가계부, 건강) 삭제  5) 인증 계정 삭제
+async function deleteShards(col: ReturnType<typeof collection>): Promise<void> {
+  const list = await getDocs(col);
+  await Promise.all(list.docs.filter((d) => shardYear(d.id)).map((d) => deleteDoc(d.ref)));
+}
+
 export type DeleteAccountResult = 'deleted' | 'cancelled' | 'failed';
 
 export async function deleteAccount(): Promise<DeleteAccountResult> {
@@ -306,6 +400,7 @@ export async function deleteAccount(): Promise<DeleteAccountResult> {
       if (metaSnap.exists()) {
         const members: string[] = metaSnap.data().members || [];
         if (members.length <= 1 && members.includes(user.uid)) {
+          await deleteShards(collection(db, 'households', hCode, 'data'));
           await deleteDoc(doc(db, 'households', hCode, 'data', 'main'));
           await deleteDoc(metaRef);
         } else {
@@ -317,6 +412,7 @@ export async function deleteAccount(): Promise<DeleteAccountResult> {
     const goals = await getDocs(query(collection(db, 'sharedGoals'), where('publisherUid', '==', user.uid)));
     await Promise.all(goals.docs.map((d) => deleteDoc(d.ref)));
 
+    await deleteShards(collection(db, 'users', user.uid, 'data'));
     await deleteDoc(doc(db, 'users', user.uid, 'data', 'main'));
     await deleteDoc(doc(db, 'users', user.uid, 'data', 'health'));
     await deleteDoc(doc(db, 'users', user.uid, 'data', 'growth'));
