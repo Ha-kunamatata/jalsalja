@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════
 // @ts-nocheck
 // 둘러보기 모드는 다른 모듈이 저장소를 읽기 전에 정해야 한다: 반드시 맨 처음
+import { initProfile } from './profile';
 import { isDemo, enterDemo, exitDemo } from './demo/mode';
 import './balanceMask';
 import { effectiveDay, settledThisMonth, matchEntries, nextDue } from './fixedSync';
@@ -775,6 +776,7 @@ initLockSettings();
 
 // 건강, 성장 공간 이벤트 바인딩 (로그인 전 1회)
 initSpaces();
+initProfile();
 initHub();
 initSealTips();
 initHealth();
@@ -857,6 +859,12 @@ if (!isDemo()) initAuth(
       settingsAvatar.innerHTML = user.photoURL
         ? `<img src="${escapeHtml(user.photoURL)}" alt="" referrerpolicy="no-referrer">`
         : (user.displayName || user.email || '?')[0].toUpperCase();
+    }
+    // 하단 프로필 탭은 사진이 있으면 사진으로
+    const mnAvatar = document.getElementById('mn-avatar');
+    if (mnAvatar) {
+      mnAvatar.innerHTML = user.photoURL ? `<img src="${escapeHtml(user.photoURL)}" alt="" referrerpolicy="no-referrer">` : '';
+      document.getElementById('main-nav')?.classList.toggle('has-photo', !!user.photoURL);
     }
 
     // 데이터 로드 (사용자 격리: 다른 계정이면 로컬 데이터 초기화)

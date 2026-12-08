@@ -1,0 +1,110 @@
+/* ════════════════════════════════════════════════════════
+   profile.css — 프로필 탭
+   ════════════════════════════════════════════════════════ */
+#page-profile {
+  max-width: 560px; word-break: keep-all; overflow-wrap: anywhere;
+  padding: calc(env(safe-area-inset-top, 0px) + 20px) 16px calc(100px + env(safe-area-inset-bottom, 0px));
+}
+#page-profile.active { animation: pfIn .22s ease-out both; }
+@keyframes pfIn { from { opacity: 0; } }
+.pf-hd { padding: 4px 4px 14px; }
+.pf-hd h1 { margin: 0; min-height: 44px; display: flex; align-items: center; font-size: var(--fs-display); font-weight: var(--fw-heavy, 800); letter-spacing: var(--ls-hero, -.8px); color: var(--text); }
+
+/* ── 프로필 카드: 명함처럼 ── */
+.pf-card {
+  position: relative; overflow: hidden; padding: 20px 18px 18px; border-radius: 24px;
+  background: var(--c-surface, var(--bg2)); border: 1px solid var(--c-line, var(--border)); box-shadow: var(--c-shadow, none);
+}
+.pf-card::before {
+  content: ''; position: absolute; inset: 0 0 auto 0; height: 4px;
+  background: linear-gradient(90deg, var(--sp-growth) 0 33.3%, var(--sp-money) 33.3% 66.6%, var(--sp-health) 66.6%);
+}
+.pf-card-top { display: flex; align-items: center; gap: 14px; }
+.pf-avatar {
+  flex: none; width: 64px; height: 64px; border-radius: 50%; overflow: hidden;
+  display: grid; place-items: center; font-size: 26px; font-weight: 800;
+  background: var(--c-accent-soft, var(--bg3)); color: var(--c-accent-text, var(--accent2));
+}
+.pf-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf-id { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.pf-id b { font-size: var(--fs-title-sm, 20px); font-weight: 800; letter-spacing: -.4px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-id small { font-size: var(--fs-label); color: var(--text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-edit {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--c-line, var(--border)); background: var(--c-surface2, var(--bg3)); color: var(--text2);
+  font: inherit; font-size: var(--fs-label); font-weight: 700; cursor: pointer;
+}
+.pf-edit:active { transform: scale(.96); }
+.pf-bio { margin: 14px 0 0; font-size: var(--fs-body); line-height: 1.55; color: var(--text); }
+button.pf-bio.empty {
+  display: block; width: 100%; text-align: left; padding: 12px 14px; border-radius: 14px; cursor: pointer;
+  border: 1px dashed var(--c-line, var(--border)); background: none; font: inherit; color: var(--text3);
+}
+.pf-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.pf-tags span { padding: 5px 10px; border-radius: 999px; font-size: var(--fs-label); font-weight: 700; background: var(--c-surface2, var(--bg3)); color: var(--text2); }
+.pf-seals { display: flex; gap: 6px; justify-content: flex-end; margin-top: 14px; opacity: .9; }
+
+/* 고치기 */
+.pf-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.pf-form label { min-width: 0; display: grid; gap: 6px; font-size: var(--fs-label); font-weight: 700; color: var(--text2); }
+.pf-form label small { font-weight: 500; color: var(--text3); }
+.pf-form input {
+  width: 100%; min-width: 0; box-sizing: border-box;
+  min-height: 46px; padding: 0 14px; border-radius: 12px; font: inherit; font-size: 16px; color: var(--text);
+  border: 1px solid var(--c-line, var(--border)); background: var(--c-bg, var(--bg));
+}
+.pf-form input:focus { outline: 2px solid var(--c-accent, var(--accent)); outline-offset: -1px; }
+.pf-form-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+.pf-btn { min-height: 44px; padding: 0 18px; border-radius: 12px; border: 0; font: inherit; font-weight: 800; cursor: pointer; background: var(--c-surface2, var(--bg3)); color: var(--text2); }
+.pf-btn.primary { background: var(--c-accent, var(--accent)); color: var(--c-on-accent, #fff); }
+
+.pf-since { margin: 14px 4px 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; font-size: var(--fs-body-sm); color: var(--text2); }
+.pf-since b { color: var(--text); font-weight: 800; }
+.pf-since small { flex-basis: 100%; font-size: var(--fs-caption); color: var(--text3); }
+
+/* ── 나의 기록 ── */
+.pf-sec { margin-top: 24px; }
+.pf-h { margin: 0 0 8px; padding: 0 4px; font-size: var(--fs-label); font-weight: 700; color: var(--text3); }
+.pf-rows { display: grid; gap: 8px; }
+.pf-row {
+  --sp: var(--c-accent);
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 20px; cursor: pointer;
+  font: inherit; color: var(--text); text-align: left;
+  border: 1px solid color-mix(in srgb, var(--sp) 14%, var(--c-line, var(--border)));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--sp) 7%, var(--c-surface, var(--bg2))) 0%, var(--c-surface, var(--bg2)) 60%);
+  transition: transform .16s ease;
+}
+.pf-row.sp-growth { --sp: var(--sp-growth); }
+.pf-row.sp-money { --sp: var(--sp-money); }
+.pf-row.sp-health { --sp: var(--sp-health); }
+.pf-row:active { transform: scale(.985); }
+.pf-row-seal { flex: none; }
+.pf-row-body { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.pf-row-body > b { font-size: var(--fs-body); font-weight: 800; }
+.pf-facts { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.pf-fact { display: grid; gap: 1px; }
+.pf-fact b { font-size: var(--fs-body-lg, 17px); font-weight: 800; letter-spacing: -.3px; font-variant-numeric: tabular-nums; color: var(--sp); }
+.pf-fact small { font-size: var(--fs-caption); color: var(--text3); }
+.pf-empty { font-size: var(--fs-label); color: var(--text3); }
+.pf-chev { flex: none; color: var(--text3); display: grid; place-items: center; }
+
+/* ── 메뉴 ── */
+.pf-menu { border-radius: 20px; overflow: hidden; background: var(--c-surface, var(--bg2)); border: 1px solid var(--c-line, var(--border)); }
+.pf-mi {
+  width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 14px 0 16px;
+  border: 0; border-top: 1px solid var(--c-line, var(--border)); background: none; cursor: pointer;
+  font: inherit; font-size: var(--fs-body); font-weight: 700; color: var(--text); text-decoration: none; text-align: left;
+}
+.pf-mi:first-child { border-top: 0; }
+.pf-mi:active { background: var(--c-surface2, var(--bg3)); }
+.pf-mi-ic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--c-surface2, var(--bg3)); color: var(--text2); }
+.pf-mi > span:nth-child(2) { flex: none; }
+.pf-mi small { flex: 1; min-width: 0; text-align: right; font-size: var(--fs-caption); font-weight: 500; color: var(--text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-mi > svg { flex: none; color: var(--text3); }
+.pf-mi.danger { color: var(--c-neg, var(--red2)); }
+.pf-mi.danger .pf-mi-ic { color: var(--c-neg, var(--red2)); }
+
+@media (prefers-reduced-motion: reduce) {
+  #page-profile.active { animation: none; }
+  .pf-row, .mn-ic { transition: none; }
+}

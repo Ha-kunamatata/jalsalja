@@ -199,7 +199,8 @@ details.hl-card.gr-past summary { padding: 2px 0; }
 .gr-book-title { font-size: var(--fs-body); }
 .gr-book-meta { font-size: var(--fs-label); color: var(--text2); margin-top: 2px; }
 .gr-page-form { display: flex; gap: 6px; margin-top: 10px; }
-#page-growth .gr-page-form input { width: 110px; flex: none; }
+#page-growth .gr-page-form input { flex: 1 1 auto; min-width: 0; width: auto; max-width: 140px; }
+.gr-page-form .hl-btn { flex: none; white-space: nowrap; }
 .gr-book-acts { display: flex; align-items: center; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 .gr-book-acts .hl-icon-btn { margin-left: auto; }
 .gr-stars { display: inline-flex; gap: 2px; margin-top: 6px; }
