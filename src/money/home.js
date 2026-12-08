@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════
 // money/home.js — 오늘(홈) 화면
 // ════════════════════════════════════════════════════════
-import { settledThisMonth, nextDue, fixedActiveIn } from '../fixedSync';
+import { settledThisMonth, nextDue, fixedActiveIn, ledgerFloorYm } from '../fixedSync';
 import { fixedTips } from './fixedReview';
 import { icon, catIcon } from './icons';
 import { DAYS_KR } from '../config';
@@ -51,14 +51,15 @@ export function renderHome() {
   applyBalanceVisibility();
 
   const todayYm = yyyymm(today());
+  const floorYm = ledgerFloorYm(state.ledgerData);
 
   // 끝난 할부나 아직 시작 안 한 항목은 이번 달 고정 금액에서 뺀다
   const monthlyIncome = state.entries
-    .filter((e) => e.type === 'income' && e.repeat === '매월' && fixedActiveIn(e, todayYm))
+    .filter((e) => e.type === 'income' && e.repeat === '매월' && fixedActiveIn(e, todayYm, floorYm))
     .reduce((sum, e) => sum + e.amount, 0);
 
   const monthlyExpense = state.entries
-    .filter((e) => e.type === 'expense' && e.repeat === '매월' && fixedActiveIn(e, todayYm))
+    .filter((e) => e.type === 'expense' && e.repeat === '매월' && fixedActiveIn(e, todayYm, floorYm))
     .reduce((sum, e) => sum + e.amount, 0);
 
   const monthlyHalbu = state.entries

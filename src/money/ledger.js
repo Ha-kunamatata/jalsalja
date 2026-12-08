@@ -303,7 +303,7 @@ function renderLedgerCalendar() {
   const ml = document.getElementById('btn-ledger-month-label');
   if (ml) ml.textContent = `${y}년 ${m + 1}월`;
 
-  const { expense: monthExp, income: monthInc, dayMap } = getLedgerMonth(y, m);
+  const { expense: monthExp, dayMap } = getLedgerMonth(y, m);
   const spendDays = Object.keys(dayMap).length;
   // 달력 칸은 고정 항목과 직접 기록을 합쳐 한 금액으로 보여준다 (날짜를 누르면 나눠서)
   const fixedDay = {};
@@ -314,17 +314,16 @@ function renderLedgerCalendar() {
     for (const e of fixedForDate(state.entries || [], dk, floorYm)) { if (e.type === 'income') fi += e.amount; else fe += e.amount; }
     if (fe || fi) fixedDay[day] = { fe, fi };
   }
-  const fixedExpSum = Object.values(fixedDay).reduce((t, v) => t + v.fe, 0);
-  const fixedIncSum = Object.values(fixedDay).reduce((t, v) => t + v.fi, 0);
 
-  // 요약 상단 수치
+  // 요약 상단 수치 (오늘, 월별 요약과 같은 기준: 고정 항목, 카드, 가계부)
+  const cf = getMonthCashflow(y, m);
   const te = document.getElementById('ledger-total-spend');
-  if (te) te.textContent = fmtShort(monthExp + fixedExpSum);
+  if (te) te.textContent = fmtShort(cf.expense);
   const ti = document.getElementById('ledger-total-income');
-  if (ti) ti.textContent = fmtShort(monthInc + fixedIncSum);
+  if (ti) ti.textContent = fmtShort(cf.income);
   const tn = document.getElementById('ledger-total-net');
   if (tn) {
-    const net = (monthInc + fixedIncSum) - (monthExp + fixedExpSum);
+    const net = cf.net;
     tn.textContent = fmtSigned(net);
     tn.style.color = net >= 0 ? 'var(--green2)' : 'var(--red2)';
   }

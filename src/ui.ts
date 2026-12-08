@@ -2,7 +2,7 @@
 // ui.ts — 폼 / 시트 / 네비게이션 / 인터랙션
 // ════════════════════════════════════════════════════════
 // @ts-nocheck
-import { effectiveDay, fixedForDate, ledgerFloorYm } from './fixedSync';
+import { effectiveDay, fixedForDate, ledgerFloorYm, thisStartMonth } from './fixedSync';
 import { INCOME_CATS, EXPENSE_CATS, LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES, LEDGER_CAT_COLORS } from './config';
 import { uid, today, dateKey, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
 import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehold, leaveHousehold, getCurrentHouseholdCode } from './cloud';
@@ -444,7 +444,7 @@ export function saveEntry() {
   const entry = {
     ...(prev || {}),
     // 새로 넣는 고정 항목은 이번 달부터 센다 (예전 달 통계에 끼지 않게). 고칠 때는 그대로
-    ...(prev ? {} : { startMonth: `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}` }),
+    ...(prev ? {} : { startMonth: thisStartMonth(now) }),
     id: state.editId || uid(),
     type: state.formType,
     name,
@@ -811,8 +811,8 @@ function _updateCalcDisplay() {
 /** 한 건에 넣을 수 있는 가장 큰 금액 (10억 원) */
 const CALC_MAX = 1_000_000_000;
 function _calcApplyOp(left: number, op: string, right: number): number {
-  const r = op === '+' ? left + right : op === '-' ? Math.max(0, left - right) : op === '×' ? left * right : right;
-  return Math.min(CALC_MAX, r);
+  // 넘친 값은 그대로 두고 저장할 때 막는다 (조용히 10억으로 깎이지 않게)
+  return op === '+' ? left + right : op === '-' ? Math.max(0, left - right) : op === '×' ? left * right : right;
 }
 
 function _handleCalcKey(key: string) {

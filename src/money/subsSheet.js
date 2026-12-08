@@ -7,6 +7,7 @@ import { uid, escapeHtml as esc, fmtFull, fmtShort, openSheet, closeSheet, josa 
 import { icon, catIcon } from './icons';
 import { renderAll } from './all';
 import { analyzeSubscriptions } from '../subscriptions';
+import { thisStartMonth } from '../fixedSync';
 
 const SHEET_ID = 'subs-sheet';
 let openRow = null;
@@ -150,7 +151,7 @@ function onClick(e) {
   const x = list.find((d) => d.key === t.dataset.key);
   if (!x) return;
   if (act === 'add') {
-    const entry = { id: uid(), type: 'expense', category: '구독', name: x.name, amount: x.amount, repeat: '매월', day: x.day || 1 };
+    const entry = { id: uid(), type: 'expense', category: '구독', name: x.name, amount: x.amount, repeat: '매월', day: x.day || 1, startMonth: thisStartMonth() };
     state.entries.push(entry);
     openRow = null;
     commit();

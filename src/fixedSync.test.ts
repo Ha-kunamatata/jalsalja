@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { effectiveDay, dayDist, matchEntries, reviewEntries, findNewRecurring, settledThisMonth, nextDue, fixedForDate } from './fixedSync';
+import { effectiveDay, dayDist, matchEntries, reviewEntries, findNewRecurring, settledThisMonth, nextDue, fixedForDate, ledgerFloorYm, thisStartMonth } from './fixedSync';
 import type { Card, Entry, LedgerData, LedgerItem } from './types';
 
 const today = new Date(2026, 11, 4); // 12/4
@@ -157,5 +157,16 @@ describe('fixedForDate', () => {
   it('skips ended items', () => {
     expect(fixedForDate([E({ day: 5, endMonth: '202611' })], '2026-12-05')).toEqual([]);
     expect(fixedForDate([E({ day: 5, endMonth: '202612' })], '2026-12-05')).toHaveLength(1);
+  });
+});
+
+describe('고정 항목 시작 달', () => {
+  it('가계부가 비었으면 이번 달부터 센다', () => {
+    expect(ledgerFloorYm({})).toBe(Number(thisStartMonth()));
+    expect(ledgerFloorYm({ '2025-03-02': [{ id: 'a', type: 'expense', category: '식비', amount: 1 } as never] })).toBe(202503);
+  });
+  it('thisStartMonth는 YYYYMM 문자열', () => {
+    expect(thisStartMonth(new Date(2026, 0, 5))).toBe('202601');
+    expect(thisStartMonth(new Date(2026, 11, 31))).toBe('202612');
   });
 });

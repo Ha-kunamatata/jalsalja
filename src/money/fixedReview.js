@@ -7,7 +7,7 @@ import { icon } from './icons';
 import { fmtShort, fmtFull, escapeHtml as esc, uid, today, josa } from '../utils';
 import { state, save } from '../state';
 import { getCards } from '../forecast';
-import { reviewEntries, findNewRecurring } from '../fixedSync';
+import { reviewEntries, findNewRecurring, thisStartMonth } from '../fixedSync';
 import { renderAll } from './all';
 
 let _open = false;
@@ -125,7 +125,7 @@ export function renderFixedReview() {
 
 function applyTip(t) {
   if (t.kind === 'new') {
-    const e = { id: uid(), type: t.type, category: t.category, name: t.name, amount: t.amount, repeat: '매월', day: t.day };
+    const e = { id: uid(), type: t.type, category: t.category, name: t.name, amount: t.amount, repeat: '매월', day: t.day, startMonth: thisStartMonth() };
     state.entries.push(e);
     return () => { state.entries = state.entries.filter((x) => x.id !== e.id); };
   }
