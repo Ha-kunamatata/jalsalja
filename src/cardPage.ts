@@ -3,9 +3,7 @@
 //  링크 '#' 뒤에 든 명함을 그린다. 앱 상태, Firebase는 싣지 않는다.
 //  할 수 있는 것: 연락처 저장(.vcf), 잘살자 명함첩에 담기(이 폰에 잘살자를 쓰면), 내 명함 만들기.
 // ════════════════════════════════════════════════════════
-import './styles/theme.css';
-import './styles/seal.css';
-import './styles/card.css';
+import './styles/cardpage.css'; // 앱과 CSS 조각을 나누지 않게 한 파일로 (cardpage.css 설명)
 import { decodeCardAny } from './card/codec';
 import { cardFace } from './card/face';
 import { downloadVcard } from './card/share';
