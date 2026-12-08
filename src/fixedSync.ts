@@ -301,12 +301,33 @@ export function nextDue(e: Entry, today: Date, settled = false): Date {
 }
 
 /** 그 날짜(YYYY-MM-DD)에 오는 매월 고정 항목 (끝난 항목 빼고, 31일 항목은 짧은 달 말일로) */
-export function fixedForDate(entries: Entry[], dk: string): Entry[] {
+export function fixedForDate(entries: Entry[], dk: string, floorYm: number | null = null): Entry[] {
   const [y, m, d] = dk.split('-').map(Number);
   if (!y || !m || !d) return [];
   const ym = y * 100 + m;
   return (entries || []).filter((e) =>
     e.repeat === '매월' && (Number(e.amount) || 0) > 0 &&
     effectiveDay(Number(e.day) || 1, y, m - 1) === d &&
-    (!e.endMonth || parseInt(e.endMonth, 10) >= ym));
+    fixedActiveIn(e, ym, floorYm));
+}
+
+/** 그 달(YYYYMM 숫자)에 고정 항목을 셀까: 종료월 전이고, 시작월(없으면 가계부 첫 기록 달) 이후 */
+export function fixedActiveIn(e: Entry, ym: number, floorYm: number | null = null): boolean {
+  if (e.endMonth && parseInt(e.endMonth, 10) < ym) return false;
+  const start = e.startMonth ? parseInt(e.startMonth, 10) : floorYm;
+  return !(start && ym < start);
+}
+
+/** 가계부 첫 기록이 있는 달 (YYYYMM 숫자). 그보다 앞 달에는 고정 항목을 그리지 않는다 */
+export function ledgerFloorYm(ledger: LedgerData | null | undefined): number {
+  let min: string | null = null;
+  for (const [dk, items] of Object.entries(ledger || {})) if ((items || []).length && (!min || dk < min)) min = dk;
+  if (min) return Number(min.slice(0, 4)) * 100 + Number(min.slice(5, 7));
+  // 가계부가 비었으면 이번 달부터 (지난 해 통계에 고정 항목만 12달 찍히지 않게)
+  return Number(thisStartMonth());
+}
+
+/** 새 고정 항목의 시작 달 ('YYYYMM') */
+export function thisStartMonth(d: Date = new Date()): string {
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
 }

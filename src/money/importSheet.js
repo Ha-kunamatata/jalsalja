@@ -4,6 +4,7 @@
 // 모든 처리는 기기 안에서만 한다. 파일은 어디에도 보내지 않는다.
 // ════════════════════════════════════════════════════════
 import { state, save, syncLedgerToBalance } from '../state';
+import { thisStartMonth } from '../fixedSync';
 import { uid, escapeHtml as esc, fmtFull, fmtShort, openSheet, closeSheet, showBadge, isPastOrToday } from '../utils';
 import { LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES } from '../config';
 import { icon, catIcon } from './icons';
@@ -486,10 +487,15 @@ function apply() {
     days.add(r.date);
   }
   const entries = [];
+  // 불러온 달까지는 가계부에 이미 있으니, 고정 항목은 마지막으로 불러온 달 다음 달부터 센다
+  const lastDk = rows.reduce((mx, r) => (r.date > mx ? r.date : mx), '');
+  const startMonth = lastDk
+    ? thisStartMonth(new Date(Number(lastDk.slice(0, 4)), Number(lastDk.slice(5, 7)), 1))
+    : thisStartMonth();
   [...ui.recurPick].sort((a, b) => a - b).forEach((k) => {
     const s = ui.plan.recurring[k];
     if (!s) return;
-    const e = { id: uid(), type: s.type, category: entryCategoryFor(s.category, s.type), name: s.name, amount: s.amount, repeat: '매월', day: s.day, imp: batch };
+    const e = { id: uid(), type: s.type, category: entryCategoryFor(s.category, s.type), name: s.name, amount: s.amount, repeat: '매월', day: s.day, startMonth, imp: batch };
     state.entries.push(e);
     entries.push(e);
   });

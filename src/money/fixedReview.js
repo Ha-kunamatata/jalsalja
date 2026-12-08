@@ -4,10 +4,10 @@
 // ════════════════════════════════════════════════════════
 import { showUndo as _showUndo } from './undoToast';
 import { icon } from './icons';
-import { fmtShort, fmtFull, escapeHtml as esc, uid, today } from '../utils';
+import { fmtShort, fmtFull, escapeHtml as esc, uid, today, josa } from '../utils';
 import { state, save } from '../state';
 import { getCards } from '../forecast';
-import { reviewEntries, findNewRecurring } from '../fixedSync';
+import { reviewEntries, findNewRecurring, thisStartMonth } from '../fixedSync';
 import { renderAll } from './all';
 
 let _open = false;
@@ -125,7 +125,7 @@ export function renderFixedReview() {
 
 function applyTip(t) {
   if (t.kind === 'new') {
-    const e = { id: uid(), type: t.type, category: t.category, name: t.name, amount: t.amount, repeat: '매월', day: t.day };
+    const e = { id: uid(), type: t.type, category: t.category, name: t.name, amount: t.amount, repeat: '매월', day: t.day, startMonth: thisStartMonth() };
     state.entries.push(e);
     return () => { state.entries = state.entries.filter((x) => x.id !== e.id); };
   }
@@ -143,11 +143,7 @@ function applyTip(t) {
 }
 
 /** 받침에 맞는 을/를 */
-const eul = (w) => {
-  const c = (w || '').trim().slice(-1).charCodeAt(0);
-  if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 ? '을' : '를';
-  return '을(를)';
-};
+const eul = (w) => josa(w || '', '을', '를').slice(String(w || '').trim().length);
 
 function label(t) {
   if (t.kind === 'new') return `${t.name}${eul(t.name)} 매월 ${t.day}일 ${fmtFull(t.amount)}으로 등록했어요`;

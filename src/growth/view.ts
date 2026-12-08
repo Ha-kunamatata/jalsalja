@@ -23,6 +23,7 @@ export interface UIState {
   goalForm: boolean;
   editingGoal: string | null;
   bookForm: boolean;
+  editingBook: string | null;
   bookFilter: 'reading' | 'want' | 'done';
   addSubject: boolean;
   recordLimit: number;
@@ -99,7 +100,7 @@ function onboarding(g: GrowthData) {
   const steps = [
     { done: g.subjects.length > 0, label: '공부할 과목 추가하기', act: 'add-subject' },
     { done: g.goals.length > 0, label: '시험이나 자격증 목표 정하기', act: 'tab', tab: 'goals' },
-    { done: Object.keys(g.sessions).length > 0, label: '타이머로 오늘 공부 재기', act: null },
+    { done: Object.keys(g.sessions).length > 0, label: '타이머로 오늘 공부 재기', act: 'goto-timer' },
   ];
   if (steps.every((s) => s.done)) return '';
   return `
@@ -204,17 +205,18 @@ function todaySummary(g: GrowthData, today: string) {
       <dl class="gr-sum-facts">
         <div><dt>${icon('flame')}연속</dt><dd>${st.current}일</dd>${st.current && !st.alive ? '<span class="gr-sum-note">오늘 하면 이어져요</span>' : ''}</div>
         <div><dt>${icon('calendar')}이번 주</dt><dd>${fm(week)}</dd>${lastWeek || week ? `<span class="gr-sum-note">지난주 대비 ${diff >= 0 ? '+' : '−'}${fm(Math.abs(diff))}</span>` : ''}</div>
-        <div><dt>${icon('medal')}최고 기록</dt><dd>${st.best}일 연속</dd></div>
+        <div><dt>${icon('medal')}최고 기록</dt><dd>${st.best ? `${st.best}일 연속` : '아직 없어요'}</dd></div>
       </dl>
     </section>`;
 }
 
 function ddayCard(g: GrowthData, today: string) {
-  const list = g.goals.filter((x) => x.status === 'active' && x.date).sort((a, b) => (a.date! < b.date! ? -1 : 1)).slice(0, 3);
+  const list = g.goals.filter((x) => x.status === 'active' && x.date && x.date >= today).sort((a, b) => (a.date! < b.date! ? -1 : 1)).slice(0, 3);
   if (!list.length) return '';
+  const title = list.every((x) => x.kind === 'exam') ? '다가오는 시험' : '다가오는 목표';
   return `
     <section class="hl-card">
-      <div class="hl-head"><h2>${icon('flag')}다가오는 시험</h2><button class="hl-link" data-gact="tab" data-tab="goals">전체</button></div>
+      <div class="hl-head"><h2>${icon('flag')}${title}</h2><button class="hl-link" data-gact="tab" data-tab="goals">전체</button></div>
       <ul class="gr-ddays">
         ${list.map((x) => {
           const f = A.goalForecast(g, x, today, 400);
@@ -562,7 +564,7 @@ function goalForm(g: GrowthData, x: Goal | null) {
         <label>이름<input name="name" maxlength="40" required value="${esc(x?.name || '')}" placeholder="예: 정보처리기사 필기, 토익 850"></label>
         <div class="two">
           <label>날짜 (시험일, 마감)<input name="date" type="date" value="${x?.date || ''}"></label>
-          <label>목표 공부 시간<input name="hours" type="number" inputmode="decimal" min="1" step="1" value="${x?.targetHours ?? ''}" placeholder="예: 100"></label>
+          <label>목표 공부 시간<input name="hours" type="number" inputmode="decimal" min="0.5" step="any" value="${x?.targetHours ?? ''}" placeholder="예: 100"></label>
         </div>
         <div class="two">
           <label>합격선 (시험만)<input name="pass" type="number" inputmode="decimal" min="0" step="any" value="${x?.passScore ?? ''}" placeholder="예: 60"></label>
@@ -581,7 +583,7 @@ function settingsCard(g: GrowthData, sync: string) {
       <div class="hl-head"><h2>${icon('gear')}성장 설정</h2></div>
       <form class="hl-form" data-gform="profile">
         <div class="two">
-          <label>하루 목표 공부 (분)<input name="dailyMin" type="number" inputmode="numeric" min="5" max="1440" step="5" value="${g.profile.dailyMin}"></label>
+          <label>하루 목표 공부 (분)<input name="dailyMin" type="number" inputmode="numeric" min="5" max="1440" step="1" required value="${g.profile.dailyMin}"></label>
           <label>올해 읽을 책 (권)<input name="yearBooks" type="number" inputmode="numeric" min="0" max="500" value="${g.profile.yearBooks}"></label>
         </div>
         <button class="hl-btn primary">저장</button>
@@ -632,18 +634,18 @@ function stars(b: Book) {
 function bookRow(b: Book, today: string) {
   if (b.status === 'reading') {
     return `<li class="gr-book">${pageForm(b, today, true)}
-      <div class="gr-book-acts"><button class="hl-btn sm" data-gact="book-finish" data-id="${b.id}">${icon('check')}다 읽음</button><button class="hl-btn sm" data-gact="book-drop" data-id="${b.id}">그만 읽기</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
+      <div class="gr-book-acts"><button class="hl-btn sm" data-gact="book-finish" data-id="${b.id}">${icon('check')}다 읽음</button><button class="hl-btn sm" data-gact="book-drop" data-id="${b.id}">그만 읽기</button><button class="hl-icon-btn ghost sm" data-gact="book-edit" data-id="${b.id}" aria-label="책 정보 고치기">${icon('edit')}</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
   }
   if (b.status === 'want') {
     return `<li class="gr-book"><div class="gr-book-title"><b>${esc(b.title)}</b>${b.author ? ` <span class="hl-muted">${esc(b.author)}</span>` : ''}</div>
-      <div class="gr-book-acts"><button class="hl-btn sm primary" data-gact="book-start" data-id="${b.id}">${icon('play')}읽기 시작</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
+      <div class="gr-book-acts"><button class="hl-btn sm primary" data-gact="book-start" data-id="${b.id}">${icon('play')}읽기 시작</button><button class="hl-icon-btn ghost sm" data-gact="book-edit" data-id="${b.id}" aria-label="책 정보 고치기">${icon('edit')}</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
   }
-  const took = b.startedOn && b.finishedOn ? D.diff(b.startedOn, b.finishedOn) + 1 : null;
+  const took = b.startedOn && b.finishedOn && !(b.startedOn === b.addedOn && b.finishedOn === b.addedOn && !Object.keys(b.pageLog).length) ? D.diff(b.startedOn, b.finishedOn) + 1 : null;
   return `<li class="gr-book done"><div class="gr-book-title"><b>${esc(b.title)}</b>${b.author ? ` <span class="hl-muted">${esc(b.author)}</span>` : ''}</div>
     <div class="gr-book-meta">${b.status === 'dropped' ? '그만 읽음' : `${b.finishedOn ? D.full(b.finishedOn) : ''} 완독${took ? `, ${took}일 걸림` : ''}`}</div>
     ${b.status === 'done' ? stars(b) : ''}
     <textarea class="hl-note" data-gact="book-note" data-id="${b.id}" maxlength="500" placeholder="기억하고 싶은 한 줄">${esc(b.note || '')}</textarea>
-    <div class="gr-book-acts"><button class="hl-link" data-gact="book-reread" data-id="${b.id}">다시 읽기</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
+    <div class="gr-book-acts"><button class="hl-link" data-gact="book-reread" data-id="${b.id}">다시 읽기</button><button class="hl-icon-btn ghost sm" data-gact="book-edit" data-id="${b.id}" aria-label="책 정보 고치기">${icon('edit')}</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
 }
 
 export function viewBooks(g: GrowthData, ui: UIState) {
@@ -663,18 +665,21 @@ export function viewBooks(g: GrowthData, ui: UIState) {
       <div class="hl-head"><h2>${icon('book')}${yr}년 독서</h2><span class="hl-muted">목표 ${y.target}권</span></div>
       <div class="gr-goal-nums"><b>${y.done}권</b> 읽었어요${y.expected != null ? `<span class="hl-muted">연말까지 약 ${y.expected.toFixed(1)}권 예상</span>` : ''}</div>
       ${y.target ? `<div class="hl-meter"><span class="${y.done >= y.target ? 'good' : ''}" style="width:${Math.min(100, (y.done / y.target) * 100)}%"></span></div>` : ''}
-      <p class="hl-hint">${y.done >= y.target && y.target ? '올해 목표를 채웠어요.' : y.everyDays ? `남은 기간에 <b>${Math.max(1, Math.floor(y.everyDays))}일에 한 권</b>씩 읽으면 목표를 채워요.` : ''}${y.p != null && y.done < y.target ? ` 지금 속도로 목표를 채울 확률은 <b>${prob(y.p)}</b>예요.` : ''}</p>
+      <p class="hl-hint">${y.done >= y.target && y.target ? '올해 목표를 채웠어요.' : y.everyDays ? `남은 기간에 <b>${y.everyDays < 7 ? `한 주에 ${Math.ceil(7 / y.everyDays)}권` : `${Math.floor(y.everyDays)}일에 한 권`}</b>씩 읽으면 목표를 채워요.` : ''}${y.p != null && y.done < y.target ? ` 지금 속도로 목표를 채울 확률은 <b>${prob(y.p)}</b>${/[만상]$/.test(prob(y.p)) ? '이에요' : '예요'}.` : ''}</p>
     </section>
-    ${ui.bookForm ? `
-    <section class="hl-card">
-      <div class="hl-head"><h2>${icon('plus')}책 추가</h2></div>
+    ${ui.bookForm ? (() => {
+      const eb = ui.editingBook ? g.books.find((b) => b.id === ui.editingBook) || null : null;
+      return `
+    <section class="hl-card" id="gr-book-form">
+      <div class="hl-head"><h2>${icon(eb ? 'edit' : 'plus')}${eb ? '책 정보 고치기' : '책 추가'}</h2></div>
       <form class="hl-form" data-gform="book">
-        <label>제목<input name="title" maxlength="80" required placeholder="예: 총, 균, 쇠"></label>
-        <div class="two"><label>지은이<input name="author" maxlength="40"></label><label>전체 쪽수<input name="pages" type="number" inputmode="numeric" min="1" placeholder="예: 480"></label></div>
-        <label>상태<select name="status"><option value="reading">지금 읽는 중</option><option value="want">읽을 책</option><option value="done">다 읽음</option></select></label>
-        <div class="hl-btn-row"><button class="hl-btn primary grow">추가</button><button type="button" class="hl-btn" data-gact="book-cancel">취소</button></div>
+        <label>제목<input name="title" maxlength="80" required placeholder="예: 총, 균, 쇠" value="${esc(eb?.title || '')}"></label>
+        <div class="two"><label>지은이<input name="author" maxlength="40" value="${esc(eb?.author || '')}"></label><label>전체 쪽수<input name="pages" type="number" inputmode="numeric" min="1" placeholder="예: 480" value="${eb?.totalPages ?? ''}"></label></div>
+        ${eb ? '' : '<label>상태<select name="status"><option value="reading">지금 읽는 중</option><option value="want">읽을 책</option><option value="done">다 읽음</option></select></label>'}
+        <div class="hl-btn-row"><button class="hl-btn primary grow">${eb ? '저장' : '추가'}</button><button type="button" class="hl-btn" data-gact="book-cancel">취소</button></div>
       </form>
-    </section>` : `<button class="btn-add-entry gr-add" data-gact="book-new">${icon('plus')}책 추가</button>`}
+    </section>`;
+    })() : `<button class="btn-add-entry gr-add" data-gact="book-new">${icon('plus')}책 추가</button>`}
     <div class="hl-seg" role="group" aria-label="책 목록">${seg}</div>
     <section class="hl-card">
       ${cur.length ? `<ul class="gr-books">${cur.map((b) => bookRow(b, t)).join('')}</ul>` : emptyState({ compact: true, icon: icon('book'), ...{ reading: { title: '지금 읽는 책이 없어요', body: '읽기 시작한 책을 넣어 보세요.' }, want: { title: '읽고 싶은 책이 없어요', body: '읽고 싶은 책을 모아 두세요.' }, done: { title: '아직 다 읽은 책이 없어요', body: '다 읽은 책이 여기에 쌓여요.' } }[ui.bookFilter] })}
@@ -753,7 +758,7 @@ function scoreSection(g: GrowthData, x: Goal, today: string, open: boolean) {
       </div>
       ${scoreChart(x, sum)}
       ${facts.length ? `<dl class="hl-facts gr-score-facts">${facts.join('')}</dl>` : ''}
-      ${sum.n && !t ? `<p class="hl-hint">점수 3번 이상 넣으면 예측해요.</p>` : ''}
+      ${sum.n && !t ? `<p class="hl-hint">점수를 3번 이상 넣으면 추세를 예측해요.</p>` : ''}
       ${!sum.n ? `<p class="hl-hint">모의고사나 기출 점수를 넣으면 추세와 시험일 ${x.passScore != null ? '예상 점수, 합격 확률을' : '예상 점수를'} 알려 드려요.</p>` : ''}
       ${t && sum.atExam && x.passScore == null ? `<p class="hl-hint">목표를 수정해서 합격선을 넣으면 합격 확률도 알려 드려요.</p>` : ''}
       ${(t && sum.atExam) || link ? `<details class="gr-more" data-k="pred-${x.id}"><summary>예측은 이렇게 했어요</summary>` : ''}
@@ -836,7 +841,7 @@ export function viewReview(g: GrowthData, r: Review, today: string) {
         ${r.shown ? `<span class="back">${card.back ? esc(card.back) : '<span class="hl-muted">적어 둔 답이 없어요</span>'}</span>` : `<span class="tap">눌러서 답 보기</span>`}
       </button>
       <div class="gr-rv-acts">${r.shown ? `<div class="gr-grades${retry ? ' two' : ''}" role="group" aria-label="얼마나 기억했나요">${opts}</div>` : `<button class="hl-btn primary block gr-flip-btn" data-gact="review-flip">답 보기</button>`}</div>
-      ${card.lapses ? `<p class="hl-hint">지금까지 ${card.lapses}번 다시 봤어요.</p>` : C.isNew(card) && !retry ? `<p class="hl-hint">처음 보는 카드예요.</p>` : ''}
+      ${card.lapses ? `<p class="hl-hint">지금까지 ${card.lapses}번 잊었어요.</p>` : C.isNew(card) && !retry ? `<p class="hl-hint">처음 보는 카드예요.</p>` : ''}
     </section>`;
 }
 

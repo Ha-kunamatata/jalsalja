@@ -82,6 +82,11 @@ describe('books', () => {
     expect(y.p!).toBeGreaterThan(0.4);
     expect(y.p!).toBeLessThan(0.9);
   });
+  it('keeps a finished book in this year count after a re-read', () => {
+    const g = emptyGrowth();
+    g.books.push(book({ status: 'reading', page: 10, reads: ['2026-06-01', '2025-03-01'] }));
+    expect(A.yearBooks(g, today).done).toBe(1);
+  });
 });
 
 describe('plans and stats', () => {

@@ -186,3 +186,15 @@ describe('habitScore', () => {
     expect(A.habitScore(recentGood, '2026-02-01')!.score).toBeGreaterThan(A.habitScore(oldGood, '2026-02-01')!.score);
   });
 });
+
+describe('schedule history', () => {
+  it('keeps old weekdays for dates before a weekday change', () => {
+    const ex = { id: 'e', name: '스쿼트', target: 30, unit: '회', days: [0, 6], pastDays: [{ until: '2026-12-07', days: [1, 3, 5] }], createdOn: '2026-11-01', archivedOn: null };
+    expect(A.isScheduled(ex, '2026-12-02')).toBe(true); // 수요일, 바꾸기 전
+    expect(A.isScheduled(ex, '2026-12-05')).toBe(false); // 토요일, 바꾸기 전
+    expect(A.isScheduled(ex, '2026-12-12')).toBe(true); // 토요일, 바꾼 뒤
+    expect(A.isScheduled(ex, '2026-12-09')).toBe(false); // 수요일, 바꾼 뒤
+    const h = normalizeHealth({ exercises: [ex] });
+    expect(h.exercises[0].pastDays).toEqual([{ until: '2026-12-07', days: [1, 3, 5] }]);
+  });
+});

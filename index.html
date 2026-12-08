@@ -370,7 +370,7 @@
 <div class="page" id="page-ledger">
   <!-- 서브탭 (4개) -->
   <div class="ledger-sub-tabs">
-    <button class="ledger-sub-tab active" data-tab="calendar">달력</button>
+    <button class="ledger-sub-tab active" data-tab="calendar">기록</button>
     <button class="ledger-sub-tab" data-tab="stats">월별 요약</button>
     <button class="ledger-sub-tab" data-tab="budget">예산</button>
   </div>
@@ -435,20 +435,20 @@
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <!-- 화살표 + 연월 통합 카드 -->
         <div class="ledger-month-nav">
-          <button class="ledger-month-nav-arrow" id="btn-ledger-stats-prev" title="이전 달">
+          <button class="ledger-month-nav-arrow" id="btn-ledger-stats-prev" title="이전 달" aria-label="이전 달">
             <div class="ripple-container"></div>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
           </button>
           <div id="ledger-month-label-stats" class="ledger-month-nav-label"></div>
-          <button class="ledger-month-nav-arrow" id="btn-ledger-stats-next" title="다음 달">
+          <button class="ledger-month-nav-arrow" id="btn-ledger-stats-next" title="다음 달" aria-label="다음 달">
             <div class="ripple-container"></div>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
           </button>
         </div>
         <!-- 기간 탭 -->
-        <div class="filter-tabs" style="margin:0;flex:1;justify-content:flex-end">
-          <button class="ledger-stats-tab filter-tab active" data-tab="monthly">이번달</button>
-          <button class="ledger-stats-tab filter-tab" data-tab="annual">올해</button>
+        <div class="filter-tabs" style="margin:0;flex:1 1 100%;justify-content:flex-start">
+          <button class="ledger-stats-tab filter-tab active" data-tab="monthly">월간</button>
+          <button class="ledger-stats-tab filter-tab" data-tab="annual">연간</button>
         </div>
       </div>
     </div>
@@ -460,7 +460,7 @@
         <span class="ai-ledger-btn-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg></span>
         <div class="ai-ledger-btn-text">
           <div class="ai-ledger-btn-title">AI 소비 분석</div>
-          <div class="ai-ledger-btn-sub">이번달 지출 패턴을 AI가 분석해 드려요</div>
+          <div class="ai-ledger-btn-sub">이번 달 지출 패턴을 AI가 분석해 드려요</div>
         </div>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="opacity:0.7"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
@@ -754,7 +754,7 @@
     <div class="form-row" style="grid-template-columns:1fr">
       <div><div class="form-label" id="day-label">기준일 (매월 며칠)</div><input class="form-input" id="f-day" type="number" placeholder="25" min="1" max="31" inputmode="numeric"></div>
     </div>
-    <div id="endmonth-wrap"><div class="form-label">종료월 (할부 마지막 달 YYYYMM)</div><input class="form-input" id="f-endmonth" placeholder="예: 202608 (없으면 빈칸)" inputmode="numeric" style="width:100%;margin-bottom:10px"></div>
+    <div id="endmonth-wrap"><div class="form-label">종료월 (할부 마지막 달)</div><input class="form-input" id="f-endmonth" placeholder="예: 2026-08 (없으면 빈칸)" inputmode="numeric" style="width:100%;margin-bottom:10px"></div>
     <div id="date-wrap" style="display:none"><div class="form-label">날짜</div><input class="form-input" id="f-date" type="date" style="width:100%;margin-bottom:10px"></div>
     <div class="form-actions">
       <button class="btn btn-save" id="form-save-btn"><div class="ripple-container"></div>추가</button>
@@ -1158,7 +1158,7 @@
       <div class="ai-analysis-header-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg></div>
       <div style="flex:1">
         <div class="ai-analysis-title">AI 소비 분석</div>
-        <div class="ai-analysis-sub" id="ai-analysis-month-label">이번달</div>
+        <div class="ai-analysis-sub" id="ai-analysis-month-label">이번 달</div>
       </div>
       <button class="btn btn-ghost" id="btn-ai-analysis-close" style="padding:6px 14px;font-size:var(--fs-label);flex-shrink:0"><div class="ripple-container"></div>닫기</button>
     </div>

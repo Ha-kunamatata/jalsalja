@@ -4,6 +4,8 @@
 //  예전 통계는 고정 지출만 세서, 가계부로 쓴 돈이 카테고리와 TOP 목록에서 빠졌다.
 // ════════════════════════════════════════════════════════
 import type { Entry, LedgerData } from './types';
+import { NON_SPENDING } from './insights';
+import { fixedActiveIn, ledgerFloorYm } from './fixedSync';
 
 export interface SpendLine {
   /** 'L' 가계부 기록, 'F' 고정 지출, 'C' 카드 변동 지출 */
@@ -21,6 +23,23 @@ export const CARD_EXTRA_CAT = '카드 대금';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/**
+ * 카드 관리에 적은 그 달 카드값 중 가계부에 이미 적힌 카드 지출을 뺀 나머지 (모든 카드).
+ * 가계부에서 카드로 적으면 카드값이 저절로 채워지므로, 빼지 않으면 같은 돈을 두 번 센다.
+ */
+export function cardExtra(cardData: Record<string, Record<string, number>> | null | undefined, ledgerData: LedgerData, ym: number): number {
+  const cd = cardData?.[String(ym)] || {};
+  const prefix = `${Math.floor(ym / 100)}-${pad(ym % 100)}-`;
+  const onLedger: Record<string, number> = {};
+  for (const [dk, items] of Object.entries(ledgerData || {})) {
+    if (!dk.startsWith(prefix)) continue;
+    for (const it of items || []) if (it.type === 'expense' && it.cardId) onLedger[it.cardId] = (onLedger[it.cardId] || 0) + (Number(it.amount) || 0);
+  }
+  let sum = 0;
+  for (const [id, v] of Object.entries(cd)) sum += Math.max(0, (Number(v) || 0) - (onLedger[id] || 0));
+  return sum;
+}
+
 /** 그 달에 돈이 나간 줄 전부 (큰 순서) */
 export function monthSpendLines(
   entries: Entry[],
@@ -34,17 +53,16 @@ export function monthSpendLines(
   const lines: SpendLine[] = [];
   for (const e of entries || []) {
     if (e.type !== 'expense' || e.repeat !== '매월') continue;
-    if (e.endMonth && parseInt(e.endMonth, 10) < ym) continue;
+    if (!fixedActiveIn(e, ym, ledgerFloorYm(ledgerData))) continue;
     if (!(e.amount > 0)) continue;
     lines.push({ kind: 'F', name: e.name || e.category, category: e.category || '기타', amount: e.amount, day: e.day, id: e.id });
   }
-  const cd = cardData?.[String(ym)] || {};
-  const card = (cd.hyundai || 0) + (cd.kookmin || 0);
+  const card = cardExtra(cardData, ledgerData, ym);
   if (card > 0) lines.push({ kind: 'C', name: CARD_EXTRA_CAT, category: CARD_EXTRA_CAT, amount: card });
   for (const [dk, items] of Object.entries(ledgerData || {})) {
     if (!dk.startsWith(prefix)) continue;
     for (const it of items || []) {
-      if (it.type !== 'expense' || !(it.amount > 0)) continue;
+      if (it.type !== 'expense' || NON_SPENDING.has(it.category) || !(it.amount > 0)) continue;
       lines.push({ kind: 'L', name: it.memo?.trim() || it.category || '기타', category: it.category || '기타', amount: it.amount, dk, id: it.id });
     }
   }

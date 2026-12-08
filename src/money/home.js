@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════
 // money/home.js — 오늘(홈) 화면
 // ════════════════════════════════════════════════════════
-import { settledThisMonth, nextDue } from '../fixedSync';
+import { settledThisMonth, nextDue, fixedActiveIn, ledgerFloorYm } from '../fixedSync';
 import { fixedTips } from './fixedReview';
 import { icon, catIcon } from './icons';
 import { DAYS_KR } from '../config';
@@ -51,13 +51,15 @@ export function renderHome() {
   applyBalanceVisibility();
 
   const todayYm = yyyymm(today());
+  const floorYm = ledgerFloorYm(state.ledgerData);
 
+  // 끝난 할부나 아직 시작 안 한 항목은 이번 달 고정 금액에서 뺀다
   const monthlyIncome = state.entries
-    .filter((e) => e.type === 'income' && e.repeat === '매월')
+    .filter((e) => e.type === 'income' && e.repeat === '매월' && fixedActiveIn(e, todayYm, floorYm))
     .reduce((sum, e) => sum + e.amount, 0);
 
   const monthlyExpense = state.entries
-    .filter((e) => e.type === 'expense' && e.repeat === '매월')
+    .filter((e) => e.type === 'expense' && e.repeat === '매월' && fixedActiveIn(e, todayYm, floorYm))
     .reduce((sum, e) => sum + e.amount, 0);
 
   const monthlyHalbu = state.entries
@@ -175,7 +177,8 @@ export function renderHome() {
       chips += `<span class="info-chip success" data-chip="halbu" style="cursor:pointer">${icon('check', 15)} 할부 ${endingHalbu.length}건 종료 임박</span>`;
     }
     if (monthlyIncome > 0) {
-      const remaining = monthlyIncome - monthlyExpense - checkTotal;
+      // 남는 돈과 같은 기준 (고정 항목, 카드, 가계부 수입과 지출)
+      const remaining = getMonthCashflow(today().getFullYear(), today().getMonth()).net;
       chips += `<span class="info-chip ${remaining < 0 ? 'warning' : ''}" data-chip="space" style="cursor:pointer">${icon('wallet', 15)} 여유 ${remaining >= 0 ? fmtShort(remaining) : '\u2212' + fmtShort(-remaining)}</span>`;
     }
     // 연속 기록 칩 자리는 유지 (renderStreak가 채움)
@@ -577,7 +580,7 @@ export function renderHomeBudgetBars() {
 
   el.innerHTML = pace + `
     <div class="card" style="padding:14px 16px;cursor:pointer" id="home-budget-widget-card">
-      <div class="card-title" style="margin-bottom:12px">이달 예산
+      <div class="card-title" style="margin-bottom:12px">이번 달 예산
         <div style="display:flex;align-items:center;gap:6px">
           <div aria-hidden="true" style="height:5px;width:52px;background:var(--bg4);border-radius:6px;overflow:hidden">
             <div style="height:100%;width:${Math.min(100, totalPct)}%;background:${totalColor};border-radius:6px"></div>

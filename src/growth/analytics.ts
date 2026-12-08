@@ -198,7 +198,8 @@ export interface YearBooks {
 export function yearBooks(g: GrowthData, today: string): YearBooks {
   const y = today.slice(0, 4);
   const target = g.profile.yearBooks;
-  const done = g.books.filter((b) => b.status === 'done' && b.finishedOn?.startsWith(y)).length;
+  const done = g.books.filter((b) => b.status === 'done' && b.finishedOn?.startsWith(y)).length
+    + g.books.reduce((n, b) => n + (b.reads || []).filter((d) => d.startsWith(y)).length, 0);
   const jan1 = `${y}-01-01`;
   const firstAdd = g.books.map((b) => b.addedOn).filter((d) => d >= jan1).sort()[0];
   const since = firstAdd && firstAdd > jan1 ? firstAdd : jan1;
@@ -351,7 +352,7 @@ export function growthLinks(g: GrowthData, h: SleepLite | null, ledger: LedgerDa
     const min = minutesBetween(g, D.add(today, -29), today);
     if (cost > 0 && min >= 60) {
       const perHour = cost / (min / 60);
-      out.push({ id: 'cost', title: '공부 1시간에 든 돈', text: `최근 30일 교육비 ${won(cost)}, 공부 ${fmtMin(min)}라 1시간에 ${won(perHour)}꼴이에요. 많이 할수록 내려가요.` });
+      out.push({ id: 'cost', title: '공부 1시간에 든 돈', text: `최근 30일 교육비 ${won(cost)}, 공부 ${fmtMin(min)}이라 1시간에 ${won(perHour)}꼴이에요. 많이 할수록 내려가요.` });
     } else if (cost > 0) {
       out.push({ id: 'cost', title: '교육비는 썼는데', tone: 'warn', text: `최근 30일 교육비로 ${won(cost)}을 썼는데 공부 기록이 ${min ? fmtMin(min) : '없어요'}. 오늘 30분부터 시작해볼까요?` });
     }

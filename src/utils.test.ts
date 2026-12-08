@@ -140,3 +140,15 @@ describe('isUnnamedClose', () => {
     expect(isUnnamedClose('', 'btn-save')).toBe(false);
   });
 });
+
+describe('josa', () => {
+  it('picks the particle by the last sound', async () => {
+    const { josa } = await import('./utils');
+    expect(josa('택시', '을', '를')).toBe('택시를');
+    expect(josa('월급', '을', '를')).toBe('월급을');
+    expect(josa('GS25', '은', '는')).toBe('GS25는');
+    expect(josa('넷플릭스 13500', '을', '를')).toBe('넷플릭스 13500을');
+    expect(josa('서울', '으로', '로')).toBe('서울로');
+    expect(josa('집', '으로', '로')).toBe('집으로');
+  });
+});

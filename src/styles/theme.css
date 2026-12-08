@@ -1544,3 +1544,13 @@ body[data-theme] .bs-amount-display.income .bs-amount-value { color: var(--c-pos
 
 /* 화면 낭독기에만 읽히는 글자 */
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* 마지막 점검: 320px 줄바꿈, 누르는 크기 */
+.purpose-tag { white-space: nowrap; flex-shrink: 0; }
+.ledger-sub-tab { min-height: 40px; }
+#page-forecast .card-title { flex-wrap: wrap; row-gap: 8px; }
+#page-forecast .filter-tab, #page-ledger .filter-tab { white-space: nowrap; }
+.forecast-table td { white-space: nowrap; }
+@media (max-width: 360px) {
+  .forecast-table { font-size: var(--fs-caption); }
+  .budget-cat-row { gap: 6px; }
+}

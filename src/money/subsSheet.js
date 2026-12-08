@@ -3,10 +3,11 @@
 //  등록된 구독, 가계부에서 찾은 정기결제, 가격 인상을 한곳에서 본다.
 // ════════════════════════════════════════════════════════
 import { state, save } from '../state';
-import { uid, escapeHtml as esc, fmtFull, fmtShort, openSheet, closeSheet } from '../utils';
+import { uid, escapeHtml as esc, fmtFull, fmtShort, openSheet, closeSheet, josa } from '../utils';
 import { icon, catIcon } from './icons';
 import { renderAll } from './all';
 import { analyzeSubscriptions } from '../subscriptions';
+import { thisStartMonth } from '../fixedSync';
 
 const SHEET_ID = 'subs-sheet';
 let openRow = null;
@@ -143,23 +144,23 @@ function onClick(e) {
     const [removed] = state.entries.splice(idx, 1);
     openRow = null;
     commit();
-    showUndo(`${removed.name}을(를) 뺐어요`, () => state.entries.splice(idx, 0, removed));
+    showUndo(`${josa(removed.name, '을', '를')} 뺐어요`, () => state.entries.splice(idx, 0, removed));
     return;
   }
   const list = document.getElementById('subs-body')?._detected || [];
   const x = list.find((d) => d.key === t.dataset.key);
   if (!x) return;
   if (act === 'add') {
-    const entry = { id: uid(), type: 'expense', category: '구독', name: x.name, amount: x.amount, repeat: '매월', day: x.day || 1 };
+    const entry = { id: uid(), type: 'expense', category: '구독', name: x.name, amount: x.amount, repeat: '매월', day: x.day || 1, startMonth: thisStartMonth() };
     state.entries.push(entry);
     openRow = null;
     commit();
-    showUndo(`${x.name}을(를) 고정 지출에 넣었어요`, () => { state.entries = state.entries.filter((e2) => e2.id !== entry.id); });
+    showUndo(`${josa(x.name, '을', '를')} 고정 지출에 넣었어요`, () => { state.entries = state.entries.filter((e2) => e2.id !== entry.id); });
   } else if (act === 'ignore') {
     state.subsIgnored = [...new Set([...(state.subsIgnored || []), x.key])].slice(-200);
     openRow = null;
     commit();
-    showUndo(`${x.name}은(는) 다시 보여주지 않을게요`, () => { state.subsIgnored = (state.subsIgnored || []).filter((k) => k !== x.key); });
+    showUndo(`${josa(x.name, '은', '는')} 다시 보여주지 않을게요`, () => { state.subsIgnored = (state.subsIgnored || []).filter((k) => k !== x.key); });
   }
 }
 

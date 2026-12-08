@@ -7,6 +7,7 @@ import { today, p2, fmtShort, escapeHtml } from '../utils';
 import { state } from '../state';
 import { suggestBudgetFromHistory } from '../insights';
 import { monthEndProjection } from '../projection';
+import { isSpend } from './ledgerData';
 
 /** 범위 표시용 짧은 금액: 1,033,000 → 103만 */
 function _man(v) {
@@ -45,7 +46,7 @@ export function renderBudget() {
         const out = {};
         for (let d = 1; d <= _now.getDate(); d++) {
           for (const it of state.ledgerData?.[`${prevY}-${p2(prevM + 1)}-${p2(d)}`] || []) {
-            if (it.type === 'expense') out[it.category] = (out[it.category] || 0) + it.amount;
+            if (isSpend(it)) out[it.category] = (out[it.category] || 0) + it.amount;
           }
         }
         return out;
@@ -54,7 +55,9 @@ export function renderBudget() {
 
   const allCats = new Set([...Object.keys(budget), ...Object.keys(actual)]);
   const totalBudget = Object.values(budget).reduce((s, v) => s + v, 0);
-  const totalActual = Object.values(actual).reduce((s, v) => s + v, 0);
+  // 예산을 잡은 카테고리만 합친다 (예산 없는 지출까지 넣으면 예산과 견줄 수 없다)
+  const budgeted = (c) => (budget[c] || 0) > 0;
+  const totalActual = Object.entries(actual).filter(([c]) => budgeted(c)).reduce((s, [, v]) => s + v, 0);
   const totalPct = totalBudget > 0 ? Math.min(100, Math.round((totalActual / totalBudget) * 100)) : 0;
 
   // 날짜 기반 계산
@@ -68,9 +71,14 @@ export function renderBudget() {
   const remainingDays = proj ? proj.daysLeft : 0; // 오늘 포함
   const dailyAllowance = totalBudget > 0 && remainingDays > 0
     ? Math.max(0, Math.floor((totalBudget - totalActual) / remainingDays / 100) * 100) : 0;
-  const projected = proj ? Math.max(totalActual, totalActual - proj.spent + proj.projected) : totalActual;
-  const projLow = proj ? totalActual - proj.spent + proj.low : projected;
-  const projHigh = proj ? totalActual - proj.spent + proj.high : projected;
+  // 월말 예상도 예산 잡은 카테고리만 (전체 범위를 그 비율만큼 줄여 쓴다)
+  const pb = proj ? proj.cats.filter((c) => budgeted(c.category)) : [];
+  const pbSpent = pb.reduce((s, c) => s + c.spent, 0);
+  const pbProj = pb.reduce((s, c) => s + c.projected, 0);
+  const ratio = proj && proj.projected > 0 ? pbProj / proj.projected : 1;
+  const projected = proj ? Math.max(totalActual, totalActual - pbSpent + pbProj) : totalActual;
+  const projLow = proj ? Math.max(totalActual, totalActual - pbSpent + proj.low * ratio) : projected;
+  const projHigh = proj ? totalActual - pbSpent + proj.high * ratio : projected;
 
   // 원형 게이지 (116px)
   const gaugeR = 48, gaugeCX = 58, gaugeCY = 58;
@@ -101,7 +109,7 @@ export function renderBudget() {
     if (p > 0 && a > 0) {
       const trendPct = Math.round(((a - p) / p) * 100);
       const trendUp = trendPct > 0;
-      trendHtml = `<span title="지난달 같은 기간 대비" style="font-size:var(--fs-micro);color:${trendUp ? 'var(--red2)' : 'var(--green2)'};font-weight:700;margin-left:4px">${trendUp ? '▲' : '▼'}${Math.abs(trendPct)}%</span>`;
+      trendHtml = `<span title="지난달 같은 기간 대비" style="font-size:var(--fs-micro);color:${trendUp ? 'var(--red2)' : 'var(--green2)'};font-weight:700;margin-left:4px;white-space:nowrap">지난달 ${trendUp ? '▲' : '▼'}${Math.abs(trendPct)}%</span>`;
     }
 
     return `
@@ -111,7 +119,7 @@ export function renderBudget() {
         <span style="flex:1;font-size:var(--fs-caption);font-weight:600;color:var(--text)">${escapeHtml(cat)}</span>
         <div style="flex:1.5;min-width:80px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
-            <span style="font-size:11px;font-family:var(--mono);color:${over ? 'var(--red2)' : 'var(--text2)'}">
+            <span style="font-size:11px;font-family:var(--mono);white-space:nowrap;color:${over ? 'var(--red2)' : 'var(--text2)'}">
               ${fmtShort(a)}${b > 0 ? `<span style="color:var(--text3)">/${fmtShort(b)}</span>` : ''}
             </span>
             ${trendHtml}

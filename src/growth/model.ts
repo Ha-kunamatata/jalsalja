@@ -119,6 +119,8 @@ export interface Book {
   note?: string;
   /** 날짜별 그날 읽은 마지막 쪽 */
   pageLog: Record<string, number>;
+  /** 다시 읽기 전에 다 읽었던 날들 (올해 권수에 센다) */
+  reads?: string[];
 }
 
 export interface GrowthProfile {
@@ -313,6 +315,7 @@ export function normalizeGrowth(raw: unknown): GrowthData {
         rating: numOr(b.rating, null) != null && Number(b.rating) >= 1 ? Math.min(5, Math.round(Number(b.rating))) : null,
         ...(str(b.note) ? { note: str(b.note) } : {}),
         pageLog,
+        ...((() => { const r = Array.isArray(b.reads) ? (b.reads as unknown[]).filter((x): x is string => typeof x === 'string' && isDate(x)).slice(-50) : []; return r.length ? { reads: r } : {}; })()),
       };
     }),
     cards,

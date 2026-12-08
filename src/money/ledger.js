@@ -7,8 +7,9 @@ import { today, dateKey, yyyymm, p2, fmtShort, fmtSigned, fmtFull, escapeHtml } 
 import { state } from '../state';
 import { buildForecast } from '../forecast';
 import { renderBudget } from './budget';
-import { getLedgerDay, getLedgerMonth, getLedgerYear } from './ledgerData';
-import { fixedForDate } from '../fixedSync';
+import { getLedgerDay, getLedgerMonth, getLedgerYear, getMonthCashflow, isSpend } from './ledgerData';
+import { fixedForDate, ledgerFloorYm } from '../fixedSync';
+import { monthSpendLines, monthCategoryTotals } from '../monthSpend';
 import { _renderHeatmap } from './report';
 import { catIcon } from './icons';
 import { buildMonthList } from './ledgerList';
@@ -302,27 +303,27 @@ function renderLedgerCalendar() {
   const ml = document.getElementById('btn-ledger-month-label');
   if (ml) ml.textContent = `${y}년 ${m + 1}월`;
 
-  const { expense: monthExp, income: monthInc, dayMap } = getLedgerMonth(y, m);
+  const { expense: monthExp, dayMap } = getLedgerMonth(y, m);
   const spendDays = Object.keys(dayMap).length;
   // 달력 칸은 고정 항목과 직접 기록을 합쳐 한 금액으로 보여준다 (날짜를 누르면 나눠서)
   const fixedDay = {};
+  const floorYm = ledgerFloorYm(state.ledgerData);
   for (let day = 1; day <= totalDays; day++) {
     const dk = dateKey(new Date(y, m, day));
     let fe = 0, fi = 0;
-    for (const e of fixedForDate(state.entries || [], dk)) { if (e.type === 'income') fi += e.amount; else fe += e.amount; }
+    for (const e of fixedForDate(state.entries || [], dk, floorYm)) { if (e.type === 'income') fi += e.amount; else fe += e.amount; }
     if (fe || fi) fixedDay[day] = { fe, fi };
   }
-  const fixedExpSum = Object.values(fixedDay).reduce((t, v) => t + v.fe, 0);
-  const fixedIncSum = Object.values(fixedDay).reduce((t, v) => t + v.fi, 0);
 
-  // 요약 상단 수치
+  // 요약 상단 수치 (오늘, 월별 요약과 같은 기준: 고정 항목, 카드, 가계부)
+  const cf = getMonthCashflow(y, m);
   const te = document.getElementById('ledger-total-spend');
-  if (te) te.textContent = fmtShort(monthExp + fixedExpSum);
+  if (te) te.textContent = fmtShort(cf.expense);
   const ti = document.getElementById('ledger-total-income');
-  if (ti) ti.textContent = fmtShort(monthInc + fixedIncSum);
+  if (ti) ti.textContent = fmtShort(cf.income);
   const tn = document.getElementById('ledger-total-net');
   if (tn) {
-    const net = (monthInc + fixedIncSum) - (monthExp + fixedExpSum);
+    const net = cf.net;
     tn.textContent = fmtSigned(net);
     tn.style.color = net >= 0 ? 'var(--green2)' : 'var(--red2)';
   }
@@ -351,7 +352,7 @@ function renderLedgerCalendar() {
     const heatPct = maxDay > 0 ? dayExp / maxDay : 0;
     const heatLevel = heatPct > 0.8 ? 4 : heatPct > 0.5 ? 3 : heatPct > 0.25 ? 2 : heatPct > 0 ? 1 : 0;
 
-    const itemCount = (state.ledgerData?.[dk] || []).length + fixedForDate(state.entries || [], dk).length;
+    const itemCount = (state.ledgerData?.[dk] || []).length + fixedForDate(state.entries || [], dk, floorYm).length;
     html += `
       <div class="ledger-day ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''} ${heatLevel > 0 ? 'heat-' + heatLevel : ''}" data-dk="${dk}">
         <div class="ledger-day-top">
@@ -461,24 +462,44 @@ export function renderLedgerStats() {
 function _renderMonthlyStats() {
   const y = currentLedgerYear;
   const m = currentLedgerMonth;
-  const { expense, income, net, catTotals, dayMap } = getLedgerMonth(y, m);
+  // 오늘, 통계, 달력과 같은 기준: 고정 항목 + 카드 + 가계부 (이체, 저축은 뺀다)
+  const cf = getMonthCashflow(y, m);
+  const { expense, income, net } = cf;
+  const { expense: ledExp, dayMap } = getLedgerMonth(y, m);
+  const catTotals = Object.fromEntries(monthCategoryTotals(monthSpendLines(state.entries || [], state.ledgerData || {}, y, m, state.cardData || {})).cats);
 
   const now = today();
   const isCurrentMonth = (y === now.getFullYear() && m === now.getMonth());
   const totalDays = new Date(y, m + 1, 0).getDate();
   const elapsedDays = isCurrentMonth ? now.getDate() : totalDays;
   const remainingDays = totalDays - elapsedDays;
-  const dailyAvg = elapsedDays > 0 ? Math.round(expense / elapsedDays) : 0;
+  // 일 평균과 페이스는 직접 쓴 돈 기준 (고정 지출은 날짜가 정해져 있어 속도가 아니다)
+  const dailyAvg = elapsedDays > 0 ? Math.round(ledExp / elapsedDays) : 0;
   // 이번 달이면 요일 습관과 지난 3개월을 섞은 예상, 한 번짜리 큰 돈은 늘려 잡지 않는다
   const projected = isCurrentMonth
     ? (() => { const p = monthEndProjection(state.ledgerData || {}, state.entries || [], now); return Math.round(expense - p.spent + p.projected); })()
-    : dailyAvg * totalDays;
+    : expense;
   const savRate = income > 0 ? Math.max(0, Math.round(((income - expense) / income) * 100)) : 0;
 
   let prevM = m - 1, prevY = y;
   if (prevM < 0) { prevM = 11; prevY--; }
-  const { expense: prevExp, income: prevInc } = getLedgerMonth(prevY, prevM);
-  const expPct = prevExp > 0 ? Math.round(((expense - prevExp) / prevExp) * 100) : null;
+  const prevCf = getMonthCashflow(prevY, prevM);
+  // 이번 달이면 지난달도 같은 날까지만 비교한다 (고정 항목은 두 달 모두 그날까지 나간 것만)
+  const upTo = (yy, mm, day) => {
+    const floor = ledgerFloorYm(state.ledgerData);
+    let e = 0;
+    for (let d = 1; d <= day; d++) {
+      const dk = `${yy}-${p2(mm + 1)}-${p2(d)}`;
+      for (const it of state.ledgerData?.[dk] || []) if (isSpend(it)) e += it.amount;
+      for (const f of fixedForDate(state.entries || [], dk, floor)) if (f.type === 'expense') e += f.amount;
+    }
+    return e;
+  };
+  const cmpDay = Math.min(elapsedDays, new Date(prevY, prevM + 1, 0).getDate());
+  const curCmp = isCurrentMonth ? upTo(y, m, cmpDay) : expense;
+  const prevExp = isCurrentMonth ? upTo(prevY, prevM, cmpDay) : prevCf.expense;
+  const prevInc = prevCf.income;
+  const expPct = prevExp > 0 ? Math.round(((curCmp - prevExp) / prevExp) * 100) : null;
   const incPct = prevInc > 0 ? Math.round(((income - prevInc) / prevInc) * 100) : null;
 
   const tagTotals = {}, tagCounts = {};
@@ -490,7 +511,7 @@ function _renderMonthlyStats() {
     if (!dk.startsWith(pfx)) continue;
     const dow = new Date(dk).getDay();
     for (const item of items) {
-      if (item.type === 'expense') {
+      if (isSpend(item)) {
         dowTotals[dow] += item.amount;
         dowCounts[dow]++;
       }
@@ -646,14 +667,13 @@ function _renderMonthlyStats() {
     ${dowTotals.some(v => v > 0) ? `
     <div class="card" style="margin-bottom:12px">
       <div class="card-title">요일별 지출 패턴
-        <span style="font-size:var(--fs-micro);color:var(--text3);font-weight:400;margin-left:4px">주말 보라색</span>
       </div>
       <div style="display:flex;gap:6px;align-items:flex-end;padding:4px 0">${dowBarsHtml}</div>
     </div>` : ''}
 
     <div class="card" style="margin-bottom:12px">
       <div class="card-title">전월 대비</div>
-      ${momRow('지출', expense, prevExp, expPct, true)}
+      ${momRow(isCurrentMonth ? `지출 (${cmpDay}일까지)` : '지출', curCmp, prevExp, expPct, true)}
       ${momRow('수입', income, prevInc, incPct, false)}
     </div>
 
@@ -722,8 +742,21 @@ function _renderMonthlyStats() {
 
 function _renderAnnualStats() {
   const y = currentLedgerYear;
-  const { expense: yearExp, income: yearInc, net: yearNet, monthMap } = getLedgerYear(y);
-  const { expense: prevYearExp, income: prevYearInc } = getLedgerYear(y - 1);
+  // 월별 요약과 같은 기준 (고정 항목 + 카드 + 가계부). 아직 안 온 달은 0
+  const cashYear = (yy) => {
+    const n = today();
+    const monthMap = {};
+    let expense = 0, income = 0;
+    for (let i = 0; i < 12; i++) {
+      if (yy > n.getFullYear() || (yy === n.getFullYear() && i > n.getMonth())) break;
+      const c = getMonthCashflow(yy, i);
+      monthMap[i + 1] = { expense: c.expense, income: c.income };
+      expense += c.expense; income += c.income;
+    }
+    return { expense, income, net: income - expense, monthMap };
+  };
+  const { expense: yearExp, income: yearInc, net: yearNet, monthMap } = cashYear(y);
+  const { expense: prevYearExp, income: prevYearInc } = cashYear(y - 1);
 
   const yearSavRate = yearInc > 0 ? Math.max(0, Math.round(((yearInc - yearExp) / yearInc) * 100)) : 0;
   const expYoY = prevYearExp > 0 ? Math.round(((yearExp - prevYearExp) / prevYearExp) * 100) : null;

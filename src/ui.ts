@@ -2,9 +2,9 @@
 // ui.ts — 폼 / 시트 / 네비게이션 / 인터랙션
 // ════════════════════════════════════════════════════════
 // @ts-nocheck
-import { effectiveDay, fixedForDate } from './fixedSync';
+import { effectiveDay, fixedForDate, ledgerFloorYm, thisStartMonth } from './fixedSync';
 import { INCOME_CATS, EXPENSE_CATS, LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES, LEDGER_CAT_COLORS } from './config';
-import { uid, today, dateKey, fmtFull, fmtShort, fmtSigned, escapeHtml, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
+import { uid, today, dateKey, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
 import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehold, leaveHousehold, getCurrentHouseholdCode } from './cloud';
 import { state, save, syncLedgerToBalance, DEFAULT_CARDS, normalizeTheme, THEMES, type ThemeName } from './state';
 import * as renderModule from './render';
@@ -22,6 +22,7 @@ import { showUndo } from './money/undoToast';
 import { isBalanceHidden } from './balanceMask';
 import { migrateCategoryNames, migrateCategoryList, replaceOldCategoryNames } from './categoryNames';
 import { krwWords } from './krwWords';
+import { NON_SPENDING } from './insights';
 
 const _sameId = (a, b) => a?.id === b?.id;
 /** state[key] 목록에서 지우고 '실행 취소'를 띄운다 (확인 창 없이) */
@@ -69,10 +70,14 @@ export function saveGoal() {
 
   if (!name) { toast('목표 이름을 적어 주세요'); return; }
   if (!targetAmount) { toast('목표 금액을 적어 주세요'); return; }
+  if (targetAmount < 0 || targetAmount > 100_000_000_000) { toast('목표 금액은 1원에서 1,000억 원 사이로 적어 주세요'); return; }
+  if (savedAmount < 0) { toast('모은 돈은 0원 이상으로 적어 주세요'); return; }
 
   if (!state.goals) state.goals = [];
 
-  const goal = { id: _editGoalId || uid(), emoji, name, targetAmount, targetDate, savedAmount };
+  // 고칠 때는 공유 코드, 만든 날 같은 다른 정보를 그대로 둔다
+  const prevGoal = _editGoalId ? (state.goals || []).find((g) => g.id === _editGoalId) : null;
+  const goal = { ...(prevGoal || {}), id: _editGoalId || uid(), emoji, name, targetAmount, targetDate, savedAmount };
 
   if (_editGoalId) {
     state.goals = state.goals.map((g) => (g.id === _editGoalId ? goal : g));
@@ -107,7 +112,7 @@ const PAGE_MAP = {
 // 바텀 탭 5개와 각 탭에 묶인 화면. 한 탭에 화면이 둘 이상이면 상단에 전환 버튼을 띄운다.
 const NAV_GROUPS: { tab: string; pages: { page: string; label: string }[] }[] = [
   { tab: 'home', pages: [{ page: 'home', label: '오늘' }] },
-  { tab: 'ledger', pages: [{ page: 'ledger', label: '가계부' }, { page: 'entries', label: '고정 지출' }] },
+  { tab: 'ledger', pages: [{ page: 'ledger', label: '가계부' }, { page: 'entries', label: '고정 항목' }] },
   { tab: 'report', pages: [{ page: 'report', label: '리포트' }, { page: 'forecast', label: '잔고 예측' }] },
   { tab: 'goals', pages: [{ page: 'goals', label: '저축 목표' }, { page: 'wishlist', label: '위시리스트' }] },
   { tab: 'assets', pages: [{ page: 'assets', label: '자산' }, { page: 'loans', label: '대출' }, { page: 'finance', label: '투자' }] },
@@ -412,17 +417,43 @@ export function saveEntry() {
     toast('항목 이름과 금액을 적어 주세요');
     return;
   }
+  if (!(amount > 0) || amount > 1_000_000_000) {
+    toast('금액은 1원에서 10억 원 사이로 적어 주세요');
+    return;
+  }
+  const dayIn = parseInt(document.getElementById('f-day').value, 10);
+  if (document.getElementById('f-repeat').value === '매월' && dayIn && (dayIn < 1 || dayIn > 31)) {
+    toast('날짜는 1일에서 31일 사이로 적어 주세요');
+    return;
+  }
+  // 종료월: 2027-03, 2027.3, 2027/3, 202703 모두 받아 YYYYMM으로 맞춘다
+  const endRaw = document.getElementById('f-endmonth').value.trim();
+  let endMonth = null;
+  if (endRaw) {
+    const m = endRaw.match(/^(\d{4})\s*[-./년]?\s*(\d{1,2})\s*월?$/);
+    const mo = m ? Number(m[2]) : 0;
+    if (!m || mo < 1 || mo > 12) {
+      toast('종료월은 2027-03처럼 연도와 달로 적어 주세요');
+      return;
+    }
+    endMonth = `${m[1]}${String(mo).padStart(2, '0')}`;
+  }
+  const prev = state.editId ? state.entries.find((e) => e.id === state.editId) : null;
+  const now = new Date();
 
   const entry = {
+    ...(prev || {}),
+    // 새로 넣는 고정 항목은 이번 달부터 센다 (예전 달 통계에 끼지 않게). 고칠 때는 그대로
+    ...(prev ? {} : { startMonth: thisStartMonth(now) }),
     id: state.editId || uid(),
     type: state.formType,
     name,
     amount,
     category: document.getElementById('f-category').value,
     repeat: document.getElementById('f-repeat').value,
-    day: parseInt(document.getElementById('f-day').value, 10) || null,
+    day: dayIn || null,
     card: document.getElementById('f-card').value,
-    endMonth: document.getElementById('f-endmonth').value.trim() || null,
+    endMonth,
     date: document.getElementById('f-date').value || null,
   };
 
@@ -445,7 +476,7 @@ export function editEntry(id) {
 
 export function deleteEntry(id) {
   const e = (state.entries || []).find((x) => x.id === id);
-  _deleteWithUndo('entries', (x) => x.id === id, `${e?.name || '항목'}을(를) 지웠어요`, () => renderModule.renderAll());
+  _deleteWithUndo('entries', (x) => x.id === id, `${josa(e?.name || '항목', '을', '를')} 지웠어요`, () => renderModule.renderAll());
 }
 
 // ── 카드 데이터 ────────────────────────────────────────
@@ -500,8 +531,8 @@ function _renderDaySheet() {
 
   const d = new Date(dateStr);
   const items   = state.ledgerData?.[dateStr] || [];
-  const fixed   = fixedForDate(state.entries || [], dateStr);
-  const sumOf = (list: { type: string; amount: number }[], t: string) => list.filter(i => i.type === t).reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const fixed   = fixedForDate(state.entries || [], dateStr, ledgerFloorYm(state.ledgerData));
+  const sumOf = (list: { type: string; amount: number; category?: string }[], t: string) => list.filter(i => i.type === t && !(t === 'expense' && NON_SPENDING.has(i.category || ''))).reduce((s, i) => s + (Number(i.amount) || 0), 0);
   const expense = sumOf(items, 'expense') + sumOf(fixed, 'expense');
   const income  = sumOf(items, 'income') + sumOf(fixed, 'income');
   const net     = income - expense;
@@ -761,7 +792,10 @@ function _updateCalcDisplay() {
 
   if (exprEl) {
     if (_calcOp !== null) {
-      exprEl.textContent = `${_calcLeft.toLocaleString('ko-KR')} ${_calcOp}`;
+      // 오른쪽 수를 넣는 동안 지금까지 합계를 같이 보여 준다 (3,000 + 2,500 = 5,500)
+      exprEl.textContent = num
+        ? `${_calcLeft.toLocaleString('ko-KR')} ${_calcOp} ${num.toLocaleString('ko-KR')} = ${_calcApplyOp(_calcLeft, _calcOp, num).toLocaleString('ko-KR')}`
+        : `${_calcLeft.toLocaleString('ko-KR')} ${_calcOp}`;
       exprEl.style.display = '';
     } else {
       exprEl.textContent = '';
@@ -774,11 +808,11 @@ function _updateCalcDisplay() {
   }
 }
 
+/** 한 건에 넣을 수 있는 가장 큰 금액 (10억 원) */
+const CALC_MAX = 1_000_000_000;
 function _calcApplyOp(left: number, op: string, right: number): number {
-  if (op === '+') return left + right;
-  if (op === '-') return Math.max(0, left - right);
-  if (op === '×') return left * right;
-  return right;
+  // 넘친 값은 그대로 두고 저장할 때 막는다 (조용히 10억으로 깎이지 않게)
+  return op === '+' ? left + right : op === '-' ? Math.max(0, left - right) : op === '×' ? left * right : right;
 }
 
 function _handleCalcKey(key: string) {
@@ -854,7 +888,7 @@ function _setupCalcKeypad() {
     const add = parseInt(btn.dataset.quick || '0', 10);
     if (!add) return;
     const cur = parseInt(_calcAmountStr || '0', 10) || 0;
-    _calcAmountStr = String(cur + add);
+    _calcAmountStr = String(Math.min(CALC_MAX, cur + add));
     if (navigator.vibrate) navigator.vibrate(8);
     _updateCalcDisplay();
   });
@@ -1115,7 +1149,10 @@ export function saveLedgerItem(opts: { keepOpen?: boolean } = {}) {
     ? _calcApplyOp(_calcLeft, _calcOp, rightVal)
     : (rightVal || Number((document.getElementById('ledger-item-amount') as HTMLInputElement)?.value) || 0);
   const memo = (document.getElementById('ledger-item-memo') as HTMLInputElement)?.value.trim() || '';
+  // 메모 자동 분류는 입력 뒤 잠깐 기다렸다 도는데, 바로 저장해도 놓치지 않게 여기서 한 번 더
+  if (memo && !_ledgerItemId) autoCategoryFromMemo(memo);
 
+  if (amt > CALC_MAX) { toast('한 번에 10억 원까지 넣을 수 있어요'); return; }
   if (!amt) {
     const disp = document.getElementById('calc-amount-display');
     if (disp) { disp.style.animation = 'none'; disp.offsetHeight; disp.style.animation = 'shake 0.3s ease'; }
@@ -1267,7 +1304,7 @@ export function deleteLedgerItem(dateStr, itemId) {
   else delete state.ledgerData[dateStr];
   _afterLedgerChange(dateStr, deleted);
   const label = deleted.memo || deleted.category || '항목';
-  showUndo(`${label} ${fmtShort(deleted.amount)}을(를) 지웠어요`, () => {
+  showUndo(`${label} ${fmtShort(deleted.amount)} 기록을 지웠어요`, () => {
     if (!state.ledgerData) state.ledgerData = {};
     state.ledgerData[dateStr] = restoreRemoved(state.ledgerData[dateStr] || [], r.removed, _sameId);
     _afterLedgerChange(dateStr, deleted);
@@ -1825,7 +1862,7 @@ export async function joinGoalByCode() {
 
   // 1) 내 로컬 목표에서 먼저 검색
   const localMatch = (state.goals || []).find(g => g.sharedCode === code);
-  if (localMatch) { showBadge('ℹ️ 이미 보유 중인 목표 코드입니다'); closeSheet('goal-join-sheet'); return; }
+  if (localMatch) { showBadge('이미 함께하고 있는 목표예요'); closeSheet('goal-join-sheet'); return; }
 
   // 2) Firebase 전역 공유 컬렉션에서 검색
   const joinBtn = document.getElementById('btn-goal-join-confirm');
@@ -1877,8 +1914,8 @@ export async function generateGoalShareCode(goalId) {
     targetDate: goal.targetDate,
   });
 
-  const codeEl = document.getElementById(`goal-share-code-${goalId}`);
-  if (codeEl) codeEl.textContent = goal.sharedCode;
+  void published;
+  renderModule.renderGoals();
 
   // 클립보드 복사
   try {
@@ -2115,7 +2152,7 @@ export async function saveWatchlistItem() {
 }
 
 export function deleteWatchlistItem(symbol) {
-  _deleteWithUndo('watchlist', (w) => w.symbol === symbol, `${symbol}을(를) 관심종목에서 뺐어요`, () => renderModule.renderFinance());
+  _deleteWithUndo('watchlist', (w) => w.symbol === symbol, `${josa(symbol, '을', '를')} 관심종목에서 뺐어요`, () => renderModule.renderFinance());
 }
 
 // ── 가계 공유 (커플/가족) ────────────────────────────────

@@ -52,6 +52,7 @@ const ui: V.UIState = {
   goalForm: false,
   editingGoal: null,
   bookForm: false,
+  editingBook: null,
   bookFilter: 'reading',
   addSubject: false,
   recordLimit: 14,
@@ -239,6 +240,8 @@ function render() {
   const root = $('growth-root');
   if (!root || !isOpen()) { void keepAwake(false); syncTick(); return; }
   const data = g();
+  // 지운 과목(모두 지우기, 백업 불러오기, 다른 기기 동기화)을 계속 가리키지 않게
+  if (ui.subject && !data.subjects.some((s) => s.id === ui.subject && !s.archivedOn)) { ui.subject = null; subjectInit = false; }
   if (!subjectInit && hasContent(data)) {
     subjectInit = true;
     if (!ui.subject) ui.subject = T.lastSubject(data);
@@ -315,6 +318,7 @@ function setTab(tab: V.Tab) {
   ui.goalForm = false;
   ui.editingGoal = null;
   ui.bookForm = false;
+  ui.editingBook = null;
   ui.addSubject = false;
   ui.review = null;
   ui.focus = false;
@@ -381,8 +385,37 @@ async function stopTimer() {
   }
   setTimer(null);
   ui.focus = false;
-  if (min < 1) { toast('1분이 안 돼서 기록하지 않았어요'); render(); return; }
-  addSession(t.date, Math.min(1440, min), t.subjectId, t.clock);
+  if (min < 1) { toast('1분이 안 돼서 기록하지 않았어요', { undo: () => { if (!getTimer()) { setTimer(t); render(); } } }); render(); return; }
+  min = Math.min(1440, min);
+  // 자정을 넘겨 재면 오늘 몫은 오늘로 나눠 적는다
+  const today = D.today();
+  if (t.date < today) {
+    const now = new Date();
+    const sinceMidnight = Math.floor((now.getHours() * 60 + now.getMinutes()));
+    const todayMin = Math.min(min, sinceMidnight);
+    const prevMin = min - todayMin;
+    if (todayMin >= 1 && prevMin >= 1) { addSplitSession(t.date, prevMin, today, todayMin, t.subjectId, t.clock); return; }
+    if (todayMin >= 1) { addSession(today, todayMin, t.subjectId, '00:00'); return; }
+  }
+  addSession(t.date, min, t.subjectId, t.clock);
+}
+
+function addSplitSession(d1: string, m1: number, d2: string, m2: number, subjectId: string | null, at: string | null) {
+  const data = g();
+  const a = { id: newId(), subjectId, minutes: m1, at };
+  const b = { id: newId(), subjectId, minutes: m2, at: '00:00' };
+  (data.sessions[d1] ||= []).push(a);
+  (data.sessions[d2] ||= []).push(b);
+  vibrate(10);
+  commit(`${A.fmtMin(m1 + m2)} 기록했어요. 자정 넘은 ${A.fmtMin(m2)}은 오늘로 넣었어요`, {
+    undo: () => {
+      for (const [d, x] of [[d1, a], [d2, b]] as const) {
+        const list = (g().sessions[d] || []).filter((y) => y.id !== x.id);
+        if (list.length) g().sessions[d] = list; else delete g().sessions[d];
+      }
+      commit('되돌렸어요');
+    },
+  });
 }
 
 function setBookPage(b: Book, page: number) {
@@ -412,6 +445,7 @@ function onClick(e: Event) {
   switch (t.dataset.gact) {
     case 'open-growth': setSpace('growth'); setTab('today'); break;
     case 'tab': setTab(t.dataset.tab as V.Tab); break;
+    case 'goto-timer': { const el = document.querySelector<HTMLElement>('#growth-root .gr-timer'); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); break; }
     case 'dismiss-onboarding': data.prefs.onboardingDismissed = true; commit(); break;
     case 'add-subject':
       if (ui.tab !== 'today') setTab('today');
@@ -577,7 +611,9 @@ function onClick(e: Event) {
     case 'subject-del': {
       const s = data.subjects.find((y) => y.id === id);
       if (!s) break;
-      const used = Object.values(data.sessions).some((l) => l.some((x) => x.subjectId === id)) || data.goals.some((x) => x.subjectId === id);
+      const used = Object.values(data.sessions).some((l) => l.some((x) => x.subjectId === id)) || data.goals.some((x) => x.subjectId === id)
+        || data.cards.some((x) => x.subjectId === id) || data.routines.some((x) => x.subjectId === id)
+        || Object.values(data.plans).some((l) => l.some((x) => x.subjectId === id));
       undoable(() => {
         if (used) s.archivedOn = D.today();
         else data.subjects = data.subjects.filter((y) => y.id !== id);
@@ -593,8 +629,15 @@ function onClick(e: Event) {
       commit();
       break;
     }
-    case 'book-new': ui.bookForm = true; render(); (document.querySelector('[data-gform="book"] [name="title"]') as HTMLInputElement | null)?.focus(); break;
-    case 'book-cancel': ui.bookForm = false; render(); break;
+    case 'book-new': ui.bookForm = true; ui.editingBook = null; render(); (document.querySelector('[data-gform="book"] [name="title"]') as HTMLInputElement | null)?.focus(); break;
+    case 'book-cancel': ui.bookForm = false; ui.editingBook = null; render(); break;
+    case 'book-edit': {
+      ui.bookForm = true; ui.editingBook = id || null; render();
+      const f = document.getElementById('gr-book-form');
+      f?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      f?.querySelector<HTMLInputElement>('[name="title"]')?.focus({ preventScroll: true });
+      break;
+    }
     case 'book-filter': ui.bookFilter = t.dataset.v as V.UIState['bookFilter']; render(); break;
     case 'book-start': {
       const b = data.books.find((y) => y.id === id);
@@ -623,7 +666,7 @@ function onClick(e: Event) {
     case 'book-reread': {
       const b = data.books.find((y) => y.id === id);
       if (!b) break;
-      undoable(() => { b.status = 'reading'; b.page = 0; b.startedOn = D.today(); b.finishedOn = null; b.pageLog = { [D.today()]: 0 }; ui.bookFilter = 'reading'; }, '다시 읽기 시작했어요');
+      undoable(() => { if (b.status === 'done' && b.finishedOn) (b.reads ||= []).push(b.finishedOn); b.status = 'reading'; b.page = 0; b.startedOn = D.today(); b.finishedOn = null; b.pageLog = { [D.today()]: 0 }; ui.bookFilter = 'reading'; }, '다시 읽기 시작했어요');
       break;
     }
     case 'book-del': {
@@ -892,7 +935,12 @@ function onSubmit(e: Event) {
       const editing = data.goals.find((y) => y.id === ui.editingGoal);
       const patch = { kind, name, date, targetHours: hours && hours > 0 ? hours : null, subjectId };
       const target = editing || { id: newId(), ...patch, createdOn: D.today(), status: 'active' as const, closedOn: null, steps: [] };
-      if (editing) Object.assign(editing, patch);
+      if (editing) {
+        // 만점을 바꾸면 예전 점수는 예전 만점 기준으로 남긴다 (새 만점으로 다시 읽히지 않게)
+        const oldMax = S.goalMax(editing);
+        if (oldMax !== max) for (const sc of editing.scores || []) if (sc.max == null) sc.max = oldMax;
+        Object.assign(editing, patch);
+      }
       else data.goals.push(target);
       if (pass != null) target.passScore = pass; else delete target.passScore;
       if (max !== 100) target.maxScore = max; else delete target.maxScore;
@@ -990,6 +1038,16 @@ function onSubmit(e: Event) {
       const status = (text('status') || 'reading') as Book['status'];
       const t = D.today();
       const total = pages && pages > 0 ? Math.round(pages) : null;
+      const eb = ui.editingBook ? data.books.find((b) => b.id === ui.editingBook) : null;
+      if (eb) {
+        eb.title = title;
+        if (text('author')) eb.author = text('author').slice(0, 40); else delete eb.author;
+        eb.totalPages = total;
+        if (total != null && eb.page > total) eb.page = total;
+        ui.bookForm = false; ui.editingBook = null;
+        commit('책 정보를 고쳤어요');
+        break;
+      }
       data.books.push({
         id: newId(), title, ...(text('author') ? { author: text('author').slice(0, 40) } : {}),
         totalPages: total, page: status === 'done' && total ? total : 0, status, addedOn: t,
