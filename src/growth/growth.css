@@ -136,7 +136,8 @@ body[data-theme] #page-growth .btn-add-entry:hover { background: var(--gr-soft);
 .gr-sessions .when { font-size: var(--fs-caption); color: var(--text3); font-variant-numeric: tabular-nums; }
 .gr-sessions .min { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
 .gr-rec { grid-template-columns: auto 1fr auto !important; }
-.gr-rec .subs { font-size: var(--fs-label); color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.gr-rec .subs { font-size: var(--fs-label); color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; min-width: 0; }
+@media (max-width: 360px) { .gr-rec .subs { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }
 .gr-month-sum { margin: 4px 0 12px; text-align: center; }
 #page-growth .cal-cell.sel { box-shadow: inset 0 0 0 2px var(--text); }
 
@@ -460,3 +461,4 @@ body.space-growth.gr-focus #growth-nav { display: none !important; }
 .gr-manual summary::after { margin-left: 4px; }
 .gr-plan-form .hl-btn { min-width: 44px; }
 #page-growth .hl-chart .gr-goal-l { paint-order: stroke; stroke: var(--c-surface, var(--bg2)); stroke-width: 3px; stroke-linejoin: round; }
+#page-growth .hl-tile .t-sub { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.3; }
