@@ -2,6 +2,7 @@
 // state.ts — 앱 상태 관리 / 저장 / 로드
 // ════════════════════════════════════════════════════════
 import { cleanProfile } from './profileClean';
+import { cleanCard, cleanCardBook, emptyCard, type CardData, type SavedCard } from './card/model';
 import { STORAGE_KEY } from './config';
 import { uid, isPastOrToday, showBadge } from './utils';
 import type { Entry, Card, LedgerData, LedgerItem, Goal, Asset, BudgetMap, WishItem, WatchlistItem, LedgerTemplate } from './types';
@@ -62,6 +63,10 @@ export interface StateShape {
   subsIgnored: string[];
   /** 프로필 탭: 부를 이름, 한 줄 소개, 태그 */
   profile: { nick: string; bio: string; tags: string[] };
+  /** 전자명함 (card/model.ts) */
+  card: CardData;
+  /** 받은 명함첩 */
+  cardBook: SavedCard[];
   /** 잔고 예측에 가계부 기반 생활비 추정을 넣을지 */
   forecastEstimate: boolean;
   /** 여윳돈 비교에 쓰는 세후 예금 금리 (연 %, 예전 데이터엔 없다) */
@@ -107,6 +112,8 @@ export const state: StateShape = {
   catRules: {},
   subsIgnored: [],
   profile: { nick: '', bio: '', tags: [] },
+  card: emptyCard(),
+  cardBook: [],
   forecastEstimate: true,
   depositRate: DEFAULT_DEPOSIT_RATE,
   noSpendDays: [],
@@ -140,6 +147,8 @@ export function resetState(): void {
   state.catRules = {};
   state.subsIgnored = [];
   state.profile = { nick: '', bio: '', tags: [] };
+  state.card = emptyCard();
+  state.cardBook = [];
   state.forecastEstimate = true;
   state.depositRate = DEFAULT_DEPOSIT_RATE;
   state.noSpendDays = [];
@@ -207,6 +216,8 @@ export function load(): void {
   if (!state.catRules || typeof state.catRules !== 'object') state.catRules = {};
   if (!Array.isArray(state.subsIgnored)) state.subsIgnored = [];
   state.profile = cleanProfile(state.profile || {});
+  state.card = cleanCard(state.card);
+  state.cardBook = cleanCardBook(state.cardBook);
   if (typeof state.forecastEstimate !== 'boolean') state.forecastEstimate = true;
   state.noSpendDays = normalizeNoSpendDays(state.noSpendDays);
   // 예전 분류 이름(가운데 점)을 고쳤으면 이 기기 저장본도 바로 고친다
@@ -288,6 +299,8 @@ export function ensureStateFields(): boolean {
   if (!state.catRules || typeof state.catRules !== 'object') state.catRules = {};
   if (!Array.isArray(state.subsIgnored)) state.subsIgnored = [];
   state.profile = cleanProfile(state.profile || {});
+  state.card = cleanCard(state.card);
+  state.cardBook = cleanCardBook(state.cardBook);
   if (typeof state.forecastEstimate !== 'boolean') state.forecastEstimate = true;
   state.noSpendDays = normalizeNoSpendDays(state.noSpendDays);
   return migrateCategoryNames(state);

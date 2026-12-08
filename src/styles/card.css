@@ -1,0 +1,94 @@
+/* ════════════════════════════════════════════════════════
+   card.css — 전자명함 (cf: 명함 얼굴, cp: 받는 사람 화면)
+   프로필 탭 미리보기와 card.html이 같이 쓴다. 색은 테마 토큰과 공간 색(seal.css)만 쓴다.
+   ════════════════════════════════════════════════════════ */
+.cf {
+  --cf-acc: var(--c-text, #1F2420);
+  --cf-acc-soft: color-mix(in srgb, var(--cf-acc) 9%, var(--c-surface, #fff));
+  display: grid; gap: 10px; color: var(--c-text); word-break: keep-all; overflow-wrap: anywhere;
+}
+.cf.acc-growth { --cf-acc: var(--seal-ink-growth); }
+.cf.acc-money { --cf-acc: var(--seal-ink-money); }
+.cf.acc-health { --cf-acc: var(--seal-ink-health); }
+
+/* ── 앞면: 명함 비율(약 1.6:1)을 기본으로, 내용이 많으면 늘어난다 ── */
+.cf-front {
+  position: relative; overflow: hidden; min-height: 200px; padding: 22px 20px 18px; border-radius: 22px;
+  display: flex; flex-direction: column; gap: 14px;
+  background: var(--c-surface, #fff); border: 1px solid var(--c-line, #e5e5e5); box-shadow: var(--c-shadow-pop, 0 8px 24px rgba(0,0,0,.08));
+}
+.cf-front::before {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--cf-acc);
+}
+.cf-front::after {
+  content: ''; position: absolute; right: -60px; top: -60px; width: 180px; height: 180px; border-radius: 50%;
+  background: var(--cf-acc-soft); pointer-events: none;
+}
+.cf-top { position: relative; z-index: 1; display: flex; align-items: center; gap: 14px; }
+.cf-photo {
+  flex: none; width: 60px; height: 60px; border-radius: 18px; overflow: hidden; display: grid; place-items: center;
+  font-size: 24px; font-weight: 800; background: var(--cf-acc); color: var(--c-surface, #fff);
+}
+.cf-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cf-id { min-width: 0; display: grid; gap: 4px; }
+.cf-id h2 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 800; letter-spacing: -.6px; }
+.cf-sub { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 14px; font-weight: 600; color: var(--c-text2); }
+.cf-sub i { width: 3px; height: 3px; border-radius: 50%; background: var(--c-text4, #bbb); }
+.cf-tag { position: relative; z-index: 1; margin: 0; font-size: 15px; line-height: 1.55; color: var(--c-text); }
+.cf-bottom { position: relative; z-index: 1; margin-top: auto; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.cf-cts { min-width: 0; display: grid; gap: 4px; }
+.cf-ct { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; color: var(--c-text2); text-decoration: none; font-size: 14px; font-weight: 600; }
+.cf-ct svg { flex: none; color: var(--cf-acc); }
+.cf-ct span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-lns { display: flex; gap: 6px; }
+.cf-ln {
+  width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; text-decoration: none;
+  background: var(--cf-acc-soft); color: var(--cf-acc); border: 1px solid color-mix(in srgb, var(--cf-acc) 16%, transparent);
+}
+
+/* ── 블록 ── */
+.cf-blocks { display: grid; gap: 10px; }
+.cf-block { padding: 16px 18px; border-radius: 20px; background: var(--c-surface, #fff); border: 1px solid var(--c-line, #e5e5e5); }
+.cf-bh { margin: 0 0 10px; font-size: 13px; font-weight: 800; color: var(--cf-acc); letter-spacing: -.1px; }
+.cf-intro p { margin: 0; font-size: 15px; line-height: 1.65; }
+.cf-items { display: grid; gap: 6px; }
+.cf-it {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; text-decoration: none; color: inherit;
+  background: var(--c-surface2, #f4f4f4);
+}
+.cf-it-tx { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.cf-it-tx b { font-size: 15px; font-weight: 700; }
+.cf-it-tx small { font-size: 13px; color: var(--c-text3); line-height: 1.45; }
+.cf-it-go { flex: none; color: var(--c-text3); }
+.cf-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.cf-fact { --sp: var(--cf-acc); padding: 10px 12px; border-radius: 14px; display: grid; gap: 2px; background: color-mix(in srgb, var(--sp) 8%, var(--c-surface, #fff)); }
+.cf-fact.sp-growth { --sp: var(--seal-ink-growth); }
+.cf-fact.sp-money { --sp: var(--seal-ink-money); }
+.cf-fact.sp-health { --sp: var(--seal-ink-health); }
+.cf-fact b { font-size: 17px; font-weight: 800; color: var(--sp); }
+.cf-fact small { font-size: 12px; color: var(--c-text3); }
+
+/* 미리보기: 눌러도 나가지 않는다 */
+.cf.is-preview a { pointer-events: none; }
+
+/* ── 받는 사람 화면 (card.html) ── */
+body.card-page { margin: 0; min-height: 100vh; background: var(--c-bg); color: var(--c-text); font-family: var(--font, 'Pretendard', system-ui, sans-serif); }
+.cp-wrap {
+  max-width: 480px; margin: 0 auto; box-sizing: border-box;
+  padding: calc(env(safe-area-inset-top, 0px) + 24px) 16px calc(env(safe-area-inset-bottom, 0px) + 32px);
+  display: grid; gap: 16px;
+}
+.cp-actions { display: grid; gap: 8px; }
+.cp-btn {
+  display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 18px; border-radius: 16px; box-sizing: border-box;
+  font: inherit; font-size: 16px; font-weight: 800; text-decoration: none; cursor: pointer;
+  border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-text);
+}
+.cp-btn.primary { border-color: transparent; background: var(--c-accent); color: var(--c-on-accent); }
+.cp-btn:active { transform: scale(.98); }
+.cp-foot { display: grid; justify-items: center; gap: 8px; padding-top: 8px; text-align: center; font-size: 12px; line-height: 1.5; color: var(--c-text3); }
+.cp-brand { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--c-text2); text-decoration: none; }
+.cp-empty { display: grid; justify-items: center; gap: 10px; padding: 64px 8px; text-align: center; }
+.cp-empty h1 { margin: 6px 0 0; font-size: 22px; }
+.cp-empty p { margin: 0 0 12px; color: var(--c-text2); line-height: 1.6; }
+.cp-empty .cp-btn { width: 100%; }
