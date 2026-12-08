@@ -3,6 +3,8 @@
 // ════════════════════════════════════════════════════════
 // @ts-nocheck
 // 둘러보기 모드는 다른 모듈이 저장소를 읽기 전에 정해야 한다: 반드시 맨 처음
+import { installErrorLog } from './errorLog';
+installErrorLog();
 import { initProfile } from './profile';
 import { isDemo, enterDemo, exitDemo } from './demo/mode';
 import './balanceMask';

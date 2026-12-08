@@ -6,6 +6,7 @@
 // ════════════════════════════════════════════════════════
 import { openSheet, closeSheet, toast, escapeHtml as esc } from './utils';
 import { icon } from './money/icons';
+import { recentErrors, errorsText } from './errorLog';
 
 export const FEEDBACK_TO = 'hhhhhy96@naver.com';
 const SHEET = 'feedback-sheet';
@@ -89,12 +90,13 @@ function ensure() {
 function paint() {
   const body = document.getElementById('fb-body');
   if (!body) return;
+  const errs = recentErrors().length;
   body.innerHTML = `
     <p class="fb-lead">테스트해 주셔서 고마워요. 짧게 적어도 큰 도움이 돼요.</p>
     <div class="cd-spaces fb-kinds" role="radiogroup" aria-label="의견 종류">${KINDS.map((k) =>
       `<label class="cd-chip"><input type="radio" name="fb-kind" value="${k.key}"${k.key === kind ? ' checked' : ''}><span>${k.label}</span></label>`).join('')}</div>
     <label class="cd-f"><span>내용</span><textarea id="fb-text" rows="6" maxlength="1500" placeholder="어떤 화면에서 무엇을 했을 때 어떻게 됐는지 적어 주세요. 캡처는 메일 앱에서 붙이면 돼요."></textarea></label>
-    <label class="cd-tg fb-info"><input type="checkbox" id="fb-info" checked><span class="cd-tg-ui" aria-hidden="true"></span><span class="cd-tg-tx">버전과 기기 정보 같이 보내기</span></label>
+    <label class="cd-tg fb-info"><input type="checkbox" id="fb-info" checked><span class="cd-tg-ui" aria-hidden="true"></span><span class="cd-tg-tx">${errs ? `버전, 기기 정보, 최근 오류 ${errs}개 같이 보내기` : '버전과 기기 정보 같이 보내기'}</span></label>
     <p class="cd-note">메일 앱이 열려요. 가계부 금액이나 기록 내용은 붙지 않아요. 받는 곳: ${esc(FEEDBACK_TO)}</p>`;
 }
 
@@ -109,7 +111,8 @@ function send() {
   const info = withInfo
     ? deviceInfo({ build: appBuild(), where: whereNow(), app: inApp(), ua: navigator.userAgent, w: innerWidth, h: innerHeight, theme: document.body.dataset.theme || '' })
     : `----\n버전: ${appBuild()}`;
-  location.href = feedbackMailto(kind, text, info);
+  const errs = withInfo ? errorsText(recentErrors()) : '';
+  location.href = feedbackMailto(kind, text, errs ? `${info}\n${errs}` : info);
   setTimeout(() => {
     closeSheet(SHEET);
     toast(`메일 앱에서 보내기를 눌러야 전달돼요. 메일 앱이 없으면 ${FEEDBACK_TO}로 보내 주세요`);
