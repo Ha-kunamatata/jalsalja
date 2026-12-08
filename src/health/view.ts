@@ -223,7 +223,7 @@ function ringsCard(h: HealthData, ui: UIState) {
       ${r.key === 'water' ? `<button type="button" class="hl-qadd" data-hact="water-add" data-n="1" aria-label="물 한 잔 추가">${icon('plus')}<span>1잔</span></button>` : ''}
     </li>`).join('');
   return `
-    <section class="hl-card hl-rings-card ${allDone ? 'complete' : ''}" aria-label="오늘 요약">
+    <section class="hl-card hl-rings-card ${allDone ? 'complete' : ''}" aria-label="${ui.date === D.today() ? '오늘' : '이 날'} 요약">
       ${dailyRings(h, ui.date)}
       <ul class="hl-ring-legend">${li}</ul>
     </section>`;
@@ -319,7 +319,7 @@ function exerciseCard(h: HealthData, ui: UIState) {
   return `
     <section class="hl-card hl-ex-card ${rate >= 1 ? 'complete' : ''}" id="hl-c-exercise">
       <div class="hl-head">
-        <div><h2>${icon('dumbbell')}운동</h2><p class="sub">${rate >= 1 ? '오늘 운동을 모두 끝냈어요' : `${list.length - done}개 남았어요`}${(() => {
+        <div><h2>${icon('dumbbell')}운동</h2><p class="sub">${rate >= 1 ? `${ui.date === D.today() ? '오늘' : '이 날'} 운동을 모두 끝냈어요` : `${list.length - done}개 남았어요`}${(() => {
           const hs = A.habitScore(h, date);
           return hs ? ` <span class="hl-habit" title="최근 4주 완료율, 가까운 날일수록 크게 반영">습관 점수 <b>${hs.score}</b></span>` : '';
         })()}</p></div>
@@ -338,10 +338,10 @@ function waterCard(h: HealthData, ui: UIState) {
   return `
     <section class="hl-card hl-water ${cur >= goal ? 'complete' : ''}" id="hl-c-water">
       <div class="hl-head">
-        <div><h2>${icon('drop')}물</h2><p class="sub">${cur >= goal ? '오늘 목표 달성!' : `${goal - cur}잔 더 마시면 목표 달성`}</p></div>
+        <div><h2>${icon('drop')}물</h2><p class="sub">${cur >= goal ? (ui.date === D.today() ? '오늘 목표 달성!' : '목표 달성!') : `${goal - cur}잔 더 마시면 목표 달성`}</p></div>
         <div class="hl-water-num"><span><b>${cur}</b>/${goal}잔</span><span class="hl-muted">${+(cur * 0.25).toFixed(2)}L</span></div>
       </div>
-      <div class="hl-cups" style="grid-template-columns:repeat(${Math.min(n, 10)},minmax(0,1fr))">${cups}</div>
+      <div class="hl-cups" style="grid-template-columns:repeat(${Math.min(n, n === 8 ? 4 : 6)},minmax(0,1fr))">${cups}</div>
       <div class="hl-water-actions">
         <button class="hl-btn sm" data-hact="water-add" data-n="-1" ${cur ? '' : 'disabled'}>${icon('minus')}1잔</button>
         <button class="hl-btn sm primary" data-hact="water-add" data-n="1">${icon('plus')}1잔 (250ml)</button>
@@ -361,7 +361,7 @@ function sleepCard(h: HealthData, ui: UIState) {
     return `<div class="hl-sbar${d === ui.date ? ' cur' : ''}${x != null && x >= goal ? ' ok' : ''}" title="${D.label(d)}${x != null ? ` ${A.fmtHours(x)}` : ''}">
       <span class="col"><i style="height:${hgt}%"></i></span><span class="d">${D.DOW[D.dow(d)]}</span></div>`;
   }).join('');
-  const status = v == null ? '몇 시간 잤나요?' : v >= goal ? '충분히 잤어요' : `목표보다 ${A.fmtHours(goal - v)} 덜 잤어요`;
+  const status = v == null ? '몇 시간 잤나요?' : v > 12 ? '오래 잤어요' : v >= goal ? '충분히 잤어요' : `목표보다 ${A.fmtHours(goal - v)} 덜 잤어요`;
   return `
     <section class="hl-card hl-sleep${v != null && v >= goal ? ' complete' : ''}" id="hl-c-sleep">
       <div class="hl-head">
@@ -408,7 +408,7 @@ function weekSummary(h: HealthData, ui: UIState) {
     return `<span class="${good ? 'good' : 'bad'}">지난주보다 ${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(digits)}${unit}</span>`;
   };
   const tiles = [
-    { label: '체중 추세', val: wNow != null ? `${kg(wNow)}<small>kg</small>` : '—', d: delta(wNow, wPrev, 1, 'kg', (h.profile.goalWeight ?? Infinity) < (wNow ?? 0)) },
+    { label: '체중 추세', val: wNow != null ? `${kg(wNow)}<small>kg</small>` : '—', d: h.profile.goalWeight == null ? delta(wNow, wPrev, 1, 'kg', false).replace(/class="(good|bad)"/, 'class="hl-muted"') : delta(wNow, wPrev, 1, 'kg', h.profile.goalWeight < (wNow ?? 0)) },
     { label: '운동 달성', val: comp.scheduled ? pct(comp.rate) : '—', d: comp.scheduled && compP.scheduled ? delta(comp.rate! * 100, compP.rate! * 100, 0, '%p') : '<span class="hl-muted">예정 없음</span>' },
     { label: '물', val: water != null ? `${water.toFixed(1)}<small>잔</small>` : '—', d: delta(water, waterP, 1, '잔') },
     { label: '수면', val: sleep != null ? `${sleep.toFixed(1)}<small>시간</small>` : '—', d: delta(sleep, sleepP, 1, '시간') },
@@ -428,7 +428,7 @@ function journalCard(h: HealthData, ui: UIState) {
     </button>`).join('');
   return `
     <section class="hl-card">
-      <div class="hl-head"><h2>${icon('heart')}오늘 컨디션</h2></div>
+      <div class="hl-head"><h2>${icon('heart')}${ui.date === D.today() ? '오늘' : '이 날'} 컨디션</h2></div>
       <div class="hl-moods">${moods}</div>
       <textarea class="hl-note" data-hact="note" rows="2" maxlength="500" placeholder="식단, 기분 등 짧게 메모해 보세요">${esc(j.note || '')}</textarea>
     </section>`;
@@ -617,7 +617,7 @@ function heatmap(h: HealthData) {
   const weeks = days.length / 7;
   for (let i = 0; i < days.length; i += 7) {
     const wk = days.slice(i, i + 7);
-    const firstOfMonth = wk.find((d) => d.endsWith('-01')) || (i === 0 ? wk[0] : null);
+    const firstOfMonth = wk.find((d) => d.endsWith('-01')) || (i === 0 && !days.slice(7, 14).some((d) => d.endsWith('-01')) ? wk[0] : null);
     items.push(`<span class="hm-m">${firstOfMonth ? `${D.parse(firstOfMonth).getMonth() + 1}월` : ''}</span>`);
     for (const d of wk) {
       if (d > t) { items.push('<span class="hm-cell future"></span>'); continue; }
@@ -639,7 +639,7 @@ function bmiCard(v: number, cat: string) {
     <section class="hl-card hl-bmi">
       <div class="hl-head"><h2>BMI</h2><span class="hl-bmi-val"><b>${v.toFixed(1)}</b>${esc(cat)}</span></div>
       <div class="hl-bmi-bar">
-        ${seg(lo, 18.5, 'z1', '저체중')}${seg(18.5, 23, 'z2', '정상')}${seg(23, 25, 'z3', '전단계')}${seg(25, 30, 'z4', '비만')}${seg(30, hi, 'z5', '고도')}
+        ${seg(lo, 18.5, 'z1', '저체중')}${seg(18.5, 23, 'z2', '정상')}${seg(23, 25, 'z3', '전단계')}${seg(25, 30, 'z4', '비만')}${seg(30, hi, 'z5', '2단계+')}
         <i style="left:${pos}%"></i>
       </div>
       <div class="hl-bmi-ticks"><span style="left:${((18.5 - lo) / (hi - lo)) * 100}%">18.5</span><span style="left:${((23 - lo) / (hi - lo)) * 100}%">23</span><span style="left:${((25 - lo) / (hi - lo)) * 100}%">25</span><span style="left:${((30 - lo) / (hi - lo)) * 100}%">30</span></div>
@@ -719,7 +719,8 @@ export function viewStats(h: HealthData, ui: UIState, link: LinkInsight[] = []) 
       <div class="hl-table-wrap"><table class="hl-table">
         <thead><tr><th>주</th><th class="num">평균(kg)</th><th class="num">전주 대비</th><th class="num">운동</th><th class="num">물(잔)</th><th class="num">수면</th></tr></thead>
         <tbody>${weekRows}</tbody></table></div>
-    </section>`;
+    </section>
+    <p class="hl-hint hl-disclaimer">건강 기록과 분석은 참고용이에요. 의료 기기가 아니고 진단이나 치료를 대신하지 않아요. 몸에 이상이 있으면 전문가와 상담해 주세요.</p>`;
 }
 
 // ---------- 목표 ----------
@@ -749,11 +750,11 @@ export function viewGoals(h: HealthData, ui: UIState, syncText: string) {
   if (gc) {
     const pc = Math.round(gc.p * 100);
     facts.push(['목표일 달성 확률', `<b class="${pc >= 70 ? 'good-text' : pc < 30 ? 'warn-text' : ''}">${pc < 1 ? '1% 미만' : pc > 99 ? '99% 이상' : pc + '%'}</b> <span class="hl-muted">지금 추세가 이어지면</span>`]);
-    if (gc.p < 0.5 && gc.needPerWeek < -1) facts.push(['속도 점검', '<span class="hl-muted">주 1kg 넘게 빼야 해서 무리예요. 목표일을 미뤄 보세요</span>']);
+    if (gc.p < 0.5 && gc.needPerWeek < -1) facts.push(['속도 점검', '<span class="hl-muted">주 1kg 넘게 빼야 해서 빠듯해요. 목표일을 넉넉히 잡아 보세요</span>']);
   }
   if (proj && !proj.insufficient) {
     facts.push(['최근 4주 추세', `주 ${signed(proj.perWeek, 2)}kg${proj.perWeekLo != null ? ` <span class="hl-muted">(${signed(proj.perWeekLo, 1)}에서 ${signed(proj.perWeekHi, 1)} 사이)</span>` : ''}`]);
-    if (proj.plateau && !proj.reached) facts.push(['정체기', '최근 3주 변화가 오차 범위 안이에요 <span class="hl-muted">몸이 적응하는 시기라 2~3주 꾸준히 하면 다시 움직여요</span>']);
+    if (proj.plateau && !proj.reached) facts.push(['정체기', '최근 3주 변화가 오차 범위 안이에요 <span class="hl-muted">흔히 있는 일이라 조금 더 지켜봐도 돼요</span>']);
     if (proj.reached) facts.push(['예상', '<span class="good-text">목표 도달</span>']);
     else if (proj.wrongWay) facts.push(['예상', '지금 추세는 목표와 반대 방향이에요']);
     else if (proj.date) {
@@ -780,7 +781,7 @@ export function viewGoals(h: HealthData, ui: UIState, syncText: string) {
         <div><span class="hl-muted">목표</span><b>${kg(prog.goal)}kg</b></div>
         <div class="remain">${Math.abs(prog.remain) < 0.05 ? '목표 달성' : `<b>${kg(Math.abs(prog.remain))}kg</b> 남았어요`}</div>
       </div>
-    </div>` : emptyState({ compact: true, icon: icon('target'), title: p.goalWeight == null ? '아직 목표 체중이 없어요' : '체중 기록을 기다려요', body: p.goalWeight == null ? '아래에서 목표 체중을 정해 보세요.' : '체중을 기록하면 진행률을 보여 드려요.' });
+    </div>` : emptyState({ compact: true, icon: icon('target'), title: p.goalWeight == null ? '아직 목표 체중이 없어요' : series.length ? '시작 체중과 목표 체중이 같아요' : '체중 기록을 기다려요', body: p.goalWeight == null ? '아래에서 목표 체중을 정해 보세요.' : series.length ? '아래에서 목표 체중을 다시 정해 보세요.' : '체중을 기록하면 진행률을 보여 드려요.' });
 
   const nextMs = ms.find((m) => !m.reached);
   const msHtml = ms.length ? `
@@ -822,7 +823,7 @@ export function viewGoals(h: HealthData, ui: UIState, syncText: string) {
       <form class="hl-form" data-hform="profile">
         <div class="two">
           <label>목표 체중<span class="hl-field">${numIn('goalWeight', p.goalWeight, '68.0', '0.1', '20', '400')}<span class="unit">kg</span></span></label>
-          <label>목표일<span class="hl-field"><input name="goalDate" type="date" value="${p.goalDate ?? ''}"></span></label>
+          <label>목표일<span class="hl-field"><input name="goalDate" type="date" min="${D.today()}" value="${p.goalDate ?? ''}"></span></label>
         </div>
         <div class="two">
           <label>시작 체중<span class="hl-field">${numIn('startWeight', p.startWeight, sp.w != null ? kg(sp.w) : '75.0', '0.1', '20', '400')}<span class="unit">kg</span></span></label>
@@ -833,7 +834,7 @@ export function viewGoals(h: HealthData, ui: UIState, syncText: string) {
           <label>중간 목표 간격<span class="hl-field">${numIn('milestoneStep', p.milestoneStep, '2', '0.5', '0.5', '20')}<span class="unit">kg</span></span></label>
         </div>
         <div class="two">
-          <label>하루 물 목표<span class="hl-field">${numIn('waterGoal', p.waterGoal, '8', '1', '1', '30')}<span class="unit">잔</span></span></label>
+          <label>하루 물 목표<span class="hl-field">${numIn('waterGoal', p.waterGoal, '8', '1', '1', '16')}<span class="unit">잔</span></span></label>
           <label>목표 수면<span class="hl-field">${numIn('sleepGoal', p.sleepGoal ?? 7, '7', '0.5', '4', '12')}<span class="unit">시간</span></span></label>
         </div>
         <p class="hl-hint">물 1잔은 250ml예요. 시작 체중과 시작일을 비워 두면 첫 체중 기록을 써요.</p>
@@ -847,9 +848,9 @@ export function viewGoals(h: HealthData, ui: UIState, syncText: string) {
         <button class="hl-btn" data-hact="export">${icon('download')}백업 저장</button>
         <label class="hl-btn">${icon('upload')}백업 불러오기<input type="file" accept="application/json,.json" data-hact="import" hidden></label>
       </div>
-      <p class="hl-hint">예전 '체중 관리' 웹앱에서 저장한 백업 파일도 불러올 수 있어요.</p>
       <button class="hl-link danger" data-hact="reset">건강 데이터 모두 삭제</button>
-    </section>`;
+    </section>
+    <p class="hl-hint hl-disclaimer">건강 기록과 분석은 참고용이에요. 의료 기기가 아니고 진단이나 치료를 대신하지 않아요. 몸에 이상이 있으면 전문가와 상담해 주세요.</p>`;
 }
 
 // ---------- 운동 ----------
@@ -979,7 +980,7 @@ function liftLogger(h: HealthData, ui: UIState) {
             <div class="fld"><span class="lbl">무게</span>
               <div class="hl-lift-num">
                 <button type="button" data-hact="lift-step" data-f="kg" data-n="-2.5" aria-label="2.5kg 빼기">${icon('minus')}</button>
-                <input name="kg" type="number" inputmode="decimal" step="any" min="0" max="1000" value="${kgV}" placeholder="0" aria-label="무게 (kg), 맨몸은 0" autocomplete="off" enterkeyhint="next">
+                <input name="kg" type="number" inputmode="decimal" step="any" min="0" max="500" value="${kgV}" placeholder="0" aria-label="무게 (kg), 맨몸은 0" autocomplete="off" enterkeyhint="next">
                 <span class="unit">kg</span>
                 <button type="button" data-hact="lift-step" data-f="kg" data-n="2.5" aria-label="2.5kg 더하기">${icon('plus')}</button>
               </div>

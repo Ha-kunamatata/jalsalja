@@ -638,9 +638,9 @@ body.light-theme .space-switch { background: rgba(15,23,42,.05); border-color: r
 .hl-lift-rm small { font-size: var(--fs-caption); color: var(--text2); font-weight: 700; }
 .hl-lift-rm b { font-size: var(--fs-body-sm); }
 .hl-lift-hist { list-style: none; }
-.hl-lift-hist li { display: grid; grid-template-columns: 40px 1fr auto; gap: 8px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--border); font-size: var(--fs-body-sm); font-variant-numeric: tabular-nums; }
+.hl-lift-hist li { display: grid; grid-template-columns: 48px 1fr auto; gap: 8px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--border); font-size: var(--fs-body-sm); font-variant-numeric: tabular-nums; }
 .hl-lift-hist li:first-child { border-top: 0; }
-.hl-lift-hist .d { color: var(--text2); font-weight: 700; }
+.hl-lift-hist .d { color: var(--text2); font-weight: 700; white-space: nowrap; }
 .hl-lift-hist .sets { overflow-wrap: anywhere; }
 .hl-lift-hist .v { text-align: right; font-weight: 800; white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; }
 .hl-lift-hist .v small { font-size: var(--fs-micro); color: var(--text2); font-weight: 600; }
@@ -906,3 +906,5 @@ body[data-theme="dark"] .hl-rest.done .ic, body[data-theme="dark"] .hl-rest.done
 @media (prefers-reduced-motion: reduce) {
   .hl-qrow, .hl-qadd { transition: none; }
 }
+.hl-disclaimer { margin: 4px 4px 0; font-size: var(--fs-caption); color: var(--text3); line-height: 1.5; }
+@media (max-width: 360px) { .hl-rest-in .tx small { white-space: normal; } #page-health input::placeholder { font-size: .92em; } }

@@ -158,7 +158,7 @@ function drawStats() {
   const { start, end } = V.statRange(data, ui);
   const pts = A.withTrend(A.weightSeries(data)).filter((p) => p.date >= start && p.date <= end);
   const wEl = $('hl-chart-weight');
-  if (wEl) weightChart(wEl, pts, data.profile.goalWeight);
+  if (wEl) weightChart(wEl, pts, data.profile.goalWeight, A.weightSeries(data).length);
   const eEl = $('hl-chart-ex');
   if (!eEl) return;
   const days = D.range(start, end);
@@ -661,7 +661,8 @@ function onClick(e: Event) {
       if (!ex) break;
       undoable(() => {
         const hasLogs = Object.values(data.logs).some((l) => l[ex.id]);
-        if (hasLogs) ex.archivedOn = D.today();
+        // 오늘 이미 한 운동이면 오늘 기록(링, 연속)은 남기고 내일부터 뺀다
+        if (hasLogs) ex.archivedOn = data.logs[D.today()]?.[ex.id]?.done ? D.add(D.today(), 1) : D.today();
         else data.exercises = data.exercises.filter((x) => x.id !== ex.id);
         if (ui.editingEx === ex.id) ui.editingEx = null;
       }, `'${ex.name}' 운동을 삭제했어요`);
@@ -889,6 +890,8 @@ function onSubmit(e: Event) {
     case 'body': {
       const fat = numOf(fd.get('fat')), muscle = numOf(fd.get('muscle')), waist = numOf(fd.get('waist'));
       if (fat != null && (fat < 2 || fat > 70)) return toast('체지방률은 2~70% 사이로 입력해 주세요');
+      if (muscle != null && (muscle < 5 || muscle > 100)) return toast('골격근량은 5~100kg 사이로 입력해 주세요');
+      if (waist != null && (waist < 30 || waist > 250)) return toast('허리둘레는 30~250cm 사이로 입력해 주세요');
       if (fat == null && muscle == null && waist == null) delete data.body[ui.date];
       else data.body[ui.date] = { fat, muscle, waist };
       commit('체성분을 저장했어요');
@@ -900,11 +903,22 @@ function onSubmit(e: Event) {
       const days = fd.getAll('days').map(Number);
       if (!name) return toast('운동 이름을 입력해 주세요');
       if (!target || target <= 0) return toast('하루 목표량을 입력해 주세요');
+      if (target > 100000) return toast('하루 목표량이 너무 커요');
       if (!days.length) return toast('요일을 하나 이상 선택해 주세요');
       const patch = { name, target, unit: String(fd.get('unit')), days };
       const editing = data.exercises.find((x) => x.id === ui.editingEx);
-      if (editing) Object.assign(editing, patch);
-      else data.exercises.push({ id: newId(), ...patch, createdOn: D.today(), archivedOn: null });
+      if (editing) {
+        // 요일을 바꿔도 지난 기록(달성률, 연속, 달력)은 그때 요일로 센다
+        const t = D.today();
+        const same = editing.days.length === days.length && editing.days.every((d) => days.includes(d));
+        const started = !editing.createdOn || editing.createdOn < t;
+        if (!same && started) {
+          const list = editing.pastDays || [];
+          const last = list[list.length - 1];
+          if (!last || last.until < t) editing.pastDays = [...list, { until: t, days: [...editing.days] }];
+        }
+        Object.assign(editing, patch);
+      } else data.exercises.push({ id: newId(), ...patch, createdOn: D.today(), archivedOn: null });
       ui.editingEx = null;
       ui.draftEx = null;
       commit(editing ? '운동을 수정했어요' : `'${name}' 운동을 추가했어요`);
@@ -926,7 +940,7 @@ function onSubmit(e: Event) {
       const kgV = numOf(fd.get('kg'));
       const reps = numOf(fd.get('reps'));
       if (kgV == null) return toast('무게를 입력해 주세요 (맨몸은 0)');
-      if (kgV < 0 || kgV > LIFT_LIMITS.kg) return toast(`무게는 0~${LIFT_LIMITS.kg}kg 사이로 입력해 주세요`);
+      if (kgV < 0 || kgV > 500) return toast('무게는 0~500kg 사이로 입력해 주세요');
       if (reps == null || reps < 1 || reps > LIFT_LIMITS.reps || Math.round(reps) !== reps) return toast(`횟수는 1~${LIFT_LIMITS.reps}회 사이 정수로 입력해 주세요`);
       const date = ui.date;
       if ((data.lifts[date]?.length || 0) >= LIFT_LIMITS.setsPerDay) return toast('하루에 기록할 수 있는 세트가 꽉 찼어요');
@@ -998,6 +1012,12 @@ function onSubmit(e: Event) {
       const water = numOf(fd.get('waterGoal')), step = numOf(fd.get('milestoneStep')), sleepG = numOf(fd.get('sleepGoal'));
       if ((g != null && (g < 20 || g > 400)) || (s != null && (s < 20 || s > 400))) return toast('체중은 20~400kg 사이로 입력해 주세요');
       if (hgt != null && (hgt < 100 || hgt > 250)) return toast('키는 100~250cm 사이로 입력해 주세요');
+      const sw = s ?? data.profile.startWeight;
+      if (g != null && sw != null && Math.abs(g - sw) < 0.1) return toast('목표 체중이 시작 체중과 같아요. 다르게 넣어 주세요');
+      if (water != null && water > 16) return toast('물 목표는 하루 16잔(4L)까지 넣을 수 있어요');
+      const gd = (fd.get('goalDate') as string) || '';
+      if (gd && gd < D.today()) return toast('목표 날짜는 오늘 이후로 넣어 주세요');
+      const lowBmi = g != null && hgt != null && g / ((hgt / 100) ** 2) < 18.5;
       Object.assign(data.profile, {
         goalWeight: g, height: hgt, startWeight: s,
         startDate: (fd.get('startDate') as string) || null,
@@ -1006,7 +1026,7 @@ function onSubmit(e: Event) {
         sleepGoal: sleepG && sleepG >= 4 && sleepG <= 12 ? Math.round(sleepG * 2) / 2 : 7,
         milestoneStep: step && step >= 0.5 ? step : 2,
       });
-      commit('목표를 저장했어요');
+      commit(lowBmi ? '저장했어요. 이 목표는 BMI 18.5 미만(저체중)이라 무리가 없는지 살펴보세요' : '목표를 저장했어요');
       break;
     }
   }
@@ -1024,7 +1044,7 @@ function exportData() {
   const blob = new Blob([JSON.stringify(h(), null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `life-manager-health-${D.today()}.json`;
+  a.download = `jalsalja-health-${D.today()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast('백업 파일을 저장했어요');

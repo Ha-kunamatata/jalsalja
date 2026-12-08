@@ -5,6 +5,8 @@ export interface Exercise {
   target: number;
   unit: string;
   days: number[]; // 0=일 … 6=토
+  /** 요일을 바꾸기 전 일정: until 전날까지는 이 요일로 센다 (오래된 것부터) */
+  pastDays?: { until: string; days: number[] }[];
   createdOn: string | null;
   archivedOn: string | null;
 }
@@ -231,6 +233,11 @@ export function normalizeHealth(raw: unknown): HealthData {
       target: Number(e.target) || 1,
       unit: typeof e.unit === 'string' ? e.unit : '회',
       days: Array.isArray(e.days) ? e.days.map(Number).filter((d) => d >= 0 && d <= 6) : [0, 1, 2, 3, 4, 5, 6],
+      ...((() => {
+        const pd = Array.isArray(e.pastDays) ? (e.pastDays as unknown[]).filter((x): x is { until: string; days: unknown[] } => isObj(x) && typeof x.until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.until) && Array.isArray(x.days))
+          .map((x) => ({ until: x.until, days: x.days.map(Number).filter((d) => d >= 0 && d <= 6) })).sort((a, b) => (a.until < b.until ? -1 : 1)).slice(-20) : [];
+        return pd.length ? { pastDays: pd } : {};
+      })()),
       createdOn: e.createdOn ?? null,
       archivedOn: e.archivedOn ?? null,
     }))

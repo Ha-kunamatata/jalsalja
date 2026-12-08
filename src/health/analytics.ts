@@ -43,7 +43,8 @@ export function prevRecord(series: WPoint[], date: string): WPoint | null {
 export function isScheduled(ex: Exercise, date: string): boolean {
   if (ex.createdOn && date < ex.createdOn) return false;
   if (ex.archivedOn && date >= ex.archivedOn) return false;
-  return ex.days.includes(D.dow(date));
+  const past = ex.pastDays?.find((p) => date < p.until);
+  return (past ? past.days : ex.days).includes(D.dow(date));
 }
 
 export const scheduledFor = (h: HealthData, date: string): Exercise[] => h.exercises.filter((e) => isScheduled(e, date));
@@ -318,15 +319,15 @@ export function milestones(h: HealthData, series: WPoint[]) {
 
 /** 주간 요약 (월요일 시작), 최근 주가 앞 */
 export function weekly(h: HealthData, series: WPoint[], start: string, end: string) {
-  const weeks = new Map<string, { ws: number[]; s: number; d: number; water: number; days: number; sleep: number[] }>();
+  const weeks = new Map<string, { ws: number[]; s: number; d: number; water: number; wdays: number; days: number; sleep: number[] }>();
   for (const date of D.range(start, end)) {
     const wk = D.weekStart(date);
-    if (!weeks.has(wk)) weeks.set(wk, { ws: [], s: 0, d: 0, water: 0, days: 0, sleep: [] });
+    if (!weeks.has(wk)) weeks.set(wk, { ws: [], s: 0, d: 0, water: 0, wdays: 0, days: 0, sleep: [] });
     const g = weeks.get(wk)!;
     const c = dayCompletion(h, date);
     g.s += c.scheduled;
     g.d += c.done;
-    g.water += h.water[date] || 0;
+    if (h.water[date]) { g.water += h.water[date]; g.wdays++; }
     if (h.sleep?.[date] != null) g.sleep.push(h.sleep[date]);
     g.days++;
   }
@@ -339,7 +340,7 @@ export function weekly(h: HealthData, series: WPoint[], start: string, end: stri
     avg: g.ws.length ? g.ws.reduce((a, b) => a + b, 0) / g.ws.length : null,
     count: g.ws.length,
     rate: g.s ? g.d / g.s : null,
-    waterAvg: g.days ? g.water / g.days : 0,
+    waterAvg: g.wdays ? g.water / g.wdays : 0,
     sleepAvg: g.sleep.length ? g.sleep.reduce((a, b) => a + b, 0) / g.sleep.length : null,
     change: null as number | null,
   }));
@@ -376,7 +377,7 @@ export function insights(h: HealthData, todayStr = D.today(), n = 4): { icon: st
         text: `최근 4주 추세로 주당 ${Math.abs(pw).toFixed(2)}kg씩 ${losing ? '줄고' : '늘고'} 있어요.`,
         tone: h.profile.goalWeight == null ? undefined : losing === wantLoss ? 'good' : 'warn',
       });
-      if (losing && pw < -1) out.push({ icon: 'alert', text: '주 1kg 넘게 빠지고 있어요. 근손실을 막으려면 단백질과 근력 운동을 챙기세요.', tone: 'warn' });
+      if (losing && pw < -1) out.push({ icon: 'alert', text: '주 1kg 넘게 빠지고 있어요. 너무 빠르진 않은지 한 번 살펴보세요.', tone: 'warn' });
     }
   }
   const thisWk = D.weekStart(todayStr);

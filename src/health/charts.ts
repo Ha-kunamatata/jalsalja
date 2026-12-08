@@ -40,10 +40,10 @@ function tooltip(el: HTMLElement) {
 }
 
 /** 체중(점·선) + 추세 체중(선) + 목표선 */
-export function weightChart(el: HTMLElement, pts: WPoint[], goal: number | null) {
+export function weightChart(el: HTMLElement, pts: WPoint[], goal: number | null, total = pts.length) {
   el.innerHTML = '';
   if (pts.length < 2) {
-    el.innerHTML = emptyState({ compact: true, icon: chartIcon, title: '체중을 두 번 이상 기록하면 그래프가 보여요' });
+    el.innerHTML = emptyState({ compact: true, icon: chartIcon, title: total >= 2 ? `이 기간에는 체중 기록이 ${pts.length ? '하나뿐이에요' : '없어요'}. 기간을 넓혀 보세요` : '체중을 두 번 이상 기록하면 그래프가 보여요' });
     return;
   }
   const W = Math.max(280, el.clientWidth);

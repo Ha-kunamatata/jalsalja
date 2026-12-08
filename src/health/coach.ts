@@ -86,7 +86,7 @@ export function patterns(h: HealthData, todayStr = D.today(), days = 90): Patter
       const up = r.ma > r.mb;
       return {
         id: 'sleep-mood', icon: 'moon', tone: up ? 'good' : undefined,
-        title: `${sg}시간 넘게 잔 날 컨디션이 ${up ? '좋아요' : '오히려 낮아요'}`,
+        title: `${sg}시간 이상 잔 날 컨디션이 ${up ? '좋아요' : '오히려 낮아요'}`,
         text: `5점 만점에 평균 ${r.ma.toFixed(1)}점, 덜 잔 날은 ${r.mb.toFixed(1)}점이에요.`,
       };
     });
@@ -119,7 +119,7 @@ export function patterns(h: HealthData, todayStr = D.today(), days = 90): Patter
     add(judge(a, b, 17), (r) => r.ma - r.mb >= 0.15, pc, (r) => ({
       id: 'sleep-ex', icon: 'moon', tone: 'good',
       title: '잘 잔 날 운동을 더 잘 해내요',
-      text: `${sg}시간 넘게 잔 날 달성률 ${Math.round(r.ma * 100)}%, 덜 잔 날 ${Math.round(r.mb * 100)}%예요. 운동 전날은 일찍 자 보세요.`,
+      text: `${sg}시간 이상 잔 날 달성률 ${Math.round(r.ma * 100)}%, 덜 잔 날 ${Math.round(r.mb * 100)}%예요. 운동 전날은 일찍 자 보세요.`,
     }));
   }
 
