@@ -123,6 +123,17 @@ describe('routines', () => {
     expect(A.routineStreak(g, r, today)).toBe(5);
   });
 
+  it('skipping a routine for a day hides it and keeps the streak', () => {
+    const g = emptyGrowth();
+    g.routines = [r];
+    for (const d of ['2026-12-01', '2026-12-03']) g.plans[d] = [{ id: d, text: r.text, done: true, rid: 'r1' }];
+    g.plans['2026-12-02'] = [{ id: 's', text: r.text, done: false, rid: 'r1', skip: true }];
+    expect(A.routineStreak(g, r, today)).toBe(2);
+    g.plans[today] = [{ id: 't', text: r.text, done: false, rid: 'r1', skip: true }];
+    expect(A.todayPlans(g, today)).toEqual([]);
+    expect(normalizeGrowth(JSON.parse(JSON.stringify(g))).plans[today][0].skip).toBe(true);
+  });
+
   it('normalizes routines and routine links on plans', () => {
     const g = normalizeGrowth({
       routines: [{ id: 'r', text: ' 단어 ', days: [1, 1, 9, '2'] }, { id: 'e', text: '' }, { id: 'f', text: '매일', days: 'x' }],

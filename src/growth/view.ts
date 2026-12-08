@@ -24,6 +24,8 @@ export interface UIState {
   editingGoal: string | null;
   bookForm: boolean;
   editingBook: string | null;
+  /** 고치고 있는 공부 기록 id */
+  editingSession: string | null;
   bookFilter: 'reading' | 'want' | 'done';
   addSubject: boolean;
   recordLimit: number;
@@ -258,6 +260,7 @@ function planRow(g: GrowthData, x: PlanItem, today: string) {
         <li class="${x.done ? 'done' : ''}">
           <button class="gr-check" data-gact="plan-toggle" data-id="${x.id}" aria-pressed="${x.done}" aria-label="${esc(x.text)} ${x.done ? '완료 취소' : '완료'}">${x.done ? icon('check') : ''}</button>
           <span class="tx">${x.subjectId ? dot(g, x.subjectId) : ''}${esc(x.text)}${r ? `<span class="gr-rep" title="반복">${icon('repeat')}${daysLabel(r.days)}${run >= 2 ? `, ${run}번 연속` : ''}</span>` : ''}</span>
+          ${r && !x.done ? `<button class="hl-icon-btn ghost sm" data-gact="routine-skip" data-id="${r.id}" aria-label="오늘만 빼기" title="오늘만 빼기">${icon('pause')}</button>` : ''}
           ${r ? `<button class="hl-icon-btn ghost sm" data-gact="routine-stop" data-id="${r.id}" aria-label="반복 그만하기">${icon('close')}</button>`
             : x.rid ? '' : `<button class="hl-icon-btn ghost sm danger" data-gact="plan-del" data-id="${x.id}" aria-label="삭제">${icon('close')}</button>`}
         </li>`;
@@ -284,15 +287,22 @@ function plansCard(g: GrowthData, today: string) {
     </section>`;
 }
 
-function sessionsList(g: GrowthData, date: string, title = '오늘 기록') {
+function sessionsList(g: GrowthData, date: string, title = '오늘 기록', editing: string | null = null) {
   const list = g.sessions[date] || [];
   if (!list.length) return '';
   return `
     <section class="hl-card">
       <div class="hl-head"><h2>${icon('check')}${title}</h2><span class="hl-muted">${fm(A.minutesOn(g, date))}</span></div>
-      <ul class="gr-sessions">${list.map((s) => `
+      <ul class="gr-sessions">${list.map((s) => s.id === editing ? `
+        <li class="editing"><form class="gr-sess-form" data-gform="session-edit" data-date="${date}" data-id="${s.id}">
+          ${subjectSelect(g, 'subject', s.subjectId).replace('<select name="subject">', '<select name="subject" aria-label="과목">')}
+          <label class="gr-sess-min"><input name="minutes" type="number" inputmode="numeric" min="1" max="1440" step="1" required value="${s.minutes}" aria-label="공부한 분">분</label>
+          <input name="note" maxlength="60" value="${esc(s.note || '')}" placeholder="메모 (선택)" aria-label="메모" autocomplete="off">
+          <div class="gr-sess-btns"><button class="hl-btn sm primary">저장</button><button type="button" class="hl-btn sm" data-gact="session-edit-cancel">취소</button></div>
+        </form></li>` : `
         <li>${dot(g, s.subjectId)}<span class="tx"><b>${esc(subjName(g, s.subjectId))}</b>${s.note ? ` <small>${esc(s.note)}</small>` : ''}</span>
           <span class="when">${s.at || ''}</span><span class="min">${fm(s.minutes)}</span>
+          <button class="hl-icon-btn ghost sm" data-gact="session-edit" data-id="${s.id}" aria-label="기록 고치기">${icon('edit')}</button>
           <button class="hl-icon-btn ghost sm danger" data-gact="session-del" data-date="${date}" data-id="${s.id}" aria-label="기록 삭제">${icon('trash')}</button></li>`).join('')}</ul>
     </section>`;
 }
@@ -325,7 +335,7 @@ function pageForm(b: Book, today: string, main = false) {
 export function viewToday(g: GrowthData, ui: UIState, timer: Timer | null) {
   const t = D.today();
   // 매일 하는 일(재기, 할 일, 복습)을 위에, 보는 정보는 아래에
-  return [onboarding(g), timerCard(g, ui, timer), todaySummary(g, t), plansCard(g, t), reviewTodayCard(g, t), weeklyNudge(g, t), ddayCard(g, t), sessionsList(g, t), readingNow(g, t)].join('');
+  return [onboarding(g), timerCard(g, ui, timer), todaySummary(g, t), plansCard(g, t), reviewTodayCard(g, t), weeklyNudge(g, t), ddayCard(g, t), sessionsList(g, t, '오늘 기록', ui.editingSession), readingNow(g, t)].join('');
 }
 
 /** 금, 토, 일요일에 이번 주 회고가 비어 있으면 한 줄로 권한다 */
@@ -382,7 +392,7 @@ function viewStudy(g: GrowthData, ui: UIState, t: string) {
       <div class="hl-cal">${['월', '화', '수', '목', '금', '토', '일'].map((x, i) => `<span class="cal-dow ${i === 6 ? 'sun' : i === 5 ? 'sat' : ''}">${x}</span>`).join('')}${cells.join('')}</div>
       <div class="hl-cal-legend"><span>적게</span>${[0, 1, 2, 3, 4].map((l) => `<i class="sw l${l}"></i>`).join('')}<span>목표 이상</span></div>
     </section>
-    ${sel ? sessionsList(g, sel, `${D.label(sel)} 기록`) || `<section class="hl-card">${emptyState({ compact: true, icon: icon('timer'), title: `${D.label(sel)}에는 기록이 없어요` })}</section>` : ''}
+    ${sel ? sessionsList(g, sel, `${D.label(sel)} 기록`, ui.editingSession) || `<section class="hl-card">${emptyState({ compact: true, icon: icon('timer'), title: `${D.label(sel)}에는 기록이 없어요` })}</section>` : ''}
     <section class="hl-card">
       <div class="hl-head"><h2>${icon('list')}최근 기록</h2></div>
       ${recent.length ? `<ul class="hl-rec-list">${recent.map((d) => `

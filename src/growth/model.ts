@@ -23,6 +23,8 @@ export interface PlanItem {
   subjectId?: string | null;
   /** 반복 할 일에서 온 항목이면 그 반복 id */
   rid?: string;
+  /** 반복 할 일을 그날만 뺐으면 true (연속 기록이 끊기지 않는다) */
+  skip?: boolean;
 }
 
 /** 반복 할 일: 정한 요일마다 오늘 할 공부에 저절로 나온다 */
@@ -282,7 +284,7 @@ export function normalizeGrowth(raw: unknown): GrowthData {
       if (!str(s.id) || !(m > 0)) return null;
       return { id: str(s.id), subjectId: str(s.subjectId) || null, minutes: Math.min(1440, Math.round(m)), at: /^\d{2}:\d{2}$/.test(str(s.at)) ? str(s.at) : null, ...(str(s.note) ? { note: str(s.note) } : {}) };
     }),
-    plans: dayMap(raw.plans, (x) => (str(x.id) && str(x.text) ? { id: str(x.id), text: str(x.text), done: !!x.done, subjectId: str(x.subjectId) || null, ...(str(x.rid) ? { rid: str(x.rid) } : {}) } : null)),
+    plans: dayMap(raw.plans, (x) => (str(x.id) && str(x.text) ? { id: str(x.id), text: str(x.text), done: !!x.done, subjectId: str(x.subjectId) || null, ...(str(x.rid) ? { rid: str(x.rid) } : {}), ...(x.skip && str(x.rid) ? { skip: true } : {}) } : null)),
     goals: arr(raw.goals).filter((g) => str(g.id) && str(g.name)).map((g) => ({
       id: str(g.id),
       kind: GOAL_KINDS.includes(g.kind as GoalKind) ? (g.kind as GoalKind) : 'custom',

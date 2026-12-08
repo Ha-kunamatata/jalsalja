@@ -53,6 +53,7 @@ const ui: V.UIState = {
   editingGoal: null,
   bookForm: false,
   editingBook: null,
+  editingSession: null,
   bookFilter: 'reading',
   addSubject: false,
   recordLimit: 14,
@@ -319,6 +320,7 @@ function setTab(tab: V.Tab) {
   ui.editingGoal = null;
   ui.bookForm = false;
   ui.editingBook = null;
+  ui.editingSession = null;
   ui.addSubject = false;
   ui.review = null;
   ui.focus = false;
@@ -529,6 +531,18 @@ function onClick(e: Event) {
       }, '할 일을 지웠어요');
       break;
     }
+    case 'routine-skip': {
+      const r = data.routines.find((y) => y.id === id);
+      if (!r) break;
+      const day = D.today();
+      undoable(() => {
+        const list = (data.plans[day] ||= []);
+        const p = list.find((x) => x.rid === r.id);
+        if (p) { p.skip = true; p.done = false; }
+        else list.push({ id: newId(), text: r.text, done: false, subjectId: r.subjectId, rid: r.id, skip: true });
+      }, `오늘은 ${q(r.text)} 쉬어요. 연속 기록은 그대로예요`);
+      break;
+    }
     case 'routine-stop': {
       const r = data.routines.find((y) => y.id === id);
       if (!r) break;
@@ -552,6 +566,8 @@ function onClick(e: Event) {
       }, `${c.items.length}개를 오늘로 가져왔어요`);
       break;
     }
+    case 'session-edit': ui.editingSession = id; render(); (document.querySelector('[data-gform="session-edit"] [name="minutes"]') as HTMLInputElement | null)?.focus(); break;
+    case 'session-edit-cancel': ui.editingSession = null; render(); break;
     case 'session-del': {
       const day = t.dataset.date!;
       undoable(() => {
@@ -877,6 +893,23 @@ function onSubmit(e: Event) {
       ui.subject = s.id;
       ui.addSubject = false;
       commit(`'${name}' 과목을 추가했어요`);
+      break;
+    }
+    case 'session-edit': {
+      const day = form.dataset.date!;
+      const s = (data.sessions[day] || []).find((x) => x.id === form.dataset.id);
+      if (!s) { ui.editingSession = null; render(); break; }
+      const min = numOf(fd.get('minutes'));
+      if (!min || min < 1 || min > 1440) return toast('1~1440분 사이로 입력해 주세요');
+      const other = A.minutesOn(data, day) - s.minutes;
+      if (other + min > 1440) return toast(`이 날 다른 기록과 합쳐 24시간을 넘어요 (최대 ${1440 - other}분)`);
+      ui.editingSession = null;
+      undoable(() => {
+        s.minutes = Math.round(min);
+        s.subjectId = text('subject') || null;
+        const note = text('note').slice(0, 60);
+        if (note) s.note = note; else delete s.note;
+      }, '공부 기록을 고쳤어요');
       break;
     }
     case 'session': {

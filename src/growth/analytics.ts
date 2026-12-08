@@ -238,16 +238,18 @@ export function todayPlans(g: GrowthData, today: string): PlanItem[] {
     .map((r) => ({ id: `r:${r.id}`, text: r.text, done: false, subjectId: r.subjectId, rid: r.id }));
   // 반복 할 일을 먼저, 그 다음 오늘 넣은 일
   const fromRoutine = [...saved.filter((x) => x.rid), ...virtual].sort((a, b) => g.routines.findIndex((r) => r.id === a.rid) - g.routines.findIndex((r) => r.id === b.rid));
-  return [...fromRoutine, ...saved.filter((x) => !x.rid)];
+  // 오늘만 뺀 반복 할 일은 목록에서 숨긴다
+  return [...fromRoutine.filter((x) => !(x as PlanItem).skip), ...saved.filter((x) => !x.rid)];
 }
 
 /** 반복 할 일을 해당 요일마다 연달아 끝낸 횟수. 오늘 아직 안 했으면 어제까지로 센다 */
 export function routineStreak(g: GrowthData, r: Routine, today: string): number {
   const doneOn = (d: string) => (g.plans[d] || []).some((x) => x.rid === r.id && x.done);
+  const skipped = (d: string) => (g.plans[d] || []).some((x) => x.rid === r.id && x.skip && !x.done);
   let n = 0;
   let d = doneOn(today) ? today : D.add(today, -1);
   for (let k = 0; k < 400 && d >= r.createdOn; k++, d = D.add(d, -1)) {
-    if (!r.days.includes(D.dow(d))) continue;
+    if (!r.days.includes(D.dow(d)) || skipped(d)) continue;
     if (!doneOn(d)) break;
     n++;
   }
