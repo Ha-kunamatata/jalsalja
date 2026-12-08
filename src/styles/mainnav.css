@@ -1,0 +1,115 @@
+/* ════════════════════════════════════════════════════════
+   mainnav.css — 하단 주 메뉴(홈, 성장, 자금, 건강, 프로필)와
+   탑바로 올라간 공간 안 탭(오늘, 기록, 통계…)
+   ════════════════════════════════════════════════════════ */
+
+/* ── 하단 주 메뉴 ── */
+.main-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 140;
+  display: flex; align-items: stretch; justify-content: space-around;
+  padding: 6px max(6px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px));
+  background: var(--c-nav, var(--bg2));
+  -webkit-backdrop-filter: saturate(160%) blur(18px); backdrop-filter: saturate(160%) blur(18px);
+  border-top: 1px solid var(--c-line, var(--border));
+}
+.mn-btn {
+  --mn-c: var(--c-accent-text, var(--accent2));
+  flex: 1 1 0; min-width: 0; max-width: 112px; min-height: 54px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  padding: 0; border: 0; background: none; font: inherit; cursor: pointer;
+  color: var(--c-text3, var(--text3));
+  -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.mn-btn.sp-growth { --mn-c: var(--sp-growth); }
+.mn-btn.sp-money { --mn-c: var(--sp-money); }
+.mn-btn.sp-health { --mn-c: var(--sp-health); }
+.mn-btn[data-main="profile"] { --mn-c: var(--c-text, var(--text)); }
+.mn-ic {
+  position: relative; width: 56px; height: 32px; border-radius: 16px;
+  display: grid; place-items: center;
+  transition: background-color .22s ease, color .22s ease, transform .16s ease;
+}
+.mn-ic svg { width: 23px; height: 23px; stroke-width: 1.8; display: block; }
+.mn-ic svg.picto { width: 24px; height: 24px; }
+.mn-lb { font-size: 11px; line-height: 1.2; font-weight: 600; letter-spacing: -.1px; white-space: nowrap; }
+.mn-btn.on { color: var(--c-text, var(--text)); }
+.mn-btn.on .mn-lb { font-weight: 800; }
+.mn-btn.on .mn-ic { background: color-mix(in srgb, var(--mn-c) 15%, transparent); color: var(--mn-c); }
+.mn-btn.on .mn-ic svg { stroke-width: 2.2; }
+.mn-btn:active .mn-ic { transform: scale(.9); }
+.mn-btn:focus-visible { outline: none; }
+.mn-btn:focus-visible .mn-ic { outline: 2px solid var(--mn-c); outline-offset: 2px; }
+
+/* 프로필: 사진이 있으면 사진 동그라미 */
+.mn-avatar { display: none; width: 25px; height: 25px; border-radius: 50%; overflow: hidden; background: var(--c-surface2, var(--bg3)); }
+.mn-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.main-nav.has-photo .mn-avatar { display: block; }
+.main-nav.has-photo .mn-person { display: none; }
+.main-nav.has-photo .mn-btn.on .mn-avatar { box-shadow: 0 0 0 2px var(--c-bg, var(--bg)), 0 0 0 3.5px var(--c-text, var(--text)); }
+
+/* 앱 화면(설정)과 집중 모드에서는 걷는다 */
+body.at-app-page .main-nav,
+body.space-growth.gr-focus .main-nav { display: none !important; }
+/* 시트가 열려 있으면 뒤로 (시트가 위에 그려진다) */
+body:has(.sheet-overlay.show) .main-nav { z-index: 1; }
+
+/* ── 탑바: 공간 안 탭을 한 줄로, 제목과 톱니는 걷는다 (설정은 프로필 탭에) ── */
+#topbar { gap: 4px; }
+body[data-theme] #topbar { padding: calc(env(safe-area-inset-top, 0px) + 6px) 8px 4px 10px; }
+body:not(.at-app-page) #topbar .topbar-left { display: none; }
+#topbar .space-switch, #topbar .topbar-gear-btn, #btn-hub-settings { display: none !important; }
+body.at-app-page #topbar { padding-left: 14px; padding-right: 14px; }
+
+#topbar .bottom-nav.sub-nav {
+  position: static; inset: auto; transform: none; z-index: auto;
+  flex: 1 1 auto; min-width: 0; width: auto; height: auto; max-height: none;
+  flex-direction: row; align-items: center; justify-content: flex-start; gap: 0;
+  margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+#topbar .sub-nav::-webkit-scrollbar { display: none; }
+#topbar .sub-nav .nav-btn {
+  flex: 0 0 auto; width: auto; min-width: 0; min-height: 44px; padding: 0 9px;
+  flex-direction: row; gap: 0; color: var(--c-text3, var(--text3)); position: relative;
+}
+#topbar .sub-nav .nav-btn svg, #topbar .sub-nav .nav-indicator { display: none; }
+#topbar .sub-nav .nav-btn span { font-size: 16px; font-weight: 700; letter-spacing: -.3px; opacity: 1; white-space: nowrap; }
+#topbar .sub-nav .nav-btn.active { color: var(--c-text, var(--text)); }
+#topbar .sub-nav .nav-btn.active span { font-weight: 800; }
+#topbar .sub-nav .nav-btn::after {
+  content: ''; position: absolute; left: 9px; right: 9px; bottom: 5px; height: 3px; border-radius: 3px;
+  background: var(--sub-c, var(--c-text)); transform: scaleX(0); transition: transform .2s ease;
+}
+#topbar .sub-nav .nav-btn.active::after { transform: scaleX(1); }
+#topbar { --sub-c: var(--sp-money); }
+body.space-growth #topbar { --sub-c: var(--sp-growth); }
+body.space-health #topbar { --sub-c: var(--sp-health); }
+
+/* ── 홈과 프로필: 공간의 탑바와 빠른 추가는 걷고, 주 메뉴만 ── */
+body.at-profile #topbar, body.at-profile .bottom-nav,
+body.at-profile #fab-speed-dial, body.at-profile #fab-backdrop { display: none !important; }
+
+/* 홈의 + 기록 버튼은 주 메뉴 위로 */
+body.at-hub .hub-record-dock { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); padding-top: 18px; padding-bottom: 12px; }
+body.at-hub #page-hub { padding-bottom: calc(170px + env(safe-area-inset-bottom, 0px)); }
+
+/* 빠른 추가 버튼과 아래 고정 요소는 주 메뉴 위로 */
+#fab-speed-dial { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+
+/* ── 넓은 화면: 주 메뉴는 왼쪽 세로 막대 ── */
+@media (min-width: 1100px) {
+  body, body.at-hub, body.at-profile { padding-left: 116px; }
+  .main-nav {
+    top: 50%; bottom: auto; left: 12px; right: auto; transform: translateY(-50%);
+    width: 92px; flex-direction: column; justify-content: center; gap: 4px;
+    padding: 12px 0; border: 1px solid var(--c-line, var(--border)); border-radius: 26px;
+  }
+  .mn-btn { flex: 0 0 auto; min-height: 64px; max-width: none; }
+  body.at-hub .hub-record-dock { bottom: 0; }
+  #fab-speed-dial { bottom: 32px; }
+}
+
+/* 탑바가 한 줄로 낮아져서 본문도 그만큼 올린다 (홈, 프로필은 자기 머리를 쓴다) */
+body[data-theme] .page:not(#page-hub):not(#page-profile) { padding-top: calc(66px + env(safe-area-inset-top, 0px)); }
+body[data-theme].at-app-page .page { padding-top: calc(70px + env(safe-area-inset-top, 0px)); }

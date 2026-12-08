@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // state.ts — 앱 상태 관리 / 저장 / 로드
 // ════════════════════════════════════════════════════════
+import { cleanProfile } from './profileClean';
 import { STORAGE_KEY } from './config';
 import { uid, isPastOrToday, showBadge } from './utils';
 import type { Entry, Card, LedgerData, LedgerItem, Goal, Asset, BudgetMap, WishItem, WatchlistItem, LedgerTemplate } from './types';
@@ -59,6 +60,8 @@ export interface StateShape {
   /** 내역 불러오기에서 사용자가 고친 분류: 'expense:가맹점키' → 카테고리 */
   catRules: Record<string, string>;
   subsIgnored: string[];
+  /** 프로필 탭: 부를 이름, 한 줄 소개, 태그 */
+  profile: { nick: string; bio: string; tags: string[] };
   /** 잔고 예측에 가계부 기반 생활비 추정을 넣을지 */
   forecastEstimate: boolean;
   /** 여윳돈 비교에 쓰는 세후 예금 금리 (연 %, 예전 데이터엔 없다) */
@@ -103,6 +106,7 @@ export const state: StateShape = {
   dismissedRecurringMemos: [],
   catRules: {},
   subsIgnored: [],
+  profile: { nick: '', bio: '', tags: [] },
   forecastEstimate: true,
   depositRate: DEFAULT_DEPOSIT_RATE,
   noSpendDays: [],
@@ -135,6 +139,7 @@ export function resetState(): void {
   state.dismissedRecurringMemos = [];
   state.catRules = {};
   state.subsIgnored = [];
+  state.profile = { nick: '', bio: '', tags: [] };
   state.forecastEstimate = true;
   state.depositRate = DEFAULT_DEPOSIT_RATE;
   state.noSpendDays = [];
@@ -201,6 +206,7 @@ export function load(): void {
   if (!state.dismissedRecurringMemos) state.dismissedRecurringMemos = [];
   if (!state.catRules || typeof state.catRules !== 'object') state.catRules = {};
   if (!Array.isArray(state.subsIgnored)) state.subsIgnored = [];
+  state.profile = cleanProfile(state.profile || {});
   if (typeof state.forecastEstimate !== 'boolean') state.forecastEstimate = true;
   state.noSpendDays = normalizeNoSpendDays(state.noSpendDays);
   // 예전 분류 이름(가운데 점)을 고쳤으면 이 기기 저장본도 바로 고친다
@@ -281,6 +287,7 @@ export function ensureStateFields(): boolean {
   if (!state.dismissedRecurringMemos) state.dismissedRecurringMemos = [];
   if (!state.catRules || typeof state.catRules !== 'object') state.catRules = {};
   if (!Array.isArray(state.subsIgnored)) state.subsIgnored = [];
+  state.profile = cleanProfile(state.profile || {});
   if (typeof state.forecastEstimate !== 'boolean') state.forecastEstimate = true;
   state.noSpendDays = normalizeNoSpendDays(state.noSpendDays);
   return migrateCategoryNames(state);

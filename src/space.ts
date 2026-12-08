@@ -5,6 +5,7 @@
 //  허브에서 공간으로 들어갈 때 기록을 하나 남겨, 뒤로가기가 허브로 올라오게 한다.
 // ════════════════════════════════════════════════════════
 import './styles/spaces.css';
+import './styles/mainnav.css';
 import { seal, sealInk, sealKey } from './seal';
 import { backTarget, type View } from './hub';
 import { onPlainBack } from './utils';
@@ -25,11 +26,15 @@ let fromHub = false;
 /** 머리의 잘살자를 눌러 기록을 되감는 중: 그 popstate는 무조건 허브로 */
 let forceHub = false;
 let hubHooks: { enter: (from: Space | null) => void } | null = null;
+/** 프로필(하단 맨 오른쪽 탭)이 보이는 중 */
+let atProfile = false;
+let profileHooks: { enter: () => void } | null = null;
+const PROFILE_PAGE = 'page-profile';
 /**
  * 공간에 속하지 않는 앱 화면(설정)이 떠 있으면 그 화면과 돌아갈 곳.
  * 어느 공간에서 열든 뒤로가기는 연 곳으로 돌아간다.
  */
-let appPage: { id: string; back: { hub: boolean; space: Space; page: string | null; y: number } } | null = null;
+let appPage: { id: string; back: { hub: boolean; profile: boolean; space: Space; page: string | null; y: number } } | null = null;
 
 const $ = (id: string) => document.getElementById(id);
 
@@ -42,18 +47,25 @@ export function registerHub(hooks: { enter: (from: Space | null) => void }) {
   hubHooks = hooks;
 }
 
+/** 프로필 화면(profile.ts)이 들어올 때마다 다시 그리도록 등록한다 */
+export function registerProfile(hooks: { enter: () => void }) {
+  profileHooks = hooks;
+}
+
 export function currentSpace(): Space {
   return ALT.find((s) => document.body.classList.contains(`space-${s}`)) || 'money';
 }
 
 export function currentView(): View {
-  return atHub ? 'hub' : currentSpace();
+  return atHub ? 'hub' : atProfile ? 'profile' : currentSpace();
 }
 
 function applySpaceUI(space: Space) {
-  for (const s of ALT) document.body.classList.toggle(`space-${s}`, !atHub && space === s);
-  document.body.classList.toggle('space-alt', !atHub && space !== 'money');
+  const inSpace = !atHub && !atProfile;
+  for (const s of ALT) document.body.classList.toggle(`space-${s}`, inSpace && space === s);
+  document.body.classList.toggle('space-alt', inSpace && space !== 'money');
   document.body.classList.toggle('at-hub', atHub);
+  document.body.classList.toggle('at-profile', atProfile);
   document.querySelectorAll<HTMLElement>('[data-space]').forEach((b) => {
     const on = b.dataset.space === space;
     b.classList.toggle('on', on);
@@ -61,8 +73,29 @@ function applySpaceUI(space: Space) {
   });
   for (const s of ALT) {
     const nav = defs[s] && $(defs[s]!.nav);
-    if (nav) nav.style.display = loggedIn && !atHub && space === s ? 'flex' : 'none';
+    if (nav) nav.style.display = loggedIn && inSpace && space === s ? 'flex' : 'none';
   }
+  syncMainNav();
+}
+
+/** 하단 주 메뉴: 지금 있는 곳을 켜고, 고른 표시(알약)를 그 칸으로 옮긴다 */
+const MAIN_ORDER = ['hub', 'growth', 'money', 'health', 'profile'] as const;
+function syncMainNav() {
+  const nav = $('main-nav');
+  if (!nav) return;
+  const cur = atHub ? 'hub' : atProfile ? 'profile' : currentSpace();
+  nav.querySelectorAll<HTMLElement>('[data-main]').forEach((b) => {
+    const on = b.dataset.main === cur;
+    b.classList.toggle('on', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  nav.style.setProperty('--mn-i', String(MAIN_ORDER.indexOf(cur)));
+  nav.dataset.cur = cur;
+}
+
+function showMainNav(on: boolean) {
+  const nav = $('main-nav');
+  if (nav) nav.style.display = on ? '' : 'none';
 }
 
 /** 공간으로 들어갈 때 기록을 하나 남긴다 (이미 있으면 그대로) */
@@ -92,10 +125,10 @@ export function openAppPage(id: string, title: string) {
   if (!loggedIn || appPage?.id === id) return;
   const page = document.querySelector('.page.active')?.id || null;
   if (appPage) dropAppPage();
-  appPage = { id, back: { hub: atHub, space: currentSpace(), page, y: window.scrollY } };
+  appPage = { id, back: { hub: atHub, profile: atProfile, space: currentSpace(), page, y: window.scrollY } };
   document.querySelectorAll('.page').forEach((p) => p.classList.remove('active', 'nav-right', 'nav-left'));
   $(id)?.classList.add('active');
-  document.body.classList.remove('at-hub');
+  document.body.classList.remove('at-hub', 'at-profile');
   document.body.classList.add('at-app-page');
   for (const s of ALT) { const nav = defs[s] && $(defs[s]!.nav); if (nav) nav.style.display = 'none'; }
   const t = document.querySelector('#btn-topbar-home .topbar-title');
@@ -123,6 +156,15 @@ function closeAppPage() {
 /** 허브를 떠나 공간으로: 허브 페이지를 감추고 뒤로가기 기록을 남긴다 */
 function leaveHub() {
   dropAppPage();
+  if (atProfile) {
+    // 프로필에서 공간으로: 뒤로가기는 홈으로 (프로필에 들어올 때 남긴 기록을 쓴다)
+    atProfile = false;
+    fromHub = true;
+    $(PROFILE_PAGE)?.classList.remove('active');
+    document.body.classList.remove('at-profile');
+    pushSpaceEntry();
+    return;
+  }
   if (!atHub) return;
   atHub = false;
   fromHub = true;
@@ -166,8 +208,9 @@ export function exitAltSpace() {
 /** 허브를 보여 준다 (기록은 건드리지 않는다) */
 function showHub() {
   dropAppPage();
-  const from = atHub ? null : currentSpace();
+  const from = atHub || atProfile ? null : currentSpace();
   atHub = true;
+  atProfile = false;
   fromHub = false;
   document.querySelectorAll('.page').forEach((p) => p.classList.remove('active', 'nav-right', 'nav-left'));
   $(HUB_PAGE)?.classList.add('active');
@@ -176,12 +219,28 @@ function showHub() {
   window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
 }
 
+/** 하단 맨 오른쪽 프로필. 뒤로가기는 홈으로 */
+export function showProfile() {
+  if (!loggedIn) return;
+  dropAppPage();
+  if (atProfile) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  atHub = false;
+  atProfile = true;
+  fromHub = true;
+  document.querySelectorAll('.page').forEach((p) => p.classList.remove('active', 'nav-right', 'nav-left'));
+  $(PROFILE_PAGE)?.classList.add('active');
+  applySpaceUI(currentSpace());
+  pushSpaceEntry();
+  profileHooks?.enter();
+  window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+}
+
 /** 머리의 잘살자: 어느 공간에서든 허브로 올라간다 */
 export function goHub() {
   if (!loggedIn) return;
   // 설정 같은 앱 화면에서 머리의 뒤로는 연 곳으로
   if (appPage) { history.back(); return; }
-  if (atHub) return;
+  if (atHub) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   const st = history.state as { jl?: string } | null;
   if (st?.jl === 'space') {
     // 공간에 들어올 때 남긴 기록을 되감아, 허브에서 한 번 더 뒤로가면 앱을 나가게 한다
@@ -223,9 +282,11 @@ function handleBack() {
 export function restoreSpace(view: View = 'hub') {
   if (loggedIn) return;
   loggedIn = true;
+  showMainNav(true);
   try { localStorage.removeItem(OLD_KEY); } catch { /* 저장 불가 */ }
   showHub();
   if (view === 'money') enterMoney();
+  else if (view === 'profile') showProfile();
   else if (view !== 'hub' && defs[view]) setSpace(view);
 }
 
@@ -233,7 +294,10 @@ export function resetSpaces() {
   dropAppPage();
   loggedIn = false;
   atHub = false;
+  atProfile = false;
   fromHub = false;
+  showMainNav(false);
+  $(PROFILE_PAGE)?.classList.remove('active');
   for (const s of ALT) {
     document.body.classList.remove(`space-${s}`);
     if (!defs[s]) continue;
@@ -241,7 +305,7 @@ export function resetSpaces() {
     const nav = $(defs[s]!.nav);
     if (nav) nav.style.display = 'none';
   }
-  document.body.classList.remove('space-alt', 'at-hub');
+  document.body.classList.remove('space-alt', 'at-hub', 'at-profile');
   $(HUB_PAGE)?.classList.remove('active');
 }
 
@@ -340,9 +404,39 @@ function syncNavCurrent() {
 }
 
 let bound = false;
+/** 공간 안의 탭(오늘, 기록, 통계…)은 탑바 안 한 줄로 올린다. 하단은 주 메뉴가 쓴다 */
+function liftSubNavs() {
+  const right = document.querySelector('#topbar .topbar-right');
+  if (!right?.parentElement) return;
+  document.querySelectorAll<HTMLElement>('.bottom-nav').forEach((n) => {
+    n.classList.add('sub-nav');
+    right.parentElement!.insertBefore(n, right);
+  });
+}
+
+/** 하단 주 메뉴를 눌렀을 때 */
+function onMainNav(key: string) {
+  fromHub = false;
+  if (key === 'hub') { goHub(); return; }
+  if (key === 'profile') { showProfile(); return; }
+  const space = key as Space;
+  const here = !atHub && !atProfile && !appPage && space === currentSpace();
+  if (here) {
+    // 지금 공간을 다시 누르면 그 공간의 오늘로, 이미 오늘이면 맨 위로
+    if (atSpaceRoot()) window.scrollTo({ top: 0, behavior: 'smooth' });
+    else goSpaceRoot();
+    return;
+  }
+  const changed = atHub || atProfile || space !== currentSpace();
+  setSpace(space);
+  if (changed) showSpaceIntro(space);
+  window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+}
+
 export function initSpaces() {
   if (bound) return;
   bound = true;
+  liftSubNavs();
   onPlainBack(handleBack);
   syncNavCurrent();
   document.addEventListener('click', (e) => {
@@ -351,6 +445,8 @@ export function initSpaces() {
     // (코드가 누르는 탭 버튼은 세지 않는다: 허브에서 바로 들어온 화면은 뒤로가기로 허브에 올라가야 한다)
     if (e.isTrusted && t.closest('.bottom-nav .nav-btn, .section-switch [data-goto]')) fromHub = false;
     if (t.closest('#btn-topbar-home')) { goHub(); return; }
+    const mn = t.closest<HTMLElement>('#main-nav [data-main]');
+    if (mn?.dataset.main) { onMainNav(mn.dataset.main); return; }
     const sw = t.closest<HTMLElement>('.space-switch [data-space]');
     if (!sw) return;
     const space = sw.dataset.space as Space;

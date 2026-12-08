@@ -9,7 +9,7 @@
 import type { Todo } from './dashboard';
 
 export type SpaceKey = 'money' | 'health' | 'growth';
-export type View = 'hub' | SpaceKey;
+export type View = 'hub' | 'profile' | SpaceKey;
 
 export interface Summary {
   text: string;
@@ -45,6 +45,7 @@ export interface BackState {
  */
 export function backTarget(s: BackState): 'exit' | 'hub' | 'root' {
   if (s.view === 'hub') return 'exit';
+  if (s.view === 'profile') return 'hub';
   if (s.atRoot || s.fromHub) return 'hub';
   return 'root';
 }
