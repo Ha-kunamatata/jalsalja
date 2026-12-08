@@ -7,3 +7,6 @@ declare module '*?url' {
 interface ImportMeta {
   readonly env: { readonly BASE_URL: string; readonly [k: string]: unknown };
 }
+
+/** 빌드 표시 (vite.config.ts의 define) */
+declare const __APP_BUILD__: string;

@@ -108,3 +108,8 @@ button.pf-bio.empty {
   #page-profile.active { animation: none; }
   .pf-row, .mn-ic { transition: none; }
 }
+
+.pf-ver { margin: 14px 4px 0; text-align: center; font-size: var(--fs-caption, 12px); color: var(--text3); }
+/* 의견 보내기 시트 (cardui.css의 cd- 부품을 같이 쓴다) */
+.fb-lead { margin: 0; font-size: var(--fs-body-sm, 14px); line-height: 1.55; color: var(--c-text2); }
+.fb-info { min-height: 40px; }
