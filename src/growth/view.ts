@@ -258,6 +258,7 @@ function planRow(g: GrowthData, x: PlanItem, today: string) {
         <li class="${x.done ? 'done' : ''}">
           <button class="gr-check" data-gact="plan-toggle" data-id="${x.id}" aria-pressed="${x.done}" aria-label="${esc(x.text)} ${x.done ? '완료 취소' : '완료'}">${x.done ? icon('check') : ''}</button>
           <span class="tx">${x.subjectId ? dot(g, x.subjectId) : ''}${esc(x.text)}${r ? `<span class="gr-rep" title="반복">${icon('repeat')}${daysLabel(r.days)}${run >= 2 ? `, ${run}번 연속` : ''}</span>` : ''}</span>
+          ${r && !x.done ? `<button class="hl-icon-btn ghost sm" data-gact="routine-skip" data-id="${r.id}" aria-label="오늘만 빼기" title="오늘만 빼기">${icon('pause')}</button>` : ''}
           ${r ? `<button class="hl-icon-btn ghost sm" data-gact="routine-stop" data-id="${r.id}" aria-label="반복 그만하기">${icon('close')}</button>`
             : x.rid ? '' : `<button class="hl-icon-btn ghost sm danger" data-gact="plan-del" data-id="${x.id}" aria-label="삭제">${icon('close')}</button>`}
         </li>`;

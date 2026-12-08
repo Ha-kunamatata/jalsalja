@@ -112,7 +112,7 @@ body[data-theme] #page-growth .btn-add-entry:hover { background: var(--gr-soft);
 /* 할 일, 단계 */
 .gr-plans, .gr-steps ul { list-style: none; display: grid; gap: 2px; margin-bottom: 10px; }
 .gr-plans li, .gr-steps li { display: flex; align-items: center; gap: 10px; min-height: 40px; }
-.gr-plans .tx, .gr-steps .tx { flex: 1; min-width: 0; font-size: var(--fs-body); display: flex; align-items: center; }
+.gr-plans .tx, .gr-steps .tx { flex: 1; min-width: 0; font-size: var(--fs-body); display: flex; align-items: center; flex-wrap: wrap; row-gap: 2px; }
 .gr-plans li.done .tx, .gr-steps li.done .tx { color: var(--text3); text-decoration: line-through; }
 .gr-check {
   width: 26px; height: 26px; flex: none; border-radius: 8px; border: 2px solid var(--border); background: var(--bg2);

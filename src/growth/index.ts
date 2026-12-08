@@ -529,6 +529,18 @@ function onClick(e: Event) {
       }, '할 일을 지웠어요');
       break;
     }
+    case 'routine-skip': {
+      const r = data.routines.find((y) => y.id === id);
+      if (!r) break;
+      const day = D.today();
+      undoable(() => {
+        const list = (data.plans[day] ||= []);
+        const p = list.find((x) => x.rid === r.id);
+        if (p) { p.skip = true; p.done = false; }
+        else list.push({ id: newId(), text: r.text, done: false, subjectId: r.subjectId, rid: r.id, skip: true });
+      }, `오늘은 ${q(r.text)} 쉬어요. 연속 기록은 그대로예요`);
+      break;
+    }
     case 'routine-stop': {
       const r = data.routines.find((y) => y.id === id);
       if (!r) break;
