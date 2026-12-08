@@ -194,8 +194,8 @@ function paintEditor() {
         <legend>앞면</legend>
         ${field('이름', 'name', d.name, { ph: x.fallbackName || '이름', max: 20, ac: 'name' })}
         <div class="cd-2">
-          ${field('하는 일', 'role', d.role, { ph: '예: 프로덕트 디자이너', max: 30, ac: 'organization-title' })}
-          ${field('소속', 'org', d.org, { ph: '예: 잘살자 스튜디오', max: 30, ac: 'organization' })}
+          ${field('하는 일', 'role', d.role, { ph: '예: 디자이너', max: 30, ac: 'organization-title' })}
+          ${field('소속', 'org', d.org, { ph: '예: 잘살자 팀', max: 30, ac: 'organization' })}
         </div>
         ${field('한 줄 소개', 'tagline', d.tagline, { ph: x.fallbackTagline || '예: 매일 조금씩 나아지는 중', max: 60 })}
         <div class="cd-with-tg">${field('전화', 'phone', d.phone, { ph: '010-0000-0000', max: 20, type: 'tel', mode: 'tel', ac: 'tel' })}${toggle('show-phone', d.show.phone, '넣기')}</div>
