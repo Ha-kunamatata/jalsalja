@@ -534,7 +534,7 @@ export function renderForecastTable() {
       html += `
       <tr class="${isDanger ? 'danger' : f.income > 0 ? 'income-row' : ''}${isToday ? ' is-today' : ''}">
         <td class="col-date"><b>${g.m}/${p2(f.date.getDate())} <span class="dw${dow === 0 ? ' sun' : dow === 6 ? ' sat' : ''}">${DAYS_KR[dow]}</span></b>${sub ? `<small>${sub}</small>` : ''}</td>
-        <td class="col-chg">${f.income > 0 ? `<span class="in">+${fmtShort(f.income)}</span>` : ''}${fixedOut > 0 || f.est ? `<span class="out${!fixedOut ? ' est' : ''}">\u2212${fmtShort(f.expense)}</span>` : ''}${!f.income && !f.expense ? '<span class="zero">-</span>' : ''}</td>
+        <td class="col-chg">${f.income > 0 ? `<span class="in">+${fmtShort(f.income)}</span>` : ''}${fixedOut > 0 ? `<span class="out">\u2212${fmtShort(fixedOut)}</span>` : ''}${f.est ? `<span class="out est">${fixedOut > 0 ? '생활비 ' : ''}\u2212${fmtShort(f.est)}</span>` : ''}${!f.income && !f.expense ? '<span class="zero">-</span>' : ''}</td>
         <td class="col-bal${isDanger ? ' danger' : ''}">${_bal(f.balance)}${net && isDanger ? '<small>기준선 아래</small>' : ''}</td>
       </tr>`;
     }
