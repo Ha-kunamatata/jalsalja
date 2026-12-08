@@ -23,6 +23,7 @@ export interface UIState {
   goalForm: boolean;
   editingGoal: string | null;
   bookForm: boolean;
+  editingBook: string | null;
   bookFilter: 'reading' | 'want' | 'done';
   addSubject: boolean;
   recordLimit: number;
@@ -633,18 +634,18 @@ function stars(b: Book) {
 function bookRow(b: Book, today: string) {
   if (b.status === 'reading') {
     return `<li class="gr-book">${pageForm(b, today, true)}
-      <div class="gr-book-acts"><button class="hl-btn sm" data-gact="book-finish" data-id="${b.id}">${icon('check')}다 읽음</button><button class="hl-btn sm" data-gact="book-drop" data-id="${b.id}">그만 읽기</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
+      <div class="gr-book-acts"><button class="hl-btn sm" data-gact="book-finish" data-id="${b.id}">${icon('check')}다 읽음</button><button class="hl-btn sm" data-gact="book-drop" data-id="${b.id}">그만 읽기</button><button class="hl-icon-btn ghost sm" data-gact="book-edit" data-id="${b.id}" aria-label="책 정보 고치기">${icon('edit')}</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
   }
   if (b.status === 'want') {
     return `<li class="gr-book"><div class="gr-book-title"><b>${esc(b.title)}</b>${b.author ? ` <span class="hl-muted">${esc(b.author)}</span>` : ''}</div>
-      <div class="gr-book-acts"><button class="hl-btn sm primary" data-gact="book-start" data-id="${b.id}">${icon('play')}읽기 시작</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
+      <div class="gr-book-acts"><button class="hl-btn sm primary" data-gact="book-start" data-id="${b.id}">${icon('play')}읽기 시작</button><button class="hl-icon-btn ghost sm" data-gact="book-edit" data-id="${b.id}" aria-label="책 정보 고치기">${icon('edit')}</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
   }
-  const took = b.startedOn && b.finishedOn ? D.diff(b.startedOn, b.finishedOn) + 1 : null;
+  const took = b.startedOn && b.finishedOn && !(b.startedOn === b.addedOn && b.finishedOn === b.addedOn && !Object.keys(b.pageLog).length) ? D.diff(b.startedOn, b.finishedOn) + 1 : null;
   return `<li class="gr-book done"><div class="gr-book-title"><b>${esc(b.title)}</b>${b.author ? ` <span class="hl-muted">${esc(b.author)}</span>` : ''}</div>
     <div class="gr-book-meta">${b.status === 'dropped' ? '그만 읽음' : `${b.finishedOn ? D.full(b.finishedOn) : ''} 완독${took ? `, ${took}일 걸림` : ''}`}</div>
     ${b.status === 'done' ? stars(b) : ''}
     <textarea class="hl-note" data-gact="book-note" data-id="${b.id}" maxlength="500" placeholder="기억하고 싶은 한 줄">${esc(b.note || '')}</textarea>
-    <div class="gr-book-acts"><button class="hl-link" data-gact="book-reread" data-id="${b.id}">다시 읽기</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
+    <div class="gr-book-acts"><button class="hl-link" data-gact="book-reread" data-id="${b.id}">다시 읽기</button><button class="hl-icon-btn ghost sm" data-gact="book-edit" data-id="${b.id}" aria-label="책 정보 고치기">${icon('edit')}</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
 }
 
 export function viewBooks(g: GrowthData, ui: UIState) {
@@ -666,16 +667,19 @@ export function viewBooks(g: GrowthData, ui: UIState) {
       ${y.target ? `<div class="hl-meter"><span class="${y.done >= y.target ? 'good' : ''}" style="width:${Math.min(100, (y.done / y.target) * 100)}%"></span></div>` : ''}
       <p class="hl-hint">${y.done >= y.target && y.target ? '올해 목표를 채웠어요.' : y.everyDays ? `남은 기간에 <b>${y.everyDays < 7 ? `한 주에 ${Math.ceil(7 / y.everyDays)}권` : `${Math.floor(y.everyDays)}일에 한 권`}</b>씩 읽으면 목표를 채워요.` : ''}${y.p != null && y.done < y.target ? ` 지금 속도로 목표를 채울 확률은 <b>${prob(y.p)}</b>${/[만상]$/.test(prob(y.p)) ? '이에요' : '예요'}.` : ''}</p>
     </section>
-    ${ui.bookForm ? `
-    <section class="hl-card">
-      <div class="hl-head"><h2>${icon('plus')}책 추가</h2></div>
+    ${ui.bookForm ? (() => {
+      const eb = ui.editingBook ? g.books.find((b) => b.id === ui.editingBook) || null : null;
+      return `
+    <section class="hl-card" id="gr-book-form">
+      <div class="hl-head"><h2>${icon(eb ? 'edit' : 'plus')}${eb ? '책 정보 고치기' : '책 추가'}</h2></div>
       <form class="hl-form" data-gform="book">
-        <label>제목<input name="title" maxlength="80" required placeholder="예: 총, 균, 쇠"></label>
-        <div class="two"><label>지은이<input name="author" maxlength="40"></label><label>전체 쪽수<input name="pages" type="number" inputmode="numeric" min="1" placeholder="예: 480"></label></div>
-        <label>상태<select name="status"><option value="reading">지금 읽는 중</option><option value="want">읽을 책</option><option value="done">다 읽음</option></select></label>
-        <div class="hl-btn-row"><button class="hl-btn primary grow">추가</button><button type="button" class="hl-btn" data-gact="book-cancel">취소</button></div>
+        <label>제목<input name="title" maxlength="80" required placeholder="예: 총, 균, 쇠" value="${esc(eb?.title || '')}"></label>
+        <div class="two"><label>지은이<input name="author" maxlength="40" value="${esc(eb?.author || '')}"></label><label>전체 쪽수<input name="pages" type="number" inputmode="numeric" min="1" placeholder="예: 480" value="${eb?.totalPages ?? ''}"></label></div>
+        ${eb ? '' : '<label>상태<select name="status"><option value="reading">지금 읽는 중</option><option value="want">읽을 책</option><option value="done">다 읽음</option></select></label>'}
+        <div class="hl-btn-row"><button class="hl-btn primary grow">${eb ? '저장' : '추가'}</button><button type="button" class="hl-btn" data-gact="book-cancel">취소</button></div>
       </form>
-    </section>` : `<button class="btn-add-entry gr-add" data-gact="book-new">${icon('plus')}책 추가</button>`}
+    </section>`;
+    })() : `<button class="btn-add-entry gr-add" data-gact="book-new">${icon('plus')}책 추가</button>`}
     <div class="hl-seg" role="group" aria-label="책 목록">${seg}</div>
     <section class="hl-card">
       ${cur.length ? `<ul class="gr-books">${cur.map((b) => bookRow(b, t)).join('')}</ul>` : emptyState({ compact: true, icon: icon('book'), ...{ reading: { title: '지금 읽는 책이 없어요', body: '읽기 시작한 책을 넣어 보세요.' }, want: { title: '읽고 싶은 책이 없어요', body: '읽고 싶은 책을 모아 두세요.' }, done: { title: '아직 다 읽은 책이 없어요', body: '다 읽은 책이 여기에 쌓여요.' } }[ui.bookFilter] })}

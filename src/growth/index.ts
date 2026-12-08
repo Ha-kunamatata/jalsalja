@@ -52,6 +52,7 @@ const ui: V.UIState = {
   goalForm: false,
   editingGoal: null,
   bookForm: false,
+  editingBook: null,
   bookFilter: 'reading',
   addSubject: false,
   recordLimit: 14,
@@ -317,6 +318,7 @@ function setTab(tab: V.Tab) {
   ui.goalForm = false;
   ui.editingGoal = null;
   ui.bookForm = false;
+  ui.editingBook = null;
   ui.addSubject = false;
   ui.review = null;
   ui.focus = false;
@@ -627,8 +629,15 @@ function onClick(e: Event) {
       commit();
       break;
     }
-    case 'book-new': ui.bookForm = true; render(); (document.querySelector('[data-gform="book"] [name="title"]') as HTMLInputElement | null)?.focus(); break;
-    case 'book-cancel': ui.bookForm = false; render(); break;
+    case 'book-new': ui.bookForm = true; ui.editingBook = null; render(); (document.querySelector('[data-gform="book"] [name="title"]') as HTMLInputElement | null)?.focus(); break;
+    case 'book-cancel': ui.bookForm = false; ui.editingBook = null; render(); break;
+    case 'book-edit': {
+      ui.bookForm = true; ui.editingBook = id || null; render();
+      const f = document.getElementById('gr-book-form');
+      f?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      f?.querySelector<HTMLInputElement>('[name="title"]')?.focus({ preventScroll: true });
+      break;
+    }
     case 'book-filter': ui.bookFilter = t.dataset.v as V.UIState['bookFilter']; render(); break;
     case 'book-start': {
       const b = data.books.find((y) => y.id === id);
@@ -1029,6 +1038,16 @@ function onSubmit(e: Event) {
       const status = (text('status') || 'reading') as Book['status'];
       const t = D.today();
       const total = pages && pages > 0 ? Math.round(pages) : null;
+      const eb = ui.editingBook ? data.books.find((b) => b.id === ui.editingBook) : null;
+      if (eb) {
+        eb.title = title;
+        if (text('author')) eb.author = text('author').slice(0, 40); else delete eb.author;
+        eb.totalPages = total;
+        if (total != null && eb.page > total) eb.page = total;
+        ui.bookForm = false; ui.editingBook = null;
+        commit('책 정보를 고쳤어요');
+        break;
+      }
       data.books.push({
         id: newId(), title, ...(text('author') ? { author: text('author').slice(0, 40) } : {}),
         totalPages: total, page: status === 'done' && total ? total : 0, status, addedOn: t,
