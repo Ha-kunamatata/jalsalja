@@ -12,7 +12,8 @@ import './styles/style.css';
 import { isBalanceHidden, setBalanceHidden } from './balanceMask';
 import { initHealth, onHealthLogin, onHealthLogout, quickWater, openWeightEntry } from './health';
 import { initGrowth, onGrowthLogin, onGrowthLogout } from './growth';
-import { initSpaces, restoreSpace } from './space';
+import { initSpaces, restoreSpace, showProfile } from './space';
+import { openCardBook } from './card/ui';
 import { initHub, openRecordSheet } from './hubPage';
 import { sharedTextFrom } from './oneLine/payment';
 import { launchView } from './hub';
@@ -734,6 +735,7 @@ function _runLaunchAction() {
     else if (action === 'loans') navigate('loans');
     else if (action === 'share') openRecordSheet(_sharedText || '');
     else if (action === 'weekly') openWeekly(_launchWeek);
+    else if (action === 'card-book') { showProfile(); openCardBook(); }
   }, 350);
 }
 

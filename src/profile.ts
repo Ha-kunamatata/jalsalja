@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════
 // profile.ts — 프로필 탭 (하단 맨 오른쪽)
 //  위에서부터 프로필 카드(이름, 한 줄 소개, 태그), 나의 기록(세 공간), 메뉴(설정, 로그아웃).
-//  나중에 이 카드를 밖으로 보여주는 전자 프로필로 키울 자리다. 지금은 나만 본다.
+//  "내 명함"은 밖으로 보내는 전자명함이다 (src/card/: 데이터, 링크, QR, NFC, 받은 명함첩).
 //  계산은 profileStats.ts, 이름과 사진은 설정 화면의 계정 카드에서 읽는다 (로그인, 둘러보기 모두 채워짐).
 // ════════════════════════════════════════════════════════
 import './styles/profile.css';
@@ -14,6 +14,8 @@ import { registerProfile, setSpace, showSpaceIntro, type Space } from './space';
 import { seal } from './seal';
 import { icon } from './money/icons';
 import { escapeHtml as esc, toast } from './utils';
+import { initCardUI, hasCard, sharedNow, openCardEditor, openCardShare, openCardBook, drainInbox } from './card/ui';
+import { cardFace } from './card/face';
 
 const $ = (id: string) => document.getElementById(id);
 const safe = <T>(fn: () => T, fallback: T): T => { try { return fn(); } catch { return fallback; } };
@@ -69,11 +71,9 @@ function card() {
   </section>`;
 }
 
-export function renderProfile() {
-  const root = $('profile-root');
-  if (!root) return;
+function stats() {
   const today = D.today();
-  const st = profileStats({
+  return profileStats({
     today,
     growth: safe(getGrowth, null),
     health: safe(getHealth, null),
@@ -81,6 +81,44 @@ export function renderProfile() {
     goals: state.goals || [],
     noSpendDays: (state as { noSpendDays?: string[] }).noSpendDays || [],
   });
+}
+
+/** 명함에 넣을 것: 이름과 소개가 비었을 때 쓸 프로필 값, 사진, 기록 (체중은 밖으로 내보내지 않는다) */
+function cardExtras() {
+  const a = account();
+  const p = state.profile || { nick: '', bio: '', tags: [] };
+  const st = stats();
+  return { fallbackName: p.nick || a.name, fallbackTagline: p.bio, photo: a.img, email: a.email, facts: { growth: st.growth, money: st.money, health: st.health.filter((f) => !f.label.includes('체중')) } };
+}
+
+function cardSection() {
+  const n = (state.cardBook || []).length;
+  const book = `<button type="button" class="pf-mi pf-book" data-pf="book"><span class="pf-mi-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9h4M7 13h6M15.5 9.5h2"/></svg></span><span>받은 명함</span><small>${n ? `${n}장` : '아직 없어요'}</small>${icon('chev', 16)}</button>`;
+  if (!hasCard()) {
+    return `<section class="pf-sec" aria-labelledby="pf-card-h">
+      <h2 class="pf-h" id="pf-card-h">내 명함</h2>
+      <button type="button" class="pf-cta" data-pf="card-new">
+        <span class="pf-cta-mock" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="pf-cta-tx"><b>전자명함 만들기</b><small>QR, 링크, NFC 태그로 주고받는 명함이에요. 소개와 포트폴리오도 붙일 수 있어요.</small></span>
+      </button>
+      <div class="pf-menu pf-menu-1">${book}</div>
+    </section>`;
+  }
+  return `<section class="pf-sec" aria-labelledby="pf-card-h">
+    <h2 class="pf-h" id="pf-card-h">내 명함</h2>
+    <div class="pf-ecard">${cardFace(sharedNow(), { preview: true })}</div>
+    <div class="pf-ecard-btns">
+      <button type="button" class="pf-btn primary" data-pf="card-share"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h3M21 17v4"/></svg>명함 보내기</button>
+      <button type="button" class="pf-btn" data-pf="card-edit">고치기</button>
+    </div>
+    <div class="pf-menu pf-menu-1">${book}</div>
+  </section>`;
+}
+
+export function renderProfile() {
+  const root = $('profile-root');
+  if (!root) return;
+  const st = stats();
   const since = st.since
     ? `<p class="pf-since"><b>${st.days.toLocaleString('ko-KR')}일째</b> 잘살자와 함께하고 있어요<small>${Number(st.since.slice(0, 4))}년 ${Number(st.since.slice(5, 7))}월 ${Number(st.since.slice(8, 10))}일 첫 기록</small></p>`
     : `<p class="pf-since">첫 기록을 남기면 여기서 함께한 날을 세요</p>`;
@@ -88,6 +126,7 @@ export function renderProfile() {
   root.innerHTML = `
     ${card()}
     ${since}
+    ${cardSection()}
     <section class="pf-sec" aria-labelledby="pf-rec-h">
       <h2 class="pf-h" id="pf-rec-h">나의 기록</h2>
       <div class="pf-rows">${SPACES.map((s) => {
@@ -121,7 +160,15 @@ let bound = false;
 export function initProfile() {
   if (bound) return;
   bound = true;
-  registerProfile({ enter: () => { editing = false; renderProfile(); } });
+  initCardUI({ extras: cardExtras, onChange: () => renderProfile() });
+  registerProfile({
+    enter: () => {
+      editing = false;
+      const n = drainInbox();
+      renderProfile();
+      if (n) toast(`받은 명함 ${n}장을 명함첩에 담았어요`);
+    },
+  });
   const root = $('profile-root');
   root?.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -136,6 +183,9 @@ export function initProfile() {
         ($('pf-form')?.querySelector('input') as HTMLInputElement | null)?.focus();
         break;
       case 'cancel': editing = false; renderProfile(); break;
+      case 'card-new': case 'card-edit': openCardEditor(); break;
+      case 'card-share': openCardShare(); break;
+      case 'book': openCardBook(); break;
       case 'settings': (window as unknown as { _nav?: (p: string) => void })._nav?.('settings'); break;
       case 'signout': $('btn-settings-signout')?.click(); break;
     }
