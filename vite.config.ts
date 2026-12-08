@@ -1,7 +1,18 @@
 import { defineConfig } from 'vitest/config';
+import { execSync } from 'node:child_process';
+import pkg from './package.json';
+
+/** 빌드 표시: 버전 + 날짜 + 커밋 (의견 보내기, 프로필 아래에 보인다) */
+function buildId(): string {
+  let sha = (process.env.GITHUB_SHA || process.env.CF_PAGES_COMMIT_SHA || '').slice(0, 7);
+  if (!sha) { try { sha = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { sha = 'dev'; } }
+  const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  return `${pkg.version} (${d}, ${sha})`;
+}
 
 export default defineConfig({
   base: '/',
+  define: { __APP_BUILD__: JSON.stringify(buildId()) },
   build: {
     target: 'es2020',
     outDir: 'dist',
