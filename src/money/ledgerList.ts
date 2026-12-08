@@ -4,7 +4,8 @@
 //  검색어는 내용, 분류, 금액(숫자)에서 찾는다.
 // ════════════════════════════════════════════════════════
 import type { Entry, EntryType, LedgerData } from '../types';
-import { fixedForDate } from '../fixedSync';
+import { fixedForDate, ledgerFloorYm } from '../fixedSync';
+import { NON_SPENDING } from '../insights';
 
 export type ListFilter = 'all' | 'expense' | 'income';
 
@@ -46,6 +47,7 @@ export function buildMonthList(
   const filter = opts.filter || 'all';
   const q = opts.q || '';
   const days = new Date(year, month0 + 1, 0).getDate();
+  const floor = ledgerFloorYm(ledger);
   const groups: ListGroup[] = [];
   let expense = 0, income = 0, count = 0;
   for (let d = days; d >= 1; d--) {
@@ -56,12 +58,12 @@ export function buildMonthList(
       if (amount <= 0) continue;
       rows.push({ kind: 'L', id: it.id, dk, type: it.type, name: it.memo?.trim() || it.category || '기타', category: it.category || '기타', amount, cardId: it.cardId });
     }
-    for (const e of fixedForDate(entries, dk)) {
+    for (const e of fixedForDate(entries, dk, floor)) {
       rows.push({ kind: 'F', id: e.id, dk, type: e.type, name: e.name || e.category, category: e.category || '기타', amount: Number(e.amount) || 0 });
     }
     const shown = rows.filter((r) => (filter === 'all' || r.type === filter) && rowMatches(r, q));
     if (!shown.length) continue;
-    const ge = shown.filter((r) => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
+    const ge = shown.filter((r) => r.type === 'expense' && !(r.kind === 'L' && NON_SPENDING.has(r.category))).reduce((s, r) => s + r.amount, 0);
     const gi = shown.filter((r) => r.type === 'income').reduce((s, r) => s + r.amount, 0);
     expense += ge; income += gi; count += shown.length;
     groups.push({ dk, rows: shown, expense: ge, income: gi });

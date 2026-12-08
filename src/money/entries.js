@@ -256,7 +256,7 @@ export function renderCardMonths() {
     html += `
       <div class="card-month-item ${isCurrent ? 'current' : ''}">
         <div class="card-month-header">
-          <span class="card-month-label">${d.getFullYear()}년 ${m}월 ${isCurrent ? '<span style="font-size:11px;color:var(--accent2)">(이번달)</span>' : ''}</span>
+          <span class="card-month-label">${d.getFullYear()}년 ${m}월 ${isCurrent ? '<span style="font-size:11px;color:var(--accent2)">(이번 달)</span>' : ''}</span>
           <span class="card-month-total">${grandTotal > 0 ? '\u2212' + fmtShort(grandTotal) : '-'}</span>
         </div>
         <div class="card-inputs" style="flex-direction:column">

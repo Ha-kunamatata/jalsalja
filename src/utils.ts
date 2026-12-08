@@ -542,3 +542,22 @@ export function showLoading(text = '처리 중...'): void {
 export function hideLoading(): void {
   document.getElementById('loading-overlay')?.classList.remove('show');
 }
+
+/**
+ * 받침에 맞는 조사를 붙인다. josa('택시', '을', '를') → '택시를'
+ * 한글이 아니면 숫자 읽는 소리, 영문 끝 글자로 어림한다 (1일, 3삼은 받침, 2이는 없음).
+ */
+export function josa(word: string, withJong: string, without: string): string {
+  const w = String(word ?? '').trim();
+  const c = w.slice(-1);
+  const code = c.charCodeAt(0);
+  let jong: boolean;
+  if (code >= 0xac00 && code <= 0xd7a3) {
+    const j = (code - 0xac00) % 28;
+    // '로'는 ㄹ 받침 뒤에서도 '로'
+    jong = withJong === '으로' ? j !== 0 && j !== 8 : j !== 0;
+  } else if (/[0-9]/.test(c)) jong = '013678'.includes(c);
+  else if (/[a-z]/i.test(c)) jong = /[lmnr]/i.test(c);
+  else jong = false;
+  return w + (jong ? withJong : without);
+}

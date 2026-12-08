@@ -2,6 +2,7 @@
 // budget.ts — 예산 관리 헬퍼
 // ════════════════════════════════════════════════════════
 import type { BudgetMap, LedgerData } from './types';
+import { NON_SPENDING } from './insights';
 
 type MonthBudget = Record<string, number>;
 
@@ -59,7 +60,7 @@ export function suggestBudget(
     for (let d = 1; d <= 31; d++) {
       const dk = `${y}-${pad(m + 1)}-${pad(d)}`;
       for (const item of ledgerData?.[dk] || []) {
-        if (item.type === 'expense') {
+        if (item.type === 'expense' && !NON_SPENDING.has(item.category)) {
           totals[item.category] = (totals[item.category] || 0) + item.amount;
           counts[item.category] = (counts[item.category] || 0) + 1;
         }

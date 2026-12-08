@@ -15,6 +15,7 @@ export interface Entry {
   repeat?: '매월' | '1회성' | '격주';
   day?: number; // 매월 며칠 (repeat='매월')
   endMonth?: string; // 'YYYYMM' — 할부 종료월
+  startMonth?: string; // 'YYYYMM' — 이 달부터 센다 (없으면 가계부 첫 기록 달부터)
   cardId?: string; // 카드 결제 항목인 경우
   memo?: string;
   imp?: string; // 내역 불러오기로 추가된 묶음 ID

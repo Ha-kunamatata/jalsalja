@@ -10,7 +10,7 @@ import { computeStreak } from '../streak';
 import { today, yyyymm, p2, fmtShort, fmtSigned, escapeHtml } from '../utils';
 import { state } from '../state';
 import { hasGeminiKey, renderMarkdown, getWeeklyCoachingInsight } from '../ai';
-import { getMonthCashflow } from './ledgerData';
+import { getMonthCashflow, isSpend } from './ledgerData';
 import { monthSpendLines, monthCategoryTotals } from '../monthSpend';
 import { icon } from './icons';
 import { replaceOldCategoryNames } from '../categoryNames';
@@ -113,7 +113,7 @@ export function _renderHeatmap(year) {
   const yearPfx = `${year}-`;
   for (const [dk, items] of Object.entries(state.ledgerData || {})) {
     if (!dk.startsWith(yearPfx)) continue;
-    const exp = items.filter(i => i.type === 'expense').reduce((s, i) => s + i.amount, 0);
+    const exp = items.filter(isSpend).reduce((s, i) => s + i.amount, 0);
     if (exp > 0) dayExp[dk] = exp;
   }
 
@@ -194,7 +194,7 @@ function _renderCategoryTrend() {
     for (const [dk, items] of Object.entries(state.ledgerData || {})) {
       if (!dk.startsWith(prefix)) continue;
       for (const item of items) {
-        if (item.type !== 'expense') continue;
+        if (!isSpend(item)) continue;
         catMonth[item.category] = (catMonth[item.category] || 0) + item.amount;
         allCatTotals[item.category] = (allCatTotals[item.category] || 0) + item.amount;
       }
