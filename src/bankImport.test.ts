@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
 import {
   bytesToRows, csvToRows, htmlToRows, rowsToTransactions, parseAmount, parseDateTime,
-  parseMessages, merchantKey, classify, buildImportPlan, learnHistory, ImportError,
+  parseMessages, merchantKey, classify, buildImportPlan, learnHistory, ImportError, detectColumns,
 } from './bankImport';
 import type { LedgerData } from './types';
 
@@ -243,3 +243,17 @@ function makeZip(files: Record<string, string>): Uint8Array {
   for (const a of all) { out.set(a, p); p += a.length; }
   return out;
 }
+
+describe('카드 명세서 열', () => {
+  it("'입금후잔액'(할부 남은 돈)을 통장 잔액으로 읽지 않는다", () => {
+    const rows = [
+      ['일시불'],
+      ['이용일', '이용구분', '가맹점', '이용금액', '총할부금액', '이용혜택', '혜택금액', '개월', '회차', '원금', '이자/수수료', '포인트명', '적립금액', '입금후잔액'],
+      ['20260402', '본인', '쿠팡', '20,500', '', '', '', '', '', '19500', '0', '', '0', '0'],
+    ];
+    const cols = detectColumns(rows);
+    expect(cols?.balance).toBe(-1);
+    const tx = rowsToTransactions(rows, new Date('2026-12-10'));
+    expect(tx[0]).toMatchObject({ date: '2026-04-02', type: 'expense', amount: 20500, balance: null });
+  });
+});

@@ -200,20 +200,25 @@ export async function xlsxToRows(bytes: Uint8Array): Promise<string[][]> {
   const shared: string[] = [];
   for (const si of get('xl/sharedStrings.xml').match(/<si>[\s\S]*?<\/si>/g) || []) shared.push(xmlText(si));
 
-  // 첫 번째 시트 파일 찾기
-  let sheetPath = '';
+  // 시트 파일들을 통합 문서 순서대로 찾는다
   const wb = get('xl/workbook.xml');
-  const firstRid = /<sheet\b[^>]*r:id="([^"]+)"/.exec(wb)?.[1];
-  if (firstRid) {
-    const rels = get('xl/_rels/workbook.xml.rels');
-    const relRe = new RegExp(`<Relationship\\b[^>]*Id="${firstRid}"[^>]*>`);
+  const rels = get('xl/_rels/workbook.xml.rels');
+  const paths: string[] = [];
+  for (const m of wb.matchAll(/<sheet\b[^>]*r:id="([^"]+)"/g)) {
+    const relRe = new RegExp(`<Relationship\\b[^>]*Id="${m[1]}"[^>]*>`);
     const target = /Target="([^"]+)"/.exec(relRe.exec(rels)?.[0] || '')?.[1];
-    if (target) sheetPath = target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`;
+    if (!target) continue;
+    const p = target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`;
+    if (files.has(p)) paths.push(p);
   }
-  if (!files.has(sheetPath)) sheetPath = [...files.keys()].filter((k) => /^xl\/worksheets\/sheet\d*\.xml$/.test(k)).sort()[0] || '';
-  const sheet = get(sheetPath);
-  if (!sheet) throw new ImportError('엑셀 시트를 찾지 못했어요.');
+  if (!paths.length) paths.push(...[...files.keys()].filter((k) => /^xl\/worksheets\/sheet\d*\.xml$/.test(k)).sort());
+  if (!paths.length) throw new ImportError('엑셀 시트를 찾지 못했어요.');
+  // 카드 명세서처럼 첫 시트가 '청구요약'이면 거래 표가 있는 첫 시트를 쓴다
+  const sheets = paths.map((p) => sheetRows(get(p), shared));
+  return sheets.find((r) => detectColumns(r)) || sheets[0];
+}
 
+function sheetRows(sheet: string, shared: string[]): string[][] {
   const rows: string[][] = [];
   for (const rowXml of sheet.match(/<row\b[\s\S]*?<\/row>/g) || []) {
     const row: string[] = [];
@@ -281,7 +286,8 @@ export function detectColumns(rows: string[][]): ColumnMap | null {
       if (i >= 0) used.add(i);
       return i;
     };
-    const balance = find(RE_BAL);
+    // 카드 명세서의 '입금후잔액'(할부 남은 돈)은 통장 잔액이 아니다
+    const balance = find(RE_BAL, /(입금후|결제후|할부|미결제|청구|이용)/);
     const out = find(RE_OUT, /(취소|수수료|할인|포인트)/);
     const inn = find(RE_IN, /(입금자|은행)/);
     const amount = out < 0 && inn < 0 ? find(RE_AMT, /(수수료|할인|포인트|외화)/) : -1;
