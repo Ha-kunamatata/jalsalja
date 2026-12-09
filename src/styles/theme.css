@@ -1558,3 +1558,6 @@ body[data-theme] .bs-amount-display.income .bs-amount-value { color: var(--c-pos
 /* 고정된 윗줄(탭 머리) 아래로 카드가 숨지 않게, 문서 스크롤로 찾아갈 때 윗줄만큼 띄운다 */
 html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 64px); }
 html.is-demo { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 108px); }
+
+/* 가계부 기록 아래 '기록 한꺼번에 지우기' (조용한 글자 버튼) */
+.lc-entry { display: block; margin: 4px auto 8px; min-height: 44px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: var(--fs-label); font-weight: 600; color: var(--c-text3); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

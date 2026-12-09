@@ -23,6 +23,7 @@ import { isBalanceHidden } from './balanceMask';
 import { migrateCategoryNames, migrateCategoryList, replaceOldCategoryNames } from './categoryNames';
 import { krwWords } from './krwWords';
 import { NON_SPENDING } from './insights';
+import type { LedgerItem } from './types';
 
 const _sameId = (a, b) => a?.id === b?.id;
 /** state[key] 목록에서 지우고 '실행 취소'를 띄운다 (확인 창 없이) */
@@ -1308,6 +1309,33 @@ export function deleteLedgerItem(dateStr, itemId) {
     if (!state.ledgerData) state.ledgerData = {};
     state.ledgerData[dateStr] = restoreRemoved(state.ledgerData[dateStr] || [], r.removed, _sameId);
     _afterLedgerChange(dateStr, deleted);
+  });
+}
+
+/**
+ * 가계부 한꺼번에 지우기 (money/ledgerClear.ts가 고른 결과를 적용한다).
+ * keepBalance면 지금 잔고는 그대로 두고 기록만 지운다. 실행 취소로 잔고까지 되돌린다.
+ */
+export function applyLedgerClear(next: Record<string, LedgerItem[]>, removed: { date: string; item: LedgerItem }[], keepBalance: boolean, text: string) {
+  const prev = { ledger: state.ledgerData, applied: { ...(state.appliedCheckData || {}) }, balance: state.balance };
+  const cards = new Set<string>();
+  for (const r of removed) if (r.item.type === 'expense' && r.item.cardId) cards.add(`${r.date.slice(0, 7).replace('-', '')}|${r.item.cardId}`);
+  const resyncCards = () => { for (const k of cards) { const [ym, id] = k.split('|'); _syncCardDataFromLedger(ym, id); } };
+  const after = () => {
+    resyncCards();
+    save();
+    _renderDaySheet();
+    renderModule.renderAll();
+  };
+  state.ledgerData = next;
+  syncLedgerToBalance();
+  if (keepBalance) state.balance = prev.balance;
+  after();
+  showUndo(text, () => {
+    state.ledgerData = prev.ledger;
+    state.appliedCheckData = prev.applied;
+    state.balance = prev.balance;
+    after();
   });
 }
 
