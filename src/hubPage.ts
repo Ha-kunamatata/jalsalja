@@ -34,6 +34,8 @@ import { renderRings, initRings } from './ringsView';
 import { renderWeeklyCard, initWeeklyHub, scheduleWeeklyRefresh } from './weeklyView';
 import { orderDoors, renderFirstInsight, startedToday } from './firstRunView';
 import { seal, sealInk, sealIntroHTML, MARK_EVENT } from './seal';
+import { whatsNewCardHTML, openWhatsNew, markSeen } from './whatsNew';
+import { isDemo } from './demo/mode';
 
 const SPACE_NAME: Record<DB.SpaceKey, string> = { growth: '성장', money: '자금', health: '건강' };
 const ORDER: DB.SpaceKey[] = ['growth', 'money', 'health'];
@@ -259,6 +261,8 @@ export function renderHub() {
   try { renderWeeklyCard(); } catch { /* 주간 카드는 없어도 허브는 그린다 */ }
   try { renderHomeReviewEntry(); } catch { /* 결산 카드는 없어도 허브는 그린다 */ }
   scheduleWeeklyRefresh();
+  const news = $('hub-news');
+  if (news) news.innerHTML = safe(() => whatsNewCardHTML(isDemo()), '');
   const yr = $('hub-yr-banner');
   if (yr) yr.innerHTML = safe(() => yearReviewBanner('home'), '');
   renderFinding(dateKey(now));
@@ -407,6 +411,14 @@ export function initHub() {
     const action = b.dataset.dash as DB.DashAction;
     if (b.dataset.door) zoomInto(b, b.dataset.door as DB.SpaceKey, () => go(action));
     else go(action);
+  });
+  $('hub-news')?.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-wn]');
+    if (!b) return;
+    if (b.dataset.wn === 'open') openWhatsNew();
+    else markSeen();
+    const news = $('hub-news');
+    if (news) news.innerHTML = '';
   });
   $('hub-finding')?.addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('[data-hub-act="finding"]')) openReview({ kind: 'week' });
