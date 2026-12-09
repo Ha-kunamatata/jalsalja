@@ -1,0 +1,110 @@
+// ════════════════════════════════════════════════════════
+// whatsNew.ts — 새로 바뀐 점
+//  앱을 고쳐 내보낼 때마다 NOTES 맨 앞에 한 묶음을 더한다 (id는 날짜, 새것이 앞).
+//  홈에는 아직 안 본 묶음이 있을 때만 카드가 한 번 뜨고, 프로필에서는 언제든 다시 본다.
+//  처음 쓰는 사람에게는 예전 소식을 띄우지 않는다: 처음 열 때 가장 새 묶음을 본 것으로 둔다.
+// ════════════════════════════════════════════════════════
+import { openSheet, closeSheet, escapeHtml as esc } from './utils';
+import { icon } from './money/icons';
+
+export interface Note { id: string; title: string; items: string[] }
+
+/** 새 묶음을 맨 앞에 더한다. 문장은 쓰는 사람 눈높이로 짧게 */
+export const NOTES: Note[] = [
+  {
+    id: '2026-12-09',
+    title: '테스트 시작, 고마워요',
+    items: [
+      '프로필의 의견 보내기로 오류나 바라는 점을 바로 메일로 보낼 수 있어요',
+      '밝은 테마에서 자금 홈 잔고 카드 색이 제대로 보이게 고쳤어요',
+      '몇 년 치 가계부도 가볍게 불러오도록 저장 방식을 바꿨어요',
+      '프로필에서 전자명함을 만들고 받은 명함을 모아 볼 수 있어요',
+    ],
+  },
+];
+
+export const SEEN_KEY = 'jalsalja_wn_seen';
+
+/** 홈에 띄울 묶음. 본 적 없는 사람(seen이 null)에게는 띄우지 않는다 */
+export function unseenNote(notes: Note[], seen: string | null): Note | null {
+  const top = notes[0];
+  if (!top || seen === null) return null;
+  return top.id > seen ? top : null;
+}
+
+function readSeen(): string | null {
+  try { return localStorage.getItem(SEEN_KEY); } catch { return null; }
+}
+function writeSeen(id: string) {
+  try { localStorage.setItem(SEEN_KEY, id); } catch { /* 저장이 막혀도 앱은 돈다 */ }
+}
+
+/** 처음 여는 기기면 지금 묶음까지 본 것으로 둔다 */
+function ensureSeen(): string | null {
+  const s = readSeen();
+  if (s === null && NOTES[0]) { writeSeen(NOTES[0].id); return null; }
+  return s;
+}
+
+export function markSeen() {
+  if (NOTES[0]) writeSeen(NOTES[0].id);
+}
+
+/** 날짜 id를 '12월 9일'로 */
+export function noteDate(id: string): string {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(id);
+  return m ? `${Number(m[1])}월 ${Number(m[2])}일` : id;
+}
+
+/** 홈 카드 HTML (없으면 빈 글자) */
+export function whatsNewCardHTML(demo = false): string {
+  if (demo) return '';
+  const n = unseenNote(NOTES, ensureSeen());
+  if (!n) return '';
+  return `<div class="wn-card">
+      <button type="button" class="wn-open" data-wn="open">
+        <span class="wn-ic" aria-hidden="true">${icon('sparkle', 18)}</span>
+        <span class="wn-tx"><small>새로 바뀐 점</small><b>${esc(n.title)}</b></span>
+      </button>
+      <button type="button" class="wn-x" data-wn="close" aria-label="새로 바뀐 점 닫기">${icon('close', 16)}</button>
+    </div>`;
+}
+
+const SHEET = 'whatsnew-sheet';
+
+function ensureSheet() {
+  if (document.getElementById(SHEET)) return;
+  const el = document.createElement('div');
+  el.className = 'sheet-overlay imp-overlay cd-overlay';
+  el.id = SHEET;
+  el.innerHTML = `
+    <div class="sheet-panel imp-panel cd-panel wn-panel" role="dialog" aria-modal="true" aria-labelledby="wn-t">
+      <div class="sheet-handle"></div>
+      <header class="imp-head">
+        <span></span>
+        <h2 id="wn-t">새로 바뀐 점</h2>
+        <button type="button" class="imp-icon-btn" data-wn="sheet-close" aria-label="닫기">${icon('close', 20)}</button>
+      </header>
+      <div class="imp-body cd-body" id="wn-body"></div>
+    </div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', (e) => {
+    if (e.target === el || (e.target as HTMLElement).closest('[data-wn="sheet-close"]')) closeSheet(SHEET);
+  });
+}
+
+export function notesHTML(notes: Note[]): string {
+  return notes.map((n, i) => `
+    <section class="wn-note${i === 0 ? ' latest' : ''}">
+      <h3><span>${esc(noteDate(n.id))}</span>${esc(n.title)}</h3>
+      <ul>${n.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    </section>`).join('');
+}
+
+export function openWhatsNew() {
+  ensureSheet();
+  const body = document.getElementById('wn-body');
+  if (body) body.innerHTML = `${notesHTML(NOTES)}<p class="cd-note">불편한 점은 프로필의 의견 보내기로 알려 주세요.</p>`;
+  markSeen();
+  openSheet(SHEET);
+}

@@ -200,3 +200,25 @@ body[data-theme] .topbar-up .topbar-title { font-size: var(--fs-heading); color:
   #hub-dash .dash-row, #hub-dash .door, .hub-record-btn, #hub-record-sheet .hub-rec, .topbar-up-chev { transition: none; }
   #hub-dash .dash-row:active, #hub-dash .door:active, .hub-record-btn:active { transform: none; }
 }
+
+/* ── 새로 바뀐 점 (whatsNew.ts) ── */
+#hub-news:empty { display: none; }
+.wn-card { position: relative; margin: 0 0 12px; }
+.wn-open {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 44px 12px 14px;
+  border-radius: 18px; border: 1px solid var(--c-line, var(--border)); background: var(--c-surface, var(--bg2));
+  font: inherit; color: var(--text); text-align: left; cursor: pointer;
+}
+.wn-ic { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 11px; background: var(--c-accent-soft, color-mix(in srgb, var(--c-accent) 14%, transparent)); color: var(--c-accent-text, var(--c-accent)); }
+.wn-tx { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.wn-tx small { font-size: var(--fs-caption); font-weight: 700; color: var(--c-accent-text, var(--text3)); }
+.wn-tx b { font-size: var(--fs-body-sm); font-weight: 700; line-height: 1.4; }
+.wn-x { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--text3); cursor: pointer; }
+#page-hub .wn-open:focus-visible, #page-hub .wn-x:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+
+.wn-note { display: grid; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--c-line, var(--border)); }
+.wn-note:last-of-type { border-bottom: 0; }
+.wn-note h3 { margin: 0; display: grid; gap: 2px; font-size: var(--fs-body); font-weight: 700; }
+.wn-note h3 span { font-size: var(--fs-caption); font-weight: 700; color: var(--text3); }
+.wn-note.latest h3 span { color: var(--c-accent-text, var(--c-accent)); }
+.wn-note ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: var(--fs-body-sm); line-height: 1.5; color: var(--text2, var(--text)); }
