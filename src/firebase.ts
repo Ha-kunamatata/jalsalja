@@ -17,6 +17,7 @@ import {
 } from 'firebase/auth';
 import { FIREBASE_CONFIG } from './config';
 import { toast, confirmDialog } from './utils';
+import { logError } from './errorLog';
 import { splitLedger, mergeLedger, daysOf, shardId, shardYear, shardsToWrite, stampOf, type LedgerDays } from './ledgerShards';
 
 const app = initializeApp(FIREBASE_CONFIG);
@@ -124,7 +125,7 @@ async function readMerged(ref: DocumentReference): Promise<Record<string, unknow
     }
     book.broken = false;
   } catch (e) {
-    console.warn('지난 해 거래를 불러오지 못했어요:', e);
+    cloudFail('지난 해 거래 불러오기 실패', e);
     book.broken = true;
   }
   const main = snap.exists() ? snap.data() : null;
@@ -149,6 +150,7 @@ async function writeSplit(ref: DocumentReference, data: Record<string, unknown>)
   for (const [y, days] of Object.entries(write)) { book.cache[y] = days; book.known[y] = stampOf(days); }
   for (const y of empty) { book.cache[y] = {}; book.known[y] = stampOf({}); }
   book.prevYears = now;
+  checkSize('ledger', main);
   await setDoc(ref, main);
 }
 
@@ -159,7 +161,7 @@ export async function saveToFirebase(data: unknown): Promise<boolean> {
     await writeSplit(ref, data as Record<string, unknown>);
     return true;
   } catch (e) {
-    console.warn('저장 실패:', e);
+    cloudFail('가계부 저장 실패', e);
     return false;
   }
 }
@@ -170,7 +172,7 @@ export async function loadFromFirebase(): Promise<unknown> {
   try {
     return await readMerged(ref);
   } catch (e) {
-    console.warn('불러오기 실패:', e);
+    cloudFail('가계부 불러오기 실패', e);
     return null;
   }
 }
@@ -202,7 +204,7 @@ export function startSync(callback: (data: unknown) => void): void {
           book.known[stale[i]] = stampOf(days);
         });
       } catch (e) {
-        console.warn('지난 해 거래 동기화 오류:', e);
+        cloudFail('지난 해 거래 동기화 오류', e);
       }
     }
     if (my !== seq) return; // 더 새로운 변경이 이미 들어왔다
@@ -219,15 +221,34 @@ function personalRef(name: PersonalDoc): DocumentReference | null {
   return user ? doc(db, 'users', user.uid, 'data', name) : null;
 }
 
+/** 클라우드 오류를 콘솔과 오류 기록(의견 보내기에 붙는다)에 남긴다. 내용 없이 종류와 코드만 */
+function cloudFail(what: string, e: unknown) {
+  console.warn(`${what}:`, e);
+  const code = (e as { code?: string })?.code || (e as Error)?.name || 'error';
+  logError(`${what} (${code})`, 'cloud');
+}
+
+/** Firestore 문서 한 개는 1MB까지다. 800KB를 넘으면 한 번만 기록해 둔다 */
+const SIZE_WARN = 800 * 1024;
+const warnedSize = new Set<string>();
+function checkSize(name: string, data: unknown) {
+  if (warnedSize.has(name)) return;
+  const bytes = new TextEncoder().encode(JSON.stringify(data)).length;
+  if (bytes < SIZE_WARN) return;
+  warnedSize.add(name);
+  logError(`${name} 문서가 큼 (${Math.round(bytes / 1024)}KB)`, 'cloud');
+}
+
 export async function savePersonalDoc(name: PersonalDoc, data: unknown): Promise<boolean> {
   const ref = personalRef(name);
   if (!ref) return true;
   try {
+    checkSize(name, data);
     // Firestore는 undefined 값을 거부하므로 JSON 왕복으로 제거
     await setDoc(ref, JSON.parse(JSON.stringify(data)) as Record<string, unknown>);
     return true;
   } catch (e) {
-    console.warn(`${name} 데이터 저장 실패:`, e);
+    cloudFail(`${name} 저장 실패`, e);
     return false;
   }
 }
