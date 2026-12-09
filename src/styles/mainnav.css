@@ -93,6 +93,8 @@ body.at-profile #fab-speed-dial, body.at-profile #fab-backdrop { display: none !
 /* 홈의 + 기록 버튼은 주 메뉴 위로 */
 body.at-hub .hub-record-dock { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); padding-top: 18px; padding-bottom: 12px; }
 body.at-hub #page-hub { padding-bottom: calc(170px + env(safe-area-inset-bottom, 0px)); }
+/* 홈 알림은 + 기록 버튼 위에 뜬다 (버튼을 가리지 않게) */
+body[data-theme].at-hub .sync-badge { bottom: calc(158px + env(safe-area-inset-bottom, 0px)); }
 
 /* 빠른 추가 버튼과 아래 고정 요소는 주 메뉴 위로 */
 #fab-speed-dial { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
@@ -107,6 +109,7 @@ body.at-hub #page-hub { padding-bottom: calc(170px + env(safe-area-inset-bottom,
   }
   .mn-btn { flex: 0 0 auto; min-height: 64px; max-width: none; }
   body.at-hub .hub-record-dock { bottom: 0; }
+  body[data-theme].at-hub .sync-badge { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
   #fab-speed-dial { bottom: 32px; }
 }
 
