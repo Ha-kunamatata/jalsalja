@@ -963,3 +963,49 @@ body[data-theme="dark"] .hl-rest.done .ic, body[data-theme="dark"] .hl-rest.done
 .hl-bp.lv3 { background: var(--hl-danger-soft); color: color-mix(in srgb, var(--hl-danger) 80%, var(--text)); }
 .hl-facts dd .hl-bp { margin-left: 4px; vertical-align: 1px; }
 .hl-vital-stats .hl-facts { margin-top: 0; border-top: 0; }
+
+/* ── 건강검진 ── */
+.hl-checkup .hl-head { align-items: flex-start; }
+.hl-ck-due { flex: none; padding: 3px 10px; border-radius: 99px; background: var(--bg3); color: var(--text2); font-size: var(--fs-caption); font-weight: 800; white-space: nowrap; }
+.hl-ck-due.over { background: color-mix(in srgb, var(--hl-s2) 14%, transparent); color: color-mix(in srgb, var(--hl-s2) 85%, var(--text)); }
+.hl-ck-list { list-style: none; }
+.hl-ck-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 52px; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+.hl-ck-row:first-child { border-top: 0; padding-top: 0; }
+.hl-ck-row .main { display: flex; flex-direction: column; min-width: 0; }
+.hl-ck-row .main .hl-muted { font-size: var(--fs-caption); }
+.hl-ck-row .val { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-ck-row .val b { font-size: var(--fs-body); font-weight: 800; }
+.hl-ck-row .val small { margin-left: 2px; font-size: var(--fs-caption); color: var(--text2); }
+.hl-ck-row .hl-bp { justify-self: end; }
+.hl-ck-ch { font-size: var(--fs-caption); font-weight: 700; color: var(--text2); }
+.hl-ck-ch.better { color: color-mix(in srgb, var(--hl-good) 85%, var(--text)); }
+.hl-ck-ch.worse { color: color-mix(in srgb, var(--hl-s2) 85%, var(--text)); }
+.hl-checkup > .hl-btn.block, .hl-clinic > .hl-btn.block { margin-top: 12px; }
+@media (max-width: 380px) { .hl-ck-row { grid-template-columns: minmax(0, 1fr) auto; } .hl-ck-row .hl-bp { grid-column: 2; } }
+
+/* ── 병원 진료 ── */
+.hl-visit-list { list-style: none; }
+.hl-visit { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 12px 0; border-top: 1px solid var(--border); }
+.hl-visit:first-child { border-top: 0; padding-top: 0; }
+.hl-visit.editing { display: block; }
+.hl-visit .main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hl-visit .top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hl-visit strong { overflow-wrap: anywhere; }
+.hl-visit .hl-muted { font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+.hl-visit .memo { font-size: var(--fs-body-sm); color: var(--text); overflow-wrap: anywhere; white-space: pre-line; }
+.hl-visit .next { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-caption); color: var(--text2); }
+.hl-visit .next.on { color: var(--accent2); font-weight: 700; }
+.hl-visit .next .hl-i { width: 13px; height: 13px; }
+.hl-visit .acts { display: flex; gap: 2px; flex: none; }
+.hl-dept { padding: 1px 8px; border-radius: 99px; background: var(--hl-soft); color: var(--text2); font-size: var(--fs-caption); font-weight: 700; white-space: nowrap; }
+.hl-visit-new { margin-top: 4px; }
+.hl-visit-form textarea { resize: vertical; min-height: 64px; }
+.hl-form .hl-radio-chip { display: inline-block; }
+.hl-radio-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.hl-radio-chip .hl-chip { padding: 6px 14px; }
+.hl-radio-chip input:checked + .hl-chip { background: var(--accent); border-color: transparent; color: var(--c-on-accent, #fff); }
+.hl-radio-chip input:focus-visible + .hl-chip { outline: 2px solid var(--accent2); outline-offset: 2px; }
+.hl-remind { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 12px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); border-radius: 14px; background: var(--hl-soft); color: var(--text); font: inherit; font-size: var(--fs-body-sm); font-weight: 700; text-align: left; cursor: pointer; }
+.hl-remind > span { flex: 1; min-width: 0; }
+.hl-remind .hl-i { width: 18px; height: 18px; flex: none; color: var(--accent2); }
+.hl-remind .hl-i.go { width: 16px; height: 16px; color: var(--text3); }

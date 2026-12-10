@@ -9,7 +9,9 @@ import * as Today from './today';
 import * as W from './wellness';
 import * as Ml from './meals';
 import * as Vt from './vitals';
-import { CARDIO_LIMITS, CARDIO_TYPES, COND_LIMITS, MEALS, MEAL_LIMITS, MUSCLE_GROUPS, PAIN_TAGS, VITAL_LIMITS, ROUTINE_LIMITS, SUPP_LIMITS, SUPP_TIMES, type Exercise, type HealthData, type MuscleGroup, type Routine } from './model';
+import * as Ck from './checkups';
+import * as Cl from './clinic';
+import { CARDIO_LIMITS, CARDIO_TYPES, CHECKUP_LIMITS, CLINIC_DEPTS, CLINIC_LIMITS, COND_LIMITS, MEALS, MEAL_LIMITS, MUSCLE_GROUPS, PAIN_TAGS, VITAL_LIMITS, ROUTINE_LIMITS, SUPP_LIMITS, SUPP_TIMES, type Exercise, type HealthData, type MuscleGroup, type Routine } from './model';
 import { emptyState } from '../emptyState';
 
 export type Tab = 'today' | 'records' | 'stats' | 'goals' | 'exercise';
@@ -29,6 +31,8 @@ export interface UIState {
   liftFlash: string | null; // 방금 기록을 깬 세트 id (한 번만 강조)
   run: RoutineRun | null; // 진행 중인 루틴
   routineDraft: RoutineDraft | null; // 만들거나 고치는 중인 루틴
+  checkupEdit: string | null; // 고치는 중인 검진 날짜, 새로 적으면 'new'
+  visitEdit: string | null; // 고치는 중인 진료 기록 id, 새로 적으면 'new'
 }
 
 export interface RoutineRun { id: string; date: string; idx: number }
@@ -106,6 +110,8 @@ const P: Record<string, string> = {
   pill: '<path d="M10.5 20.5a4.95 4.95 0 01-7-7l6-6a4.95 4.95 0 017 7z"/><path d="M8.5 8.5l7 7"/>',
   pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
   bowl: '<path d="M3 11h18a9 9 0 01-18 0zM8 20h8M9 7c0-1.5 1-2 1-3.5M13 7c0-1.5 1-2 1-3.5"/>',
+  clipboard: '<rect x="5" y="4" width="14" height="17.5" rx="2.5"/><path d="M9 4V2.5h6V4M9 10h6M9 14h6M9 18h3"/>',
+  hospital: '<path d="M4 21V5a2 2 0 012-2h12a2 2 0 012 2v16M2 21h20M12 7v6M9 10h6M10 21v-4h4v4"/>',
   link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
 };
 export const icon = (name: string, cls = '') => `<svg class="hl-i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || ''}</svg>`;
@@ -642,9 +648,18 @@ function vitalsCard(h: HealthData, ui: UIState) {
     </section>`;
 }
 
+// ---------- 병원 다시 가는 날 ----------
+function visitReminder(h: HealthData, ui: UIState) {
+  if (ui.date !== D.today()) return '';
+  const list = Cl.upcomingVisits(h, ui.date, 3).slice(0, 3);
+  if (!list.length) return '';
+  return list.map((v) => `
+    <button type="button" class="hl-remind" data-hact="open-clinic">${icon('hospital')}<span>${esc(Cl.reminderText(v))}</span>${icon('right', 'go')}</button>`).join('');
+}
+
 export function viewToday(h: HealthData, ui: UIState) {
   // 아침에 남기는 것(체중, 수면, 컨디션)을 위로, 돌아보는 요약은 맨 아래로. 시작 안내는 첫 체중 기록 바로 아래
-  return weekStrip(h, ui) + ringsCard(h, ui) + weightCard(h, ui) + onboarding(h) + sleepCard(h, ui) + vitalsCard(h, ui) + journalCard(h, ui)
+  return weekStrip(h, ui) + visitReminder(h, ui) + ringsCard(h, ui) + weightCard(h, ui) + onboarding(h) + sleepCard(h, ui) + vitalsCard(h, ui) + journalCard(h, ui)
     + mealsCard(h, ui) + suppCard(h, ui) + exerciseCard(h, ui) + liftTodayCard(h, ui) + cardioCard(h, ui) + waterCard(h, ui) + (ui.date === D.today() ? tipsCard(h) : '') + weekSummary(h, ui);
 }
 
@@ -797,10 +812,69 @@ function monthLiftCard(lifts: Map<string, T.DaySummary>, first: string, last: st
   </section>`;
 }
 
+// ---------- 병원 진료 기록 ----------
+function visitForm(h: HealthData, ui: UIState) {
+  const editing = ui.visitEdit && ui.visitEdit !== 'new' ? (h.visits || []).find((v) => v.id === ui.visitEdit) : undefined;
+  const f = editing || { date: D.today(), name: '', dept: '' as string, memo: '', cost: undefined as number | undefined, next: '' };
+  const names = [...new Set([...(h.visits || [])].reverse().map((v) => v.name))].slice(0, 20);
+  const chips = CLINIC_DEPTS.map((d) => `<label class="hl-radio-chip"><input type="radio" name="dept" value="${d}" ${f.dept === d ? 'checked' : ''}><span class="hl-chip">${d}</span></label>`).join('');
+  return `
+      <form class="hl-form hl-visit-form" data-hform="visit">
+        <div class="two">
+          <label>진료 날짜<span class="hl-field"><input name="date" type="date" max="${D.today()}" value="${f.date}" required></span></label>
+          <label>병원 이름<input name="name" maxlength="${CLINIC_LIMITS.name}" value="${esc(f.name)}" placeholder="예: 바른정형외과" autocomplete="off" list="hl-clinic-names"></label>
+        </div>
+        ${names.length ? `<datalist id="hl-clinic-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}
+        <fieldset class="hl-days-field"><legend>진료과</legend><div class="hl-chips">${chips}</div></fieldset>
+        <label>증상이나 메모<textarea name="memo" rows="2" maxlength="${CLINIC_LIMITS.memo}" placeholder="예: 허리 통증, 물리치료 받음">${esc(f.memo || '')}</textarea></label>
+        <div class="two">
+          <label>비용<span class="hl-field"><input name="cost" inputmode="numeric" maxlength="12" value="${f.cost != null ? f.cost.toLocaleString('ko-KR') : ''}" placeholder="선택" autocomplete="off"><span class="unit">원</span></span></label>
+          <label>다음 방문일<span class="hl-field"><input name="next" type="date" value="${f.next || ''}"></span></label>
+        </div>
+        <div class="hl-btn-row">
+          <button class="hl-btn primary grow" type="submit">${editing ? '수정 저장' : '추가하기'}</button>
+          <button class="hl-btn" type="button" data-hact="visit-cancel">취소</button>
+        </div>
+      </form>`;
+}
+
+function clinicCard(h: HealthData, ui: UIState) {
+  const t = D.today();
+  const list = Cl.recentVisits(h, t);
+  const yc = Cl.yearCost(h, t.slice(0, 4));
+  const older = (h.visits || []).filter((v) => v.date < Cl.oneYearBefore(t)).length;
+  const editingId = ui.visitEdit && ui.visitEdit !== 'new' ? ui.visitEdit : null;
+  const rows = list.map((v) => {
+    if (v.id === editingId) return `<li class="hl-visit editing">${visitForm(h, ui)}</li>`;
+    const nextTxt = v.next ? `다음 방문 ${D.full(v.next)}` : '';
+    return `
+    <li class="hl-visit">
+      <div class="main">
+        <span class="top"><strong>${esc(v.name)}</strong><span class="hl-dept">${esc(v.dept)}</span></span>
+        <span class="hl-muted">${D.full(v.date)}${v.cost != null ? `, ${Cl.fmtWon(v.cost)}` : ''}</span>
+        ${v.memo ? `<span class="memo">${esc(v.memo)}</span>` : ''}
+        ${nextTxt ? `<span class="next${v.next! >= t ? ' on' : ''}">${icon('calendar')}${nextTxt}</span>` : ''}
+      </div>
+      <div class="acts">
+        <button class="hl-icon-btn ghost sm" data-hact="visit-edit" data-id="${esc(v.id)}" aria-label="${esc(v.name)} 진료 기록 수정">${icon('edit')}</button>
+        <button class="hl-icon-btn ghost sm danger" data-hact="visit-del" data-id="${esc(v.id)}" aria-label="${esc(v.name)} 진료 기록 삭제">${icon('trash')}</button>
+      </div>
+    </li>`;
+  }).join('');
+  const sub = yc.count ? `올해 ${yc.count}번 다녀왔어요${yc.total ? `, 병원비 ${Cl.fmtWon(yc.total)}` : ''}` : '올해는 아직 기록이 없어요';
+  return `
+    <section class="hl-card hl-clinic" id="hl-c-clinic">
+      <div class="hl-head"><div><h2>${icon('hospital')}병원 진료</h2><p class="sub">${esc(sub)}</p></div><span class="hl-muted">최근 12개월</span></div>
+      ${rows ? `<ul class="hl-visit-list">${rows}</ul>` : ui.visitEdit ? '' : '<p class="hl-hint top0">다녀온 병원과 낸 돈, 다음 방문일을 적어 두면 다시 갈 날이 가까울 때 오늘 탭에서 알려 드려요.</p>'}
+      ${ui.visitEdit === 'new' ? `<div class="hl-visit-new">${visitForm(h, ui)}</div>` : `<button class="hl-btn block" type="button" data-hact="visit-new">${icon('plus')}진료 기록 추가</button>`}
+      ${older ? `<p class="hl-hint">1년 넘은 기록 ${older}개는 목록에서 숨겼어요. 백업에는 남아 있어요.</p>` : ''}
+    </section>`;
+}
+
 export function viewRecords(h: HealthData, ui: UIState) {
   const seg = [['calendar', '달력'], ['list', '목록']]
     .map(([v, l]) => `<button class="hl-seg-btn ${ui.recView === v ? 'on' : ''}" data-hact="rec-view" data-v="${v}" aria-pressed="${ui.recView === v}">${l}</button>`).join('');
-  return `<div class="hl-seg" role="group" aria-label="보기 방식">${seg}</div>` + (ui.recView === 'calendar' ? recordCalendar(h, ui) : recordList(h, ui));
+  return `<div class="hl-seg" role="group" aria-label="보기 방식">${seg}</div>` + (ui.recView === 'calendar' ? recordCalendar(h, ui) : recordList(h, ui)) + clinicCard(h, ui);
 }
 
 // ---------- 통계 ----------
@@ -973,9 +1047,89 @@ export function viewStats(h: HealthData, ui: UIState, link: LinkInsight[] = []) 
     <p class="hl-hint hl-disclaimer">건강 기록과 분석은 참고용이에요. 의료 기기가 아니고 진단이나 치료를 대신하지 않아요. 몸에 이상이 있으면 전문가와 상담해 주세요.</p>`;
 }
 
+// ---------- 건강검진 ----------
+/** 정상, 경계, 주의를 혈압 배지 색에 맞춘다 (정상 초록, 경계 주황, 주의 빨강) */
+const ckBadge = (level: number, label: string) => `<span class="hl-bp lv${level === 0 ? 0 : level === 1 ? 2 : 3}">${esc(label)}</span>`;
+
+function checkupForm(h: HealthData, ui: UIState) {
+  const date = ui.checkupEdit && ui.checkupEdit !== 'new' ? ui.checkupEdit : '';
+  const c = (date && h.checkups[date]) || {};
+  const fields = Ck.CHECKUP_ITEMS.map((it) => {
+    const L = CHECKUP_LIMITS[it.key];
+    return `<label>${it.label}<span class="hl-field"><input name="${it.key}" type="number" inputmode="decimal" min="${L.min}" max="${L.max}" step="${L.digits ? '0.1' : '1'}" value="${c[it.key] ?? ''}" placeholder="${it.ph}"><span class="unit">${it.unit}</span></span></label>`;
+  });
+  const pairs: string[] = [];
+  for (let i = 0; i < fields.length; i += 2) pairs.push(`<div class="two">${fields[i]}${fields[i + 1] || ''}</div>`);
+  return `
+      <form class="hl-form hl-checkup-form" data-hform="checkup">
+        <label>검진 날짜<span class="hl-field"><input name="date" type="date" max="${D.today()}" value="${date || D.today()}" required></span></label>
+        ${pairs.join('')}
+        <p class="hl-hint">결과지에 있는 값만 넣어도 돼요. 허리둘레는 오늘 탭 체중 카드의 '체성분과 둘레'에 적어 주세요.</p>
+        <div class="hl-btn-row">
+          <button class="hl-btn primary grow" type="submit">${date ? '수정 저장' : '저장'}</button>
+          <button class="hl-btn" type="button" data-hact="ck-cancel">취소</button>
+        </div>
+      </form>`;
+}
+
+function checkupCard(h: HealthData, ui: UIState) {
+  const t = D.today();
+  const dates = Ck.checkupDates(h);
+  const latest = dates[dates.length - 1];
+  const nx = Ck.nextCheckup(h, t);
+  const due = nx ? Ck.nextCheckupText(nx) : null;
+  const head = `<div class="hl-head"><div><h2>${icon('clipboard')}건강검진</h2><p class="sub">${latest ? `${D.full(latest)} 검진 결과` : '결과지를 보고 수치를 적어 보세요'}</p></div>
+        ${due ? `<span class="hl-ck-due${due.overdue ? ' over' : ''}">${esc(due.text)}</span>` : ''}</div>`;
+  if (ui.checkupEdit) {
+    return `<section class="hl-card hl-checkup editing" id="hl-c-checkup">${head}${checkupForm(h, ui)}<p class="hl-hint">${esc(Ck.CHECKUP_NOTE)}</p></section>`;
+  }
+  if (!latest) {
+    return `
+    <section class="hl-card hl-checkup" id="hl-c-checkup">${head}
+      <p class="hl-hint top0">공복혈당, 콜레스테롤, 간 수치 같은 결과를 적어 두면 참고 범위와 견주고 지난 검진과 비교해 드려요.</p>
+      <button class="hl-btn block" type="button" data-hact="ck-new">${icon('plus')}검진 결과 추가</button>
+    </section>`;
+  }
+  const c = h.checkups[latest];
+  const rows = Ck.CHECKUP_ITEMS.filter((it) => c[it.key] != null).map((it) => {
+    const v = c[it.key]!;
+    const cl = Ck.classify(it.key, v);
+    const prev = Ck.prevValue(h, it.key, latest);
+    const ch = prev ? Ck.changeOf(it.key, v, prev.value) : null;
+    const note = Ck.levelNote(it.key, cl.level);
+    return `
+      <li class="hl-ck-row">
+        <div class="main"><strong>${it.label}</strong><span class="hl-muted">${note ? `${esc(note)}, ` : ''}정상 ${Ck.refText(it.key)}</span></div>
+        <div class="val"><span><b>${Ck.fmtValue(it.key, v)}</b><small>${it.unit}</small></span>${ch ? `<span class="hl-ck-ch${ch.better === true ? ' better' : ch.better === false ? ' worse' : ''}" title="${D.full(prev!.date)} ${Ck.fmtValue(it.key, prev!.value)}에서">${esc(ch.text)}</span>` : ''}</div>
+        ${ckBadge(cl.level, cl.label)}
+      </li>`;
+  }).join('');
+  const hist = [...dates].reverse().map((d) => {
+    const n = Object.keys(h.checkups[d]).length;
+    return `
+      <li class="hl-ex-row">
+        <div class="main"><strong>${D.full(d)}</strong><span class="hl-muted">${n}개 항목</span></div>
+        <div class="acts">
+          <button class="hl-icon-btn ghost sm" data-hact="ck-edit" data-date="${d}" aria-label="${D.full(d)} 검진 결과 수정">${icon('edit')}</button>
+          <button class="hl-icon-btn ghost sm danger" data-hact="ck-del" data-date="${d}" aria-label="${D.full(d)} 검진 결과 삭제">${icon('trash')}</button>
+        </div>
+      </li>`;
+  }).join('');
+  return `
+    <section class="hl-card hl-checkup" id="hl-c-checkup">${head}
+      <ul class="hl-ck-list">${rows}</ul>
+      ${dates.length > 1 ? '<p class="hl-hint">화살표는 그 항목을 마지막으로 잰 지난 검진과 견준 차이예요.</p>' : ''}
+      <details class="hl-body">
+        <summary>검진 기록 <span class="hl-muted">${dates.length}번</span></summary>
+        <ul class="hl-ex-rows">${hist}</ul>
+      </details>
+      <button class="hl-btn block" type="button" data-hact="ck-new">${icon('plus')}검진 결과 추가</button>
+      <p class="hl-hint">${esc(Ck.CHECKUP_NOTE)} 다음 검진일은 해마다 받는다고 보고 셌어요.</p>
+    </section>`;
+}
+
 // ---------- 목표 ----------
 export function viewGoals(h: HealthData, ui: UIState, syncText: string) {
-  void ui;
   const p = h.profile;
   const series = A.weightSeries(h);
   const latest = series[series.length - 1];
@@ -1067,6 +1221,7 @@ export function viewGoals(h: HealthData, ui: UIState, syncText: string) {
       ${!proj || proj.insufficient ? '<p class="hl-hint">최근 4주 동안 1주 이상 간격으로 3번 넘게 기록하면 목표 도달 예상일을 계산해요.</p>' : ''}
     </section>
     ${msHtml}
+    ${checkupCard(h, ui)}
     ${badgeHtml}
     <section class="hl-card">
       <h2>목표 설정</h2>
