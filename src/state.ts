@@ -76,6 +76,8 @@ export interface StateShape {
   noSpendDays: string[];
   /** 내 이름(예금주). 불러온 내역에서 내 통장끼리 옮긴 돈을 찾을 때 쓴다 (예전 데이터엔 없다) */
   ownerName?: string;
+  /** cardData 중 가계부 카드 기록에서 자동으로 채운 칸 ('YYYYMM|카드id'). 없는 칸은 사람이 직접 적은 카드값 */
+  cardAuto?: Record<string, 1>;
 }
 
 /** 세후 예금 금리 기본값 (연 %) */
@@ -252,6 +254,53 @@ export function migrateLedger(): void {
   }
 }
 
+// ── 카드값: 직접 적은 것과 가계부에서 채운 것 ─────────────
+/** 그 달 그 카드로 가계부에 적은 지출 합계 */
+export function ledgerCardTotal(ledger: LedgerData | null | undefined, ym: string, cardId: string): number {
+  const prefix = `${ym.slice(0, 4)}-${ym.slice(4, 6)}-`;
+  let s = 0;
+  for (const [dk, items] of Object.entries(ledger || {})) {
+    if (!dk.startsWith(prefix)) continue;
+    for (const i of items || []) if (i.type === 'expense' && i.cardId === cardId) s += Number(i.amount) || 0;
+  }
+  return s;
+}
+
+/** 예전 데이터: 가계부 카드 합계와 똑같은 카드값은 자동으로 채운 것으로 본다 */
+export function guessCardAuto(cardData: Record<string, Record<string, number>> | null | undefined, ledger: LedgerData | null | undefined): Record<string, 1> {
+  const out: Record<string, 1> = {};
+  for (const [ym, cards] of Object.entries(cardData || {})) {
+    for (const [id, v] of Object.entries(cards || {})) {
+      if ((Number(v) || 0) === ledgerCardTotal(ledger, ym, id)) out[`${ym}|${id}`] = 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * 가계부 카드 기록이 바뀐 뒤 카드값 칸을 맞춘다.
+ * 자동으로 채운 칸(또는 빈 칸)만 가계부 합계로 바꾸고, 사람이 직접 적은 카드값은 그대로 둔다
+ * (직접 적은 값은 가계부 기록을 포함한 금액이라 합계에서 max 로 쓴다).
+ */
+export function syncCardAuto(s: Pick<StateShape, 'cardData' | 'ledgerData' | 'cardAuto'>, ym: string, cardId: string): void {
+  if (!s.cardData) s.cardData = {};
+  if (!s.cardAuto) s.cardAuto = {};
+  const k = `${ym}|${cardId}`;
+  const cur = s.cardData[ym]?.[cardId];
+  if (cur != null && !s.cardAuto[k]) return;
+  const total = ledgerCardTotal(s.ledgerData, ym, cardId);
+  if (total > 0) {
+    (s.cardData[ym] ||= {})[cardId] = total;
+    s.cardAuto[k] = 1;
+  } else {
+    if (s.cardData[ym]) {
+      delete s.cardData[ym][cardId];
+      if (!Object.keys(s.cardData[ym]).length) delete s.cardData[ym];
+    }
+    delete s.cardAuto[k];
+  }
+}
+
 // ── 가계부 → 잔고 반영 ────────────────────────────────
 export function syncLedgerToBalance(): void {
   if (!state.appliedCheckData) state.appliedCheckData = {};
@@ -308,6 +357,7 @@ export function ensureStateFields(): boolean {
   state.cardBook = cleanCardBook(state.cardBook);
   if (typeof state.forecastEstimate !== 'boolean') state.forecastEstimate = true;
   state.noSpendDays = normalizeNoSpendDays(state.noSpendDays);
+  if (!state.cardAuto || typeof state.cardAuto !== 'object') state.cardAuto = guessCardAuto(state.cardData, state.ledgerData);
   return migrateCategoryNames(state);
 }
 

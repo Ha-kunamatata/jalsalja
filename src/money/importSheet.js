@@ -10,7 +10,7 @@ import { LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES } from '../config';
 import { icon, catIcon } from './icons';
 import { renderAll } from './all';
 import { buildForecast } from '../forecast';
-import { ledgerAsset, accountAssets, markSelfTransfers, ASSET_TYPES } from '../assets';
+import { ledgerAsset, accountAssets, markSelfTransfers, ledgerOnly, ASSET_TYPES } from '../assets';
 import {
   bytesToRows, rowsToTransactions, parseMessages, buildImportPlan, entryCategoryFor, ImportError,
 } from '../bankImport';
@@ -25,7 +25,7 @@ let ui = {
   filter: 'all', // all | check | dup
   shown: PAGE,
   syncBalance: false,
-  // 어느 통장 내역인가: '' 가계부 통장, 자산 ID, 'new' 새 통장
+  // 어느 통장 내역인가: '' 가계부 통장, 자산 ID, 'new' 새 통장, 'card' 신용카드 명세서
   acct: '',
   newAcctName: '',
   recurPick: new Set(),
@@ -171,7 +171,7 @@ function reviewHtml() {
   const period = plan.from === plan.to ? shortDate(plan.from) : `${shortDate(plan.from)} ~ ${shortDate(plan.to)}`;
   const target = acctTarget();
   const curBal = target ? Number(target.amount) || 0 : state.balance;
-  const showBal = plan.latestBalance != null && (ui.acct === 'new' || plan.latestBalance !== curBal);
+  const showBal = ui.acct !== 'card' && plan.latestBalance != null && (ui.acct === 'new' || plan.latestBalance !== curBal);
   const balWho = ui.acct === 'new' ? `새 통장 금액을` : target ? `${esc(target.name)} 금액을` : '잔고를';
 
   const list = rows.map((r, i) => ({ r, i })).filter(({ r }) =>
@@ -237,7 +237,7 @@ function reviewHtml() {
 
 /** 고른 다른 통장 (가계부 통장이거나 새 통장이면 null) */
 function acctTarget() {
-  if (!ui.acct || ui.acct === 'new') return null;
+  if (!ui.acct || ui.acct === 'new' || ui.acct === 'card') return null;
   return (state.assets || []).find((a) => a.id === ui.acct) || null;
 }
 
@@ -254,7 +254,9 @@ function acctHtml() {
         ${chip('', linked ? linked.name : '가계부 통장', '가계부 잔고에 반영')}
         ${others.map((a) => chip(a.id, a.name, `${ASSET_TYPES[a.type]?.label || '통장'}, 자산 금액에 반영`)).join('')}
         ${chip('new', '다른 통장', '자산에 새로 추가')}
+        ${chip('card', '신용카드 명세서', '잔고에서 안 빼요')}
       </div>
+      ${ui.acct === 'card' ? '<p class="imp-sum-note">카드로 쓴 돈은 지출에 넣고, 잔고에서는 빼지 않아요. 통장에서 카드값이 나갈 때(은행 내역의 카드 대금) 한 번만 빠져요.</p>' : ''}
       ${ui.acct === 'new' ? `<input type="text" class="imp-acct-name" id="imp-acct-name" maxlength="20" placeholder="통장 이름 (예: 토스 비상금 통장)" value="${esc(ui.newAcctName)}">` : ''}
       <label class="imp-owner"><span>내 이름<small>적으면 내 통장끼리 옮긴 돈을 찾아 지출과 수입에서 빼요</small></span>
         <input type="text" id="imp-owner" maxlength="10" placeholder="예금주 이름" value="${esc(state.ownerName || '')}" autocomplete="name"></label>
@@ -274,7 +276,8 @@ function doneHtml() {
   const lines = [];
   if (r.count) lines.push(`가계부에 <b>${r.count}건</b>을 넣었어요`);
   if (r.entries.length) lines.push(`고정 항목 <b>${r.entries.length}개</b>를 추가했어요`);
-  if (r.acctTo) lines.push(`${esc(r.acctTo.name)} 금액을 <b>${fmtFull(r.acctTo.amount)}</b>으로 맞췄어요. 가계부 잔고는 그대로예요`);
+  if (r.card) lines.push('신용카드 명세서라 잔고는 그대로예요. 통장에서 카드값이 나갈 때 빠져요');
+  else if (r.acctTo) lines.push(`${esc(r.acctTo.name)} 금액을 <b>${fmtFull(r.acctTo.amount)}</b>으로 맞췄어요. 가계부 잔고는 그대로예요`);
   else if (r.balanceTo != null) lines.push(`잔고를 <b>${fmtFull(r.balanceTo)}</b>으로 맞췄어요`);
   else if (r.balanceAfter !== r.snapshot.balance) lines.push(`잔고에 반영해 <b>${fmtFull(r.balanceAfter)}</b>이 됐어요`);
   if (r.learned) lines.push(`고친 분류 <b>${r.learned}개</b>는 다음부터 알아서 적용해요`);
@@ -389,6 +392,7 @@ function onChange(e) {
     if (ui.plan.latestBalance != null && ui.acct) ui.syncBalance = true;
     else if (!ui.acct) ui.syncBalance = defaultSync(ui.plan);
     if (ui.plan.latestBalance === cur && ui.acct !== 'new') ui.syncBalance = false;
+    if (ui.acct === 'card') ui.syncBalance = false;
     rerenderReview(true);
   } else if (t.id === 'imp-acct-name') {
     ui.newAcctName = t.value.trim();
@@ -519,10 +523,12 @@ function startReview(txs) {
   ui.shown = PAGE;
   // 고정 항목 후보는 기본으로 골라 둔다
   ui.recurPick = new Set(plan.recurring.map((_, k) => k));
-  ui.acct = '';
+  // 잔액 칸이 없고 거의 다 지출이면 카드 명세서로 본다 (카드값은 통장에서 나갈 때 잔고에서 빠진다)
+  const outs = plan.rows.filter((r) => r.type === 'expense').length;
+  ui.acct = plan.latestBalance == null && plan.rows.length >= 3 && outs / plan.rows.length >= 0.9 ? 'card' : '';
   ui.newAcctName = '';
   markSelfTransfers(plan.rows, state.ownerName);
-  ui.syncBalance = defaultSync(plan);
+  ui.syncBalance = ui.acct === 'card' ? false : defaultSync(plan);
   render();
 }
 
@@ -551,15 +557,15 @@ function apply() {
   for (const r of rows) {
     const item = { id: uid(), type: r.type, category: r.category, amount: r.amount, memo: r.desc.slice(0, 40), tag: null, cardId: null, imp: batch };
     if (acct) item.acct = acct.id;
+    else if (ui.acct === 'card') item.acct = 'card';
     (state.ledgerData[r.date] ||= []).push(item);
     days.add(r.date);
   }
   const entries = [];
-  // 불러온 달까지는 가계부에 이미 있으니, 고정 항목은 마지막으로 불러온 달 다음 달부터 센다
+  // 고정 항목은 마지막으로 불러온 달부터 센다. 그 달 몫이 이미 불러온 기록에 있으면 기록과 짝지어져
+  // 한 번만 세고(fixedSync.settledInMonth), 아직 안 온 몫(예: 8일까지 불러왔는데 25일 월세)은 예정으로 센다
   const lastDk = rows.reduce((mx, r) => (r.date > mx ? r.date : mx), '');
-  const startMonth = lastDk
-    ? thisStartMonth(new Date(Number(lastDk.slice(0, 4)), Number(lastDk.slice(5, 7)), 1))
-    : thisStartMonth();
+  const startMonth = lastDk ? lastDk.slice(0, 4) + lastDk.slice(5, 7) : thisStartMonth();
   [...ui.recurPick].sort((a, b) => a - b).forEach((k) => {
     const s = ui.plan.recurring[k];
     if (!s) return;
@@ -574,10 +580,13 @@ function apply() {
     if (ui.syncBalance && ui.plan.latestBalance != null) acct.amount = ui.plan.latestBalance;
     else acct.amount = (Number(acct.amount) || 0) + rows.filter((r) => isPastOrToday(r.date)).reduce((s, r) => s + (r.type === 'income' ? r.amount : -r.amount), 0);
     acctTo = { name: acct.name, amount: acct.amount };
+  } else if (ui.acct === 'card') {
+    // 카드 명세서: 잔고는 그대로 (카드값은 통장의 카드 대금 줄로 빠진다)
   } else if (ui.syncBalance && ui.plan.latestBalance != null) {
     // 은행 잔액에는 이 거래들이 이미 들어 있으니, 잔고를 은행 잔액으로 두고 다시 빼지 않게 표시만 한다
     for (const dk of days) {
-      const items = state.ledgerData[dk] || [];
+      // 다른 통장(acct) 줄은 가계부 잔고에 안 들어가니 빼고 센다 (syncLedgerToBalance 와 같은 기준)
+      const items = ledgerOnly(state.ledgerData[dk] || []);
       const raw = items.reduce((s, i) => s + (i.type === 'expense' ? i.amount : -i.amount), 0);
       const target = isPastOrToday(dk) ? raw : 0;
       if (target) state.appliedCheckData[dk] = target; else delete state.appliedCheckData[dk];
@@ -590,7 +599,7 @@ function apply() {
   }
 
   ui.result = {
-    batch, count: rows.length, entries, snapshot, balanceTo, acctTo,
+    batch, count: rows.length, entries, snapshot, balanceTo, acctTo, card: ui.acct === 'card',
     balanceAfter: state.balance, learned: _learned.size, undone: false,
   };
   // 고정 항목이나 잔고가 생겼으면 1년 흐름을 바로 맛보기로 보여 준다

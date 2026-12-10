@@ -34,7 +34,8 @@ export function getMonthActual(
   for (let d = 1; d <= 31; d++) {
     const dk = `${year}-${pad(month + 1)}-${pad(d)}`;
     for (const item of ledgerData?.[dk] || []) {
-      if (item.type === 'expense') {
+      // 이체, 카드대금은 내 돈을 옮긴 것이라 예산 실적이 아니다 ('저축, 투자'는 예산을 잡는 사람이 있어 남긴다)
+      if (item.type === 'expense' && item.category !== '이체' && item.category !== '카드대금') {
         totals[item.category] = (totals[item.category] || 0) + item.amount;
       }
     }

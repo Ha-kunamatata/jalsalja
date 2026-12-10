@@ -49,7 +49,7 @@ export function monthEndProjection(
 ): MonthProjection {
   const y = now.getFullYear(), m = now.getMonth(), today = now.getDate();
   const dim = new Date(y, m + 1, 0).getDate();
-  const isFixed = fixedMatcher(entries);
+  const isFixed = fixedMatcher(entries, 'expense', ledger, now);
   // 이체, 저축은 빼되 그 카테고리에 예산을 잡아뒀으면 센다
   const counts = (it: LedgerItem) => it.type === 'expense' && (!NON_SPENDING.has(it.category) || (budget[it.category] || 0) > 0);
 

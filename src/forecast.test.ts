@@ -23,6 +23,24 @@ describe('buildForecast', () => {
     expect(fc[4].dk).toBe('2026-01-05');
   });
 
+  it('counts a record written for a future day on that day', () => {
+    state.balance = 1_000_000;
+    state.forecastEstimate = false;
+    state.ledgerData = { '2026-01-05': [{ id: 'f', type: 'expense', category: '의료', amount: 300000, memo: '병원' }] };
+    const fc = buildForecast(10);
+    expect(fc[3].balance).toBe(1_000_000);
+    expect(fc[4].balance).toBe(700_000);
+  });
+
+  it('does not count a fixed entry twice when its record for that month is written ahead', () => {
+    state.balance = 1_000_000;
+    state.forecastEstimate = false;
+    state.entries = [{ id: 'r', type: 'expense', category: '주거', name: '월세', amount: 500000, repeat: '매월', day: 10 } as Entry];
+    state.ledgerData = { '2026-01-09': [{ id: 'x', type: 'expense', category: '주거', amount: 500000, memo: '월세' }] };
+    const fc = buildForecast(20);
+    expect(fc[19].balance).toBe(500_000);
+  });
+
   it('carries the starting balance forward when there are no entries', () => {
     state.balance = 100000;
     const fc = buildForecast(10);

@@ -5,7 +5,8 @@
 // ════════════════════════════════════════════════════════
 import type { Card, Entry, LedgerData, LedgerItem } from './types';
 import { NON_SPENDING } from './insights';
-import { merchantKey } from './bankImport';
+import { merchantKey, entryCategoryFor } from './bankImport';
+import { matchEntries } from './fixedSync';
 
 export interface SpendModel {
   ok: boolean;
@@ -72,8 +73,15 @@ export function quantile(sorted: ArrayLike<number>, q: number): number {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
 
-/** 고정 항목으로 이미 예측에 들어간 지출인지 (이름이 같으면 이중으로 세지 않는다) */
-export function fixedMatcher(entries: Entry[], type: 'expense' | 'income' = 'expense') {
+/**
+ * 고정 항목으로 이미 예측에 들어간 지출인지 (이중으로 세지 않는다).
+ *  1) 가계부를 주면 고정 항목 점검과 같은 짝짓기(fixedSync.matchEntries, 최근 1년)로 짝이 된 기록
+ *  2) 이름이 같거나 한쪽이 다른 쪽을 품는 기록
+ *  3) 분류(고정 항목 분류로 바꿔서)가 같고 금액이 3% 안인 기록
+ */
+export function fixedMatcher(entries: Entry[], type: 'expense' | 'income' = 'expense', ledger?: LedgerData | null, today: Date = new Date()) {
+  const paired = new Set<LedgerItem>();
+  if (ledger) for (const occ of matchEntries(ledger, (entries || []).filter((e) => e.type === type), today, 12).values()) for (const o of occ) paired.add(o.item);
   const keys = new Set<string>();
   const byCatAmt: { cat: string; amt: number }[] = [];
   for (const e of entries || []) {
@@ -83,12 +91,14 @@ export function fixedMatcher(entries: Entry[], type: 'expense' | 'income' = 'exp
     byCatAmt.push({ cat: e.category, amt: Number(e.amount) || 0 });
   }
   return (it: LedgerItem) => {
+    if (paired.has(it)) return true;
     const k = merchantKey(it.memo || '');
     if (k.length >= 2) {
       for (const f of keys) if (k === f || (f.length >= 3 && k.includes(f)) || (k.length >= 3 && f.includes(k))) return true;
     }
     const a = Number(it.amount) || 0;
-    return byCatAmt.some((f) => f.cat === it.category && f.amt > 0 && Math.abs(a - f.amt) <= f.amt * 0.03);
+    const cat = entryCategoryFor(it.category, type);
+    return byCatAmt.some((f) => (f.cat === cat || f.cat === it.category) && f.amt > 0 && Math.abs(a - f.amt) <= f.amt * 0.03);
   };
 }
 
@@ -111,7 +121,10 @@ export function buildSpendModel(
   const empty: SpendModel = { ok: false, days: 0, months: 0, daily: 0, weekday: [1, 1, 1, 1, 1, 1, 1], cardMonthly: {}, cardBill: {}, pool: [[], [], [], [], [], [], []], levelPool: [], billPool: {} };
 
   const credit = new Set(cards.filter((c) => c.type !== 'debit').map((c) => c.id));
-  const isFixed = fixedMatcher(entries);
+  const fixedFn = fixedMatcher(entries, 'expense', ledger, t0);
+  // 다른 통장(acct = 자산 ID) 지출은 가계부 잔고에서 안 나가니 잔고 예측용 생활비에서 뺀다.
+  // 신용카드 명세서(acct = 'card')는 넣고, 대신 아래 은행 카드값 흐름을 건너뛴다 (두 번 빼지 않게)
+  const isFixed = (it: LedgerItem) => (!!it.acct && it.acct !== 'card') || fixedFn(it);
 
   // 기록이 시작된 날부터 센다 (기록 전 날을 0원으로 치면 생활비가 줄어 보인다)
   const minKey = key(new Date(end.getTime() - (lookback - 1) * DAY));
@@ -324,6 +337,9 @@ export function buildSpendModel(
         groups.get(issuer)!.push({ dk, amt: Number(it.amount) || 0 });
       }
     }
+    // 최근 두 달 안에 카드 명세서를 불러왔으면 카드 쓴 돈이 이미 생활비 추정에 들어 있다
+    const recentKey = key(new Date(t0.getTime() - 60 * DAY));
+    const cardImported = Object.entries(ledger || {}).some(([dk, items]) => dk >= recentKey && (items || []).some((i) => i.acct === 'card'));
     for (const [issuer, list] of groups) {
       const byMonth = new Map<string, number>();
       for (const x of list) byMonth.set(x.dk.slice(0, 7), (byMonth.get(x.dk.slice(0, 7)) || 0) + x.amt);
@@ -343,7 +359,7 @@ export function buildSpendModel(
         (merchantKey(e.name || '').includes(ik.replace('카드', '')) || Math.abs((Number(e.amount) || 0) - amount) <= amount * 0.35));
       const coveredByCard = cards.some((c) => c.type !== 'debit' && ik.includes(merchantKey(c.name || '').replace('카드', '') || '#') &&
         ((cardBill[c.id] || 0) > 0 || (cardMonthly[c.id] || 0) > 0));
-      if (coveredByEntry || coveredByCard) continue;
+      if (coveredByEntry || coveredByCard || cardImported) continue;
       const id = `bill:${issuer}`;
       cardBill[id] = amount;
       billPool[id] = amounts;

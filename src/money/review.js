@@ -6,7 +6,7 @@
 import { state } from '../state';
 import { escapeHtml as esc, fmtShort, openSheet, closeSheet, showBadge, dateKey } from '../utils';
 import { icon } from './icons';
-import { getMonthCashflow } from './ledgerData';
+import { getMonthCashflow, isSpend, isEarn } from './ledgerData';
 import { getHealth } from '../health/store';
 import { getGrowth } from '../growth';
 import { isBalanceHidden } from '../balanceMask';
@@ -62,8 +62,9 @@ function monthCf(first, upTo) {
   for (const [dk, items] of Object.entries(state.ledgerData || {})) {
     if (dk.slice(0, 7) !== first.slice(0, 7) || dk <= upTo) continue;
     for (const it of items || []) {
-      if (it.type === 'expense') { exp += it.amount; cats[it.category] = (cats[it.category] || 0) - it.amount; }
-      else inc += it.amount;
+      // 합계에 원래 들어 있던 것만 뺀다 (이체, 카드대금, 내 계좌 이동은 처음부터 안 들어 있다)
+      if (isSpend(it)) { exp += it.amount; cats[it.category] = (cats[it.category] || 0) - it.amount; if (cats[it.category] <= 0) delete cats[it.category]; }
+      else if (isEarn(it)) inc += it.amount;
     }
   }
   const income = cf.income - inc, expense = cf.expense - exp;

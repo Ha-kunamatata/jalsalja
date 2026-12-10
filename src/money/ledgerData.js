@@ -3,15 +3,15 @@
 // ════════════════════════════════════════════════════════
 import { p2 } from '../utils';
 import { state } from '../state';
-import { NON_SPENDING } from '../insights';
+import { isSpendItem, isEarnItem } from '../insights';
 import { fixedToCount, ledgerFloorYm } from '../fixedSync';
 import { cardExtra } from '../monthSpend';
 
 // ── 가계부 헬퍼 ──────────────────────────────────────
 /** 쓴 돈인가: 이체, 저축, 카드대금은 내 돈을 옮긴 것이라 지출 합계에서 뺀다 (목록에는 그대로 보인다) */
-export const isSpend = (it) => it.type === 'expense' && !NON_SPENDING.has(it.category);
+export const isSpend = isSpendItem;
 /** 번 돈인가: 내 다른 통장에서 옮겨 온 돈(분류 '이체')은 수입 합계에서 뺀다 */
-export const isEarn = (it) => it.type === 'income' && it.category !== '이체';
+export const isEarn = isEarnItem;
 
 export function getLedgerDay(dk) {
   const items   = state.ledgerData?.[dk] || [];

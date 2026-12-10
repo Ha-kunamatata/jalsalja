@@ -3,7 +3,7 @@
 //  가계부와 건강 기록만 본다. 고정 항목은 실제로 나갔는지 알 수 없어 넣지 않는다.
 // ════════════════════════════════════════════════════════
 import type { LedgerData } from './types';
-import { NON_SPENDING } from './insights';
+import { NON_SPENDING, isSpendItem, isEarnItem } from './insights';
 import { merchantKey } from './bankImport';
 
 export interface HealthForReview {
@@ -79,8 +79,8 @@ export function buildYearReview(ledger: LedgerData, health: HealthForReview | nu
     const mi = +dk.slice(5, 7) - 1;
     for (const it of items) {
       const amt = Number(it.amount) || 0;
-      if (it.type === 'income') { income += amt; continue; }
-      if (it.type !== 'expense' || NON_SPENDING.has(it.category)) continue;
+      if (isEarnItem(it)) { income += amt; continue; }
+      if (!isSpendItem(it)) continue;
       spend += amt; count++;
       monthSpend[mi] += amt; monthHas[mi] = true;
       cats.set(it.category, (cats.get(it.category) || 0) + amt);

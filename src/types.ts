@@ -31,7 +31,7 @@ export interface LedgerItem {
   tag?: string | null;
   cardId?: string | null; // 결제 카드 ID (지출 시)
   imp?: string; // 내역 불러오기로 들어온 묶음 ID (되돌리기용)
-  acct?: string; // 가계부 통장이 아닌 다른 통장(자산 ID) 내역. 지출 통계엔 넣고 가계부 잔고엔 반영하지 않는다
+  acct?: string; // 가계부 통장이 아닌 곳의 내역: 다른 통장(자산 ID) 또는 'card'(신용카드 명세서). 지출 통계엔 넣고 가계부 잔고엔 반영하지 않는다
 }
 
 /** 가계부 데이터: { 'YYYY-MM-DD': LedgerItem[] } */

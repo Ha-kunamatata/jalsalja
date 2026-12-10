@@ -5,9 +5,9 @@
 import { effectiveDay, fixedRowsForDate, ledgerFloorYm, thisStartMonth } from './fixedSync';
 import { settledNote } from './money/ledgerList';
 import { INCOME_CATS, EXPENSE_CATS, LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES, LEDGER_CAT_COLORS } from './config';
-import { uid, today, dateKey, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
+import { uid, today, dateKey, keyDate, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
 import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehold, leaveHousehold, getCurrentHouseholdCode } from './cloud';
-import { state, save, syncLedgerToBalance, DEFAULT_CARDS, normalizeTheme, THEMES, type ThemeName } from './state';
+import { state, save, syncLedgerToBalance, syncCardAuto, DEFAULT_CARDS, normalizeTheme, THEMES, type ThemeName } from './state';
 import * as renderModule from './render';
 import { getGeminiKey, setGeminiKey, hasGeminiKey, getHomeInsight, getLedgerAnalysis, chatWithAI, renderMarkdown } from './ai';
 import { ASSET_TYPES, ASSET_PURPOSES, PURPOSE_COLORS, setLedgerLink } from './assets';
@@ -485,6 +485,8 @@ export function deleteEntry(id) {
 export function updateCardData(ym, card, val) {
   if (!state.cardData[ym]) state.cardData[ym] = {};
   state.cardData[ym][card] = Number(val) || 0;
+  // 사람이 직접 적은 값: 가계부 기록이 바뀌어도 덮어쓰지 않는다
+  if (state.cardAuto) delete state.cardAuto[`${ym}|${card}`];
 
   save();
   renderModule.renderHome();
@@ -536,7 +538,7 @@ function _renderDaySheet() {
   const dateStr = _ledgerDayDate;
   if (!dateStr) return;
 
-  const d = new Date(dateStr);
+  const d = keyDate(dateStr);
   const items   = state.ledgerData?.[dateStr] || [];
   const fixedRows = fixedRowsForDate(state.entries, state.ledgerData, dateStr, ledgerFloorYm(state.ledgerData));
   // 실제 기록으로 이미 들어온 고정 항목은 보여 주기만 하고 합계에는 안 센다 (두 번 세지 않게)
@@ -598,7 +600,7 @@ function _renderDaySheet() {
         ${catIcon(e.category, e.name, e.type)}
         <div class="bs-tx-body">
           <div class="bs-tx-name">${escapeHtml(e.name || e.category)}</div>
-          <div class="bs-tx-meta"><span class="bs-tx-cat">${settled ? escapeHtml(sNote) : `매월 ${e.day}일, ${escapeHtml(e.category || '')}`}</span></div>
+          <div class="bs-tx-meta"><span class="bs-tx-cat">${settled ? escapeHtml(sNote) : `${e.repeat === '격주' ? '2주마다' : `매월 ${e.day}일`}, ${escapeHtml(e.category || '')}`}</span></div>
         </div>
         <div class="bs-tx-right"><span class="bs-tx-amount ${e.type === 'expense' ? 'red' : 'green'}">${sign}${fmtShort(e.amount)}</span></div>
       </div>`;
@@ -1017,15 +1019,8 @@ export function selectPaymentMethod(cardId: string) {
 }
 
 function _syncCardDataFromLedger(ym: string, cardId: string) {
-  const ymDash = ym.slice(0, 4) + '-' + ym.slice(4);
-  const total = Object.entries(state.ledgerData || {})
-    .filter(([dk]) => dk.startsWith(ymDash))
-    .flatMap(([, items]) => items)
-    .filter(i => i.type === 'expense' && i.cardId === cardId)
-    .reduce((s, i) => s + i.amount, 0);
-  if (!state.cardData) (state as any).cardData = {};
-  if (!(state as any).cardData[ym]) (state as any).cardData[ym] = {};
-  (state as any).cardData[ym][cardId] = total;
+  // 직접 적은 카드값은 덮어쓰지 않는다 (state.syncCardAuto)
+  syncCardAuto(state, ym, cardId);
 }
 
 function _renderItemFormType() {
@@ -1370,7 +1365,7 @@ export function exportCsvData() {
   const rows: string[] = ['날짜,요일,유형,카테고리,금액,메모,태그'];
   const sorted = Object.entries(state.ledgerData || {}).sort((a, b) => a[0].localeCompare(b[0]));
   for (const [dk, items] of sorted) {
-    const dow = DAYS[new Date(dk).getDay()];
+    const dow = DAYS[keyDate(dk).getDay()];
     for (const item of items) {
       const type = item.type === 'income' ? '수입' : '지출';
       const memo = (item.memo || '').replace(/"/g, '""');

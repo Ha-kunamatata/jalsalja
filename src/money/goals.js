@@ -4,9 +4,8 @@
 import { icon } from './icons';
 import { today, yyyymm, fmtFull, fmtShort, escapeHtml } from '../utils';
 import { state } from '../state';
-import { NON_SPENDING } from '../insights';
 import { goalOdds } from '../goalMath';
-import { fixedMatcher } from '../spendModel';
+import { getMonthCashflow } from './ledgerData';
 import { emptyState } from '../emptyState';
 import { save } from '../state';
 import { showUndo } from './undoToast';
@@ -48,34 +47,17 @@ export function commitGoalAdd(id) {
 
 /**
  * 지난 n개월 동안 달마다 모은 돈 (가계부 기록이 있는 달만, 오래된 달부터).
- * 월급, 월세처럼 고정 항목으로 넣은 돈은 가계부에 없을 수 있어 고정 항목으로 채우고,
- * 가계부에 같은 항목이 또 적혀 있으면 한 번만 센다. 이체와 저축은 쓴 돈이 아니다.
+ * 달 합계(getMonthCashflow)와 같은 기준: 고정 항목은 실제 기록으로 들어온 달엔 한 번만 세고,
+ * 이체, 저축, 카드대금, 내 계좌 이동은 쓴 돈도 번 돈도 아니다.
  */
 function _monthlySaved(now, n) {
-  const entries = state.entries || [];
-  const fixedExp = fixedMatcher(entries, 'expense');
-  const fixedInc = fixedMatcher(entries, 'income');
   const out = [];
   for (let i = n; i >= 1; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const ym = d.getFullYear() * 100 + d.getMonth() + 1;
     const prefix = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-`;
-    let inc = 0, exp = 0, any = false;
-    for (const [dk, items] of Object.entries(state.ledgerData || {})) {
-      if (!dk.startsWith(prefix)) continue;
-      for (const it of items || []) {
-        any = true;
-        if (it.type === 'income') { if (!fixedInc(it)) inc += Number(it.amount) || 0; }
-        else if (it.type === 'expense' && !NON_SPENDING.has(it.category) && !fixedExp(it)) exp += Number(it.amount) || 0;
-      }
-    }
+    const any = Object.entries(state.ledgerData || {}).some(([dk, items]) => dk.startsWith(prefix) && items?.length);
     if (!any) continue;
-    for (const e of entries) {
-      if (e.repeat !== '매월' || (e.endMonth && ym > parseInt(e.endMonth, 10))) continue;
-      if (e.type === 'income') inc += Number(e.amount) || 0;
-      else if (e.type === 'expense') exp += Number(e.amount) || 0;
-    }
-    out.push(inc - exp);
+    out.push(getMonthCashflow(d.getFullYear(), d.getMonth()).net);
   }
   return out;
 }

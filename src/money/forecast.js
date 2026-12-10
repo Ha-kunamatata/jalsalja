@@ -402,7 +402,7 @@ export function renderMonthlyChart() {
   const now = today();
   const months = [];
   const model = estimateOn() ? getSpendModel() : null;
-  const isFixed = fixedMatcher(state.entries || []);
+  const isFixed = fixedMatcher(state.entries || [], 'expense', state.ledgerData || {}, now);
   let anyVariable = false;
 
   for (let i = -2; i <= 3; i++) {

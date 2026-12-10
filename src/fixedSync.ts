@@ -300,15 +300,27 @@ export function nextDue(e: Entry, today: Date, settled = false): Date {
   return new Date(y, m0, effectiveDay(Number(e.day) || 1, y, m0));
 }
 
-/** 그 날짜(YYYY-MM-DD)에 오는 매월 고정 항목 (끝난 항목 빼고, 31일 항목은 짧은 달 말일로) */
+/**
+ * 그 날짜(YYYY-MM-DD)에 오는 고정 항목 (끝난 항목 빼고).
+ * 매월: 31일 항목은 짧은 달 말일로. 격주: 시작일부터 14일마다 (예측 forecast.ts 와 같은 규칙).
+ * 1회성은 앞으로 쓸 계획이라 예측에만 넣는다 (실제로 쓰면 가계부에 적히니 달 합계에 또 넣으면 두 번 센다).
+ */
 export function fixedForDate(entries: Entry[], dk: string, floorYm: number | null = null): Entry[] {
   const [y, m, d] = dk.split('-').map(Number);
   if (!y || !m || !d) return [];
   const ym = y * 100 + m;
-  return (entries || []).filter((e) =>
-    e.repeat === '매월' && (Number(e.amount) || 0) > 0 &&
-    effectiveDay(Number(e.day) || 1, y, m - 1) === d &&
-    fixedActiveIn(e, ym, floorYm));
+  const day = new Date(y, m - 1, d).getTime();
+  return (entries || []).filter((e) => {
+    if (!((Number(e.amount) || 0) > 0)) return false;
+    if (e.repeat === '매월') return effectiveDay(Number(e.day) || 1, y, m - 1) === d && fixedActiveIn(e, ym, floorYm);
+    const start = e.date ? String(e.date).slice(0, 10) : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return false;
+    if (e.repeat === '격주') {
+      const diff = Math.round((day - parse(start).getTime()) / DAY);
+      return diff >= 0 && diff % 14 === 0 && !(e.endMonth && parseInt(e.endMonth, 10) < ym);
+    }
+    return false;
+  });
 }
 
 /** 그 달(YYYYMM 숫자)에 고정 항목을 셀까: 종료월 전이고, 시작월(없으면 가계부 첫 기록 달) 이후 */
@@ -371,10 +383,16 @@ export function settledInMonth(ledger: LedgerData | null | undefined, entries: E
   return res;
 }
 
-/** 그 달에 합계로 셀 고정 항목 (활성이고, 실제 기록으로 아직 안 들어온 것) */
+/**
+ * 그 달에 합계로 셀 고정 항목, 오는 날마다 한 번씩 (격주는 두세 번).
+ * 실제 기록으로 이미 들어온 매월 항목은 빠진다.
+ */
 export function fixedToCount(entries: Entry[] | null | undefined, ledger: LedgerData | null | undefined, ym: number, floorYm: number | null = null): Entry[] {
-  const settled = settledInMonth(ledger, entries, ym);
-  return (entries || []).filter((e) => e.repeat === '매월' && (Number(e.amount) || 0) > 0 && fixedActiveIn(e, ym, floorYm) && !settled.has(e.id));
+  const y = Math.floor(ym / 100), m = ym % 100;
+  const dim = daysIn(y, m - 1);
+  const out: Entry[] = [];
+  for (let d = 1; d <= dim; d++) out.push(...fixedCountForDate(entries, ledger, `${y}-${pad(m)}-${pad(d)}`, floorYm));
+  return out;
 }
 
 export interface FixedRow { e: Entry; settled: Occ | null }

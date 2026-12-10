@@ -10,6 +10,15 @@ const dim = (y: number, m: number) => new Date(y, m + 1, 0).getDate();
 /** 예산과 지출 비교에서 빼는 항목: 돈이 내 계좌 안에서 움직이는 것들 */
 export const NON_SPENDING = new Set(['이체', '저축, 투자', '카드대금']);
 
+/** 쓴 돈인가: 이체, 저축, 카드대금은 내 돈을 옮긴 것이라 지출 합계에서 뺀다 (앱 전체 같은 기준) */
+export function isSpendItem(it: { type: string; category?: string }): boolean {
+  return it.type === 'expense' && !NON_SPENDING.has(it.category || '');
+}
+/** 번 돈인가: 내 다른 통장에서 옮겨 온 돈(분류 '이체')은 수입 합계에서 뺀다 */
+export function isEarnItem(it: { type: string; category?: string }): boolean {
+  return it.type === 'income' && it.category !== '이체';
+}
+
 function monthShift(y: number, m: number, n: number) {
   const d = new Date(y, m + n, 1);
   return { y: d.getFullYear(), m: d.getMonth() };

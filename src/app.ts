@@ -10,6 +10,7 @@ import { isDemo, enterDemo, exitDemo } from './demo/mode';
 import './balanceMask';
 import { effectiveDay, settledThisMonth, matchEntries, nextDue } from './fixedSync';
 import type { Entry } from './types';
+import { isSpendItem, isEarnItem } from './insights';
 import './styles/style.css';
 import { isBalanceHidden, setBalanceHidden } from './balanceMask';
 import { initHealth, onHealthLogin, onHealthLogout, quickWater, openWeightEntry } from './health';
@@ -220,6 +221,7 @@ import {
   fmtShort,
   escapeHtml,
   dateKey,
+  keyDate,
   toast,
   confirmDialog,
   parseAmountInput,
@@ -1153,10 +1155,10 @@ function _closeInlinePanel(panel: HTMLElement) {
 function _renderInlinePanel(dk) {
   const panel = document.getElementById('ledger-day-inline-panel');
   if (!panel) return;
-  const d = new Date(dk);
+  const d = keyDate(dk);
   const items   = state.ledgerData?.[dk] || [];
-  const expense = items.filter(i => i.type === 'expense').reduce((s, i) => s + i.amount, 0);
-  const income  = items.filter(i => i.type === 'income' ).reduce((s, i) => s + i.amount, 0);
+  const expense = items.filter(isSpendItem).reduce((s, i) => s + i.amount, 0);
+  const income  = items.filter(isEarnItem).reduce((s, i) => s + i.amount, 0);
 
   const itemsHtml = items.length ? items.map(item => {
     const col  = LEDGER_CAT_COLORS[item.category] || 'var(--k5t)';
@@ -1682,8 +1684,8 @@ function _showTodayDetailSheet() {
     import('./utils').then(({ fmtShort, dateKey }) => {
       const dk = dateKey(new Date());
       const items = s.ledgerData?.[dk] || [];
-      const totalExp = items.filter(i=>i.type==='expense').reduce((a,i)=>a+i.amount,0);
-      const totalInc = items.filter(i=>i.type==='income').reduce((a,i)=>a+i.amount,0);
+      const totalExp = items.filter(isSpendItem).reduce((a,i)=>a+i.amount,0);
+      const totalInc = items.filter(isEarnItem).reduce((a,i)=>a+i.amount,0);
       const rows = items.length ? items.map(i=>`
         <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)">
           <div><div style="font-size:var(--fs-label);font-weight:700;color:var(--text)">${i.memo||'(메모 없음)'}</div>
@@ -2383,11 +2385,11 @@ document.getElementById('report-cat-trend-chips')?.addEventListener('click', (e)
     const yestDk = `${yest.getFullYear()}-${_p2(yest.getMonth()+1)}-${_p2(yest.getDate())}`;
 
     results.innerHTML = Object.entries(groups).map(([dk, dayItems]) => {
-      const d = new Date(dk);
+      const d = keyDate(dk);
       const dateLabel = dk === todayDk ? '오늘' : dk === yestDk ? '어제'
         : `${d.getMonth()+1}월 ${d.getDate()}일`;
-      const dayExp = dayItems.filter(i => i.type === 'expense').reduce((s, i) => s + i.amount, 0);
-      const dayInc = dayItems.filter(i => i.type === 'income').reduce((s, i) => s + i.amount, 0);
+      const dayExp = dayItems.filter(isSpendItem).reduce((s, i) => s + i.amount, 0);
+      const dayInc = dayItems.filter(isEarnItem).reduce((s, i) => s + i.amount, 0);
 
       const cardsHtml = dayItems.map(item => {
         const col = LEDGER_CAT_COLORS[item.category] || 'var(--k5t)';

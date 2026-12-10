@@ -1,9 +1,10 @@
 // ════════════════════════════════════════════════════════
 // forecast.ts — 잔고 예측 계산 로직
 // ════════════════════════════════════════════════════════
-import { today, addDays, dateKey, yyyymm } from './utils';
+import { today, addDays, dateKey, keyDate, yyyymm } from './utils';
 import { buildSpendModel, type SpendModel } from './spendModel';
-import { effectiveDay, settledThisMonth } from './fixedSync';
+import { effectiveDay, settledInMonth } from './fixedSync';
+import { ledgerOnly } from './assets';
 import { state, DEFAULT_CARDS } from './state';
 import { loanPaymentsBetween, loanStatus, paidThisMonth } from './loans';
 import type {
@@ -73,8 +74,17 @@ export function buildForecast(
     }
   }
 
-  // 이번 달 몫이 이미 가계부에 들어온 고정 항목 (일찍 들어온 월급 등): 예정일에 또 더하지 않는다
-  const settled = settledThisMonth(state.ledgerData || {}, state.entries as Entry[], base);
+  // 그 달 몫이 이미 가계부 기록으로 있는 고정 항목: 예정일에 또 더하지 않는다.
+  // 기록이 오늘까지면 잔고에 이미 들어 있고, 앞날이면 아래 '앞날에 적어 둔 기록'으로 그날 센다.
+  const settledMemo = new Map<number, Set<string>>();
+  const settledIn = (ym: number) => {
+    if (!settledMemo.has(ym)) settledMemo.set(ym, new Set(settledInMonth(state.ledgerData || {}, state.entries as Entry[], ym).keys()));
+    return settledMemo.get(ym)!;
+  };
+  const todayKey = dateKey(base);
+  // 오늘 카드값을 이미 냈는지 (은행 '카드 대금' 줄이나 카드대금 기록이 비슷한 금액으로 있으면)
+  const paidToday = (amt: number) => (state.ledgerData?.[todayKey] || []).some((it) =>
+    it.type === 'expense' && (it.category === '이체' || it.category === '카드대금') && Math.abs((Number(it.amount) || 0) - amt) <= amt * 0.1);
 
   // 대출 상환: 상환일(짧은 달은 말일)마다 그달 상환액 (원금균등은 달마다 줄어든다).
   // 같은 대출을 고정 지출로도 넣었다면 대출 화면에서 둘 중 하나만 남기게 한다 (Loan.inForecast).
@@ -109,22 +119,23 @@ export function buildForecast(
     // ── 수입/지출 항목 ──────────────────────────────────
     for (const e of state.entries as Entry[]) {
       if (e.endMonth && ym > parseInt(e.endMonth, 10)) continue;
+      if (e.startMonth && ym < parseInt(e.startMonth, 10)) continue;
       const amt = Number(e.amount || 0);
 
       // 31일 항목은 30일까지인 달엔 30일에 (2월은 말일에)
       if (e.repeat === '매월' && effectiveDay(Number(e.day), d.getFullYear(), d.getMonth()) === dom) {
-        if (ym === curYm && settled.has(e.id)) continue;
+        if (settledIn(ym).has(e.id)) continue;
         pushEvent(e, amt, events, (v) => {
           if (e.type === 'income') income += v;
           else expense += v;
         });
-      } else if (e.repeat === '1회성' && e.date && dateKey(new Date(e.date)) === dk) {
+      } else if (e.repeat === '1회성' && e.date && String(e.date).slice(0, 10) === dk) {
         pushEvent(e, amt, events, (v) => {
           if (e.type === 'income') income += v;
           else expense += v;
         });
       } else if (e.repeat === '격주' && e.date) {
-        const diff = Math.round((d.getTime() - new Date(e.date).getTime()) / 86400000);
+        const diff = Math.round((d.getTime() - keyDate(e.date).getTime()) / 86400000);
         if (diff >= 0 && diff % 14 === 0) {
           pushEvent(e, amt, events, (v) => {
             if (e.type === 'income') income += v;
@@ -148,7 +159,7 @@ export function buildForecast(
         typedShare += est.cardMonthly[card.id] / monthlyEst;
       }
       if (effectiveDay(card.payDay, d.getFullYear(), d.getMonth()) !== dom) continue;
-      if (amt > 0) {
+      if (amt > 0 && !(i === 0 && paidToday(amt))) {
         expense += amt;
         events.push({ name: card.name + ' 변동지출', amt, type: 'expense', cardId: card.id });
       } else if (est && ym > curYm && !(typed > 0) && est.cardBill[card.id] > 0) {
@@ -167,6 +178,16 @@ export function buildForecast(
       if (i === 0) continue; // 오늘 낼 돈은 내면 기록된다
       expense += b.amount;
       events.push({ name: `${b.name}값 예상`, amt: b.amount, type: 'expense', estimate: true, cardId: b.id });
+    }
+
+    // ── 앞날에 적어 둔 가계부 기록 (오늘까지는 이미 잔고에 들어 있다, 다른 통장 줄은 빼고) ──
+    if (i >= 1 && dk > todayKey) {
+      for (const it of ledgerOnly(state.ledgerData?.[dk] || [])) {
+        const v = Number(it.amount) || 0;
+        if (v <= 0) continue;
+        if (it.type === 'income') income += v; else expense += v;
+        events.push({ name: it.memo?.trim() || it.category || '기록', amt: v, type: it.type });
+      }
     }
 
     // ── 대출 상환 ─────────────────────────────────────
