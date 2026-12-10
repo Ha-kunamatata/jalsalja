@@ -11,6 +11,7 @@ import { normalizeNoSpendDays } from './rings';
 import { migrateCategoryNames } from './categoryNames';
 import { syncLinkedAsset, ledgerOnly, syncPeerAssets } from './assets';
 import { cardPrepaidByDay } from './cardPrepaid';
+import { syncSavingsAssets } from './savings';
 
 declare global {
   interface Window {
@@ -174,6 +175,11 @@ export function resetState(): void {
 // ── 저장 ──────────────────────────────────────────────
 export function save(): void {
   syncLinkedAsset(state.assets, state.balance);
+  syncSavingsAssets(state.assets, dateKey(today()));
+  // 예적금, 카드 실적 알림을 다시 적는다 (몇 초 모아서 한 번)
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    void import('./spaceNotesView').then((m) => m.scheduleSpaceNotes()).catch(() => {});
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (_) {}

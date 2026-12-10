@@ -4,7 +4,7 @@
 import { icon } from './icons';
 import { ASSET_TYPES, PURPOSE_COLORS, getTotalAssets, getUsableMoney, getAssetsByPurpose, liquidAssets, ledgerAsset, syncLinkedAsset, splitAdvice, monthlyFixedExpense, runway, negativeAssets, upsertNetWorth, netWorthSeries } from '../assets';
 import { loanStatus } from '../loans';
-import { assetSavings } from '../savings';
+import { assetSavings, syncSavingsAssets } from '../savings';
 import { getSpendModel } from '../forecast';
 import { today, fmtShort, escapeHtml, josa, dateKey } from '../utils';
 import { state } from '../state';
@@ -19,6 +19,7 @@ export function renderAssets() {
   const assets = state.assets || [];
   // 가계부 통장은 가계부 잔고를 그대로 따라간다
   syncLinkedAsset(assets, state.balance);
+  syncSavingsAssets(assets, dateKey(today()));
   const linked = ledgerAsset(assets);
   const total = getTotalAssets(assets);
   const usable = getUsableMoney(assets);
@@ -61,9 +62,10 @@ export function renderAssets() {
     const r = assetSavings(a, todayKey);
     if (!r) return '';
     const when = r.daysLeft > 0 ? `만기 D-${r.daysLeft}` : r.daysLeft === 0 ? '오늘 만기' : '만기 지남';
-    const paid = r.paidSoFar != null && r.daysLeft > 0 && Math.abs(r.paidSoFar - (Number(a.amount) || 0)) >= (a.monthly || 0)
+    const paid = !a.autoPaid && r.paidSoFar != null && r.daysLeft > 0 && Math.abs(r.paidSoFar - (Number(a.amount) || 0)) >= (a.monthly || 0)
       ? `<div class="asset-sav-note">지금쯤 낸 돈은 ${fmtShort(r.paidSoFar)}이에요. 금액을 맞춰 두면 순자산이 정확해져요</div>` : '';
-    return `<div class="asset-sav"><b>${when}</b>, 세후 ${fmtShort(r.payout)} 받아요 <span>(이자 ${fmtShort(r.interest - r.tax)})</span></div>${paid}`;
+    const tags = [a.autoPaid ? '낸 돈 자동' : '', a.toLedger ? '잔고 예측에 넣음' : ''].filter(Boolean).join(', ');
+    return `<div class="asset-sav"><b>${when}</b>, 세후 ${fmtShort(r.payout)} 받아요 <span>(이자 ${fmtShort(r.interest - r.tax)})</span></div>${tags ? `<div class="asset-sav-note">${tags}</div>` : ''}${paid}`;
   };
   const assetItems = assets.map(a => {
     const typeInfo = ASSET_TYPES[a.type] || ASSET_TYPES.other;

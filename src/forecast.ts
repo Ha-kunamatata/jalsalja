@@ -7,6 +7,7 @@ import { effectiveDay, settledInMonth, biweeklySettled } from './fixedSync';
 import { ledgerOnly } from './assets';
 import { state, DEFAULT_CARDS } from './state';
 import { loanPaymentsBetween, loanStatus, paidThisMonth } from './loans';
+import { maturityInflows } from './savings';
 import type {
   Card,
   Entry,
@@ -104,6 +105,13 @@ export function buildForecast(
     }
   }
 
+  // 예적금 만기: 가계부 통장으로 받는다고 한 것만 그날 수입으로
+  for (const m of maturityInflows(state.assets, state.ledgerData, todayKey)) {
+    if (m.date > dateKey(lastDay)) continue;
+    if (!loanMap.has(m.date)) loanMap.set(m.date, []);
+    loanMap.get(m.date)!.push({ name: `${m.name} 만기`, amt: m.amount, type: 'income' });
+  }
+
   const extraMap: Record<string, ExtraExpense[]> = {};
   for (const ex of extraExpenses) {
     if (!extraMap[ex.date]) extraMap[ex.date] = [];
@@ -198,7 +206,8 @@ export function buildForecast(
 
     // ── 대출 상환 ─────────────────────────────────────
     for (const ev of loanMap.get(dk) || []) {
-      expense += ev.amt;
+      if (ev.type === 'income') income += ev.amt;
+      else expense += ev.amt;
       events.push(ev);
     }
 

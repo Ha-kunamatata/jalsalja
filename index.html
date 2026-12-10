@@ -672,7 +672,7 @@
       <div class="card">
         <div class="card-title">알림</div>
         <div class="setting-row">
-          <div><div class="setting-label">카드값, 잔고, 예산, 월급 알림</div><div class="setting-sub" id="notif-status-sub">카드 결제일 하루 전, 잔고가 위험선에 가까울 때, 예산을 넘었을 때, 월급날 하루 전에 알려 드려요</div></div>
+          <div><div class="setting-label">자금 알림</div><div class="setting-sub" id="notif-status-sub">카드 결제일 하루 전, 잔고가 위험선에 가까울 때, 예산을 넘었을 때, 월급날 하루 전에 알려 드려요</div></div>
           <button class="btn btn-ghost" id="btn-enable-notifications" style="white-space:nowrap;flex:none"><div class="ripple-container"></div>알림 켜기</button>
         </div>
         <div class="setting-row">
@@ -687,6 +687,14 @@
             </select>
             <input class="setting-input" type="time" id="weekly-note-time" value="21:00" aria-label="보내는 시각">
           </div>
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-label">건강 알림</div><div class="setting-sub" id="space-note-sub">위에서 알림을 켜면 쓸 수 있어요</div></div>
+          <button type="button" class="lock-switch" id="space-note-health" role="switch" aria-checked="false" aria-label="건강 알림" disabled></button>
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-label">공부 알림</div></div>
+          <button type="button" class="lock-switch" id="space-note-growth" role="switch" aria-checked="false" aria-label="공부 알림" disabled></button>
         </div>
       </div>
       <div class="card" id="household-card">
@@ -1248,6 +1256,14 @@
         <div id="sav-monthly-wrap"><div class="form-label">월 납입액 (원)</div><input class="form-input" id="sav-monthly" type="number" min="0" inputmode="numeric" placeholder="0"></div>
         <div><div class="form-label">이자 방식</div><select class="form-select" id="sav-compound"><option value="">단리</option><option value="1">월복리</option></select></div>
       </div>
+      <label class="cd-tg sav-tg" id="sav-auto-wrap">
+        <input type="checkbox" id="sav-auto"><span class="cd-tg-ui" aria-hidden="true"></span>
+        <span class="cd-tg-tx">금액을 낸 돈으로 맞추기<small>매달 넣은 돈만큼 금액이 알아서 늘어요. 가계부 저축 기록으로는 따로 늘리지 않아요</small></span>
+      </label>
+      <label class="cd-tg sav-tg">
+        <input type="checkbox" id="sav-toledger"><span class="cd-tg-ui" aria-hidden="true"></span>
+        <span class="cd-tg-tx">만기 돈을 가계부 통장으로 받기<small>켜면 만기일에 받을 돈을 잔고 예측에 넣어요. 받은 기록을 적으면 다시 넣지 않아요</small></span>
+      </label>
       <div><div class="form-label">이자 세금</div><select class="form-select" id="sav-tax"><option value="normal">일반과세 15.4%</option><option value="favored">세금우대 9.5%</option><option value="free">비과세</option></select></div>
       <div class="sav-preview" id="sav-preview"></div>
     </div>

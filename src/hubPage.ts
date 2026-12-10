@@ -261,6 +261,7 @@ export function renderHub() {
   try { renderWeeklyCard(); } catch { /* 주간 카드는 없어도 허브는 그린다 */ }
   try { renderHomeReviewEntry(); } catch { /* 결산 카드는 없어도 허브는 그린다 */ }
   scheduleWeeklyRefresh();
+  void import('./spaceNotesView').then((m) => m.scheduleSpaceNotes()).catch(() => {});
   const news = $('hub-news');
   if (news) news.innerHTML = safe(() => whatsNewCardHTML(isDemo()), '');
   const yr = $('hub-yr-banner');

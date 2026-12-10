@@ -161,6 +161,7 @@ function vibrate(p: number | number[] = 10) {
 
 // ---------- commit ----------
 function commit(msg?: string, opts?: { undo?: () => void; tone?: 'good' }) {
+  void import('../spaceNotesView').then((m) => m.scheduleSpaceNotes()).catch(() => {});
   if (!store.commit()) toast('기기 저장 공간이 부족해요.');
   else if (msg) toast(msg, opts);
   render();

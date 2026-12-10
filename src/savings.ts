@@ -116,3 +116,36 @@ export function assetSavings(a: Asset, today: string): SavingsInfo | null {
     start: a.start, maturity: a.maturity, compound: !!a.compound, tax: a.taxKind,
   }, today);
 }
+
+/** 자동으로 맞추는 적금: 금액 = 오늘까지 냈어야 하는 돈. 바뀐 게 있으면 true */
+export function syncSavingsAssets(assets: Asset[] | null | undefined, today: string): boolean {
+  let changed = false;
+  for (const a of assets || []) {
+    if (!a.autoPaid || a.savKind !== 'installment') continue;
+    const r = assetSavings(a, today);
+    if (!r || r.paidSoFar == null || r.paidSoFar === a.amount) continue;
+    a.amount = r.paidSoFar;
+    changed = true;
+  }
+  return changed;
+}
+
+/** 잔고 예측에 넣을 만기 수령액: 가계부 통장으로 받는다고 한 것 중 아직 안 받은 것 */
+export function maturityInflows(
+  assets: Asset[] | null | undefined,
+  ledger: Record<string, { type: string; amount: number }[]> | null | undefined,
+  today: string,
+): { assetId: string; name: string; date: string; amount: number }[] {
+  const out: { assetId: string; name: string; date: string; amount: number }[] = [];
+  for (const a of assets || []) {
+    if (!a.toLedger || !a.maturity || a.maturity < today) continue;
+    const r = assetSavings(a, today);
+    if (!r) continue;
+    // 만기 앞뒤 7일 안에 비슷한 수입(5% 안)이 이미 적혀 있으면 받은 것으로 본다
+    const got = Object.entries(ledger || {}).some(([dk, items]) =>
+      Math.abs(daysBetween(dk, a.maturity!)) <= 7 && (items || []).some((it) => it.type === 'income' && Math.abs((Number(it.amount) || 0) - r.payout) <= r.payout * 0.05));
+    if (got) continue;
+    out.push({ assetId: a.id, name: a.name, date: a.maturity, amount: r.payout });
+  }
+  return out;
+}

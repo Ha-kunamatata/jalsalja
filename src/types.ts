@@ -83,6 +83,10 @@ export interface Asset {
   compound?: boolean;
   /** 적금/예금: 이자 세금 (없으면 일반과세) */
   taxKind?: 'normal' | 'favored' | 'free';
+  /** 적금: 금액을 가입일부터 오늘까지 낸 돈으로 알아서 맞춘다 (syncSavingsAssets) */
+  autoPaid?: boolean;
+  /** 적금/예금: 만기에 가계부 통장으로 받는다. 잔고 예측에 만기 수령액을 넣는다 */
+  toLedger?: boolean;
   memo?: string;
   /** 'ledger': 가계부 잔고와 연결된 통장. 금액이 잔고를 따라간다 (하나만) */
   link?: 'ledger';

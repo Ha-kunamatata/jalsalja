@@ -1830,6 +1830,10 @@ export function openAssetForm(id) {
   setV('sav-monthly', asset?.monthly || '');
   setV('sav-compound', asset?.compound ? '1' : '');
   setV('sav-tax', asset?.taxKind || 'normal');
+  const autoEl = document.getElementById('sav-auto') as HTMLInputElement | null;
+  if (autoEl) autoEl.checked = asset ? !!asset.autoPaid : true;
+  const tlEl = document.getElementById('sav-toledger') as HTMLInputElement | null;
+  if (tlEl) tlEl.checked = !!asset?.toLedger;
   _syncSavingsUi();
 
   openSheet('asset-form-sheet');
@@ -1837,7 +1841,7 @@ export function openAssetForm(id) {
 }
 
 /** 적금/예금 칸: 유형이 적금/예금일 때만 보이고, 고를 때마다 만기 수령액을 미리 보여 준다 */
-function _readSavings(): { kind: '' | 'deposit' | 'installment'; rate: number; start: string; maturity: string; monthly: number; compound: boolean; tax: 'normal' | 'favored' | 'free' } {
+function _readSavings(): { kind: '' | 'deposit' | 'installment'; rate: number; start: string; maturity: string; monthly: number; compound: boolean; tax: 'normal' | 'favored' | 'free'; auto: boolean; toLedger: boolean } {
   const v = (id: string) => ((document.getElementById(id) as HTMLInputElement | null)?.value || '').trim();
   const tax = v('sav-tax');
   return {
@@ -1848,6 +1852,8 @@ function _readSavings(): { kind: '' | 'deposit' | 'installment'; rate: number; s
     monthly: Math.round(Number(v('sav-monthly')) || 0),
     compound: v('sav-compound') === '1',
     tax: tax === 'favored' || tax === 'free' ? tax : 'normal',
+    auto: !!(document.getElementById('sav-auto') as HTMLInputElement | null)?.checked,
+    toLedger: !!(document.getElementById('sav-toledger') as HTMLInputElement | null)?.checked,
   };
 }
 
@@ -1858,6 +1864,11 @@ export function _syncSavingsUi() {
   const f = _readSavings();
   const mw = document.getElementById('sav-monthly-wrap');
   if (mw) mw.hidden = f.kind !== 'installment';
+  const aw = document.getElementById('sav-auto-wrap');
+  if (aw) aw.hidden = f.kind !== 'installment';
+  const amtIn = document.getElementById('asset-amount') as HTMLInputElement | null;
+  const autoOn = isSav && f.kind === 'installment' && f.auto;
+  if (amtIn && !(document.getElementById('asset-link') as HTMLInputElement | null)?.checked) amtIn.disabled = autoOn;
   const amtLabel = document.getElementById('asset-amount')?.previousElementSibling;
   if (amtLabel) amtLabel.textContent = isSav && f.kind === 'installment' ? '지금까지 모은 돈 (원)' : '금액 (원)';
   const pv = document.getElementById('sav-preview');
@@ -1931,11 +1942,13 @@ export function saveAsset() {
   const prev = _editAssetId ? state.assets.find(a => a.id === _editAssetId) : null;
   const asset = { ...(prev || {}), id: _editAssetId || uid(), name, amount, type, purpose, memo };
   delete asset.link;
-  for (const k of ['savKind', 'start', 'monthly', 'compound', 'taxKind'] as const) delete asset[k];
+  for (const k of ['savKind', 'start', 'monthly', 'compound', 'taxKind', 'autoPaid', 'toLedger'] as const) delete asset[k];
   if (sav?.kind) {
     Object.assign(asset, { savKind: sav.kind, rate: sav.rate, start: sav.start, maturity: sav.maturity, taxKind: sav.tax });
     if (sav.compound) asset.compound = true;
     if (savInst) asset.monthly = sav.monthly;
+    if (savInst && sav.auto) asset.autoPaid = true;
+    if (sav.toLedger) asset.toLedger = true;
   }
 
   if (_editAssetId) {

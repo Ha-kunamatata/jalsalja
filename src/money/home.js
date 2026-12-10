@@ -18,6 +18,8 @@ import { isBalanceHidden, applyBalanceVisibility } from '../balanceMask';
 import { unusualPayments } from '../insights';
 import { fixedMatcher } from '../spendModel';
 import { getLedgerDay, getLedgerMonth, getMonthCashflow } from './ledgerData';
+import { cardTaxSpend, cardTaxDeduction } from '../cardTax';
+import { getCards } from '../forecast';
 
 // ════════════════════════════════════════════════════════
 // 홈
@@ -176,6 +178,13 @@ export function renderHome() {
     );
     if (endingHalbu.length > 0) {
       chips += `<span class="info-chip success" data-chip="halbu" style="cursor:pointer">${icon('check', 15)} 할부 ${endingHalbu.length}건 종료 임박</span>`;
+    }
+    // 11, 12월: 올해 카드 공제가 얼마쯤인지 (총급여를 넣은 사람만)
+    const tm = today().getMonth();
+    if ((tm === 10 || tm === 11) && Number(state.taxPay) > 0 && getCards().length) {
+      const tk = dateKey(today());
+      const tr = cardTaxDeduction(state.taxPay, cardTaxSpend(state.ledgerData, state.entries, getCards(), today().getFullYear(), tk, state.taxPay));
+      chips += `<span class="info-chip" data-chip="tax" style="cursor:pointer">${icon('card', 15)} ${tr.toThreshold > 0 ? `카드 공제 문턱까지 ${fmtShort(tr.toThreshold)}` : `카드 공제 ${fmtShort(tr.deduction)}`}</span>`;
     }
     if (monthlyIncome > 0) {
       // 남는 돈과 같은 기준 (고정 항목, 카드, 가계부 수입과 지출)

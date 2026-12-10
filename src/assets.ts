@@ -279,6 +279,12 @@ export function syncPeerAssets(assets: Asset[] | null | undefined, ledger: Ledge
     const target = want.get(a.id) || 0;
     const applied = Number(a.peerApplied) || 0;
     if (target === applied) continue;
+    // 낸 돈으로 금액을 맞추는 적금은 저축 기록으로 또 더하지 않는다 (적어 둔 몫만 기억)
+    if (a.autoPaid && a.savKind === 'installment') {
+      if (target) a.peerApplied = target; else delete a.peerApplied;
+      changed = true;
+      continue;
+    }
     a.amount = (Number(a.amount) || 0) + (target - applied);
     if (target) a.peerApplied = target; else delete a.peerApplied;
     changed = true;

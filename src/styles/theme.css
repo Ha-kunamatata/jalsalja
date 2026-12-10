@@ -1207,6 +1207,7 @@ body[data-theme] .ar-open { width: 100%; margin-top: 10px; min-height: 46px; fon
 .sav-fields { display: grid; gap: 10px; margin-bottom: 12px; padding: 12px; border-radius: 12px; background: var(--c-surface2); }
 .sav-fields[hidden], #sav-monthly-wrap[hidden] { display: none; }
 .sav-fields .form-row { margin: 0; }
+.sav-fields .sav-tg[hidden] { display: none; }
 .sav-preview { font-size: var(--fs-caption); line-height: 1.5; color: var(--c-text2); }
 .sav-preview b { color: var(--c-text); font-variant-numeric: tabular-nums; }
 .sav-preview small { display: block; font-size: var(--fs-micro); color: var(--c-text3); }
