@@ -36,7 +36,8 @@ export function getTotalAssets(assets: Asset[] | null | undefined): number {
 
 export function getUsableMoney(assets: Asset[] | null | undefined): number {
   return (assets || [])
-    .filter((a) => !['비상금', '투자금'].includes(a.purpose))
+    // 부동산(전세금, 집)은 당장 꺼내 쓸 수 없다
+    .filter((a) => !['비상금', '투자금'].includes(a.purpose) && a.type !== 'real_estate')
     .reduce((s, a) => s + a.amount, 0);
 }
 

@@ -92,6 +92,10 @@ export interface Asset {
   link?: 'ledger';
   /** 가계부 이체, 저축 기록(peer)으로 이 자산에 이미 더한 돈 (syncPeerAssets 가 쓴다) */
   peerApplied?: number;
+  /** 금액이 바뀐 기록 {날짜, 금액} (assetHistory.ts, 최근 60개) */
+  history?: { d: string; v: number }[];
+  /** 내가 금액을 마지막으로 확인한 날 'YYYY-MM-DD' */
+  checkedAt?: string;
 }
 
 /** 저축 목표 */

@@ -156,11 +156,12 @@ import {
   sendAIChatMessage,
   // New functions
   openAssetForm,
+  _pickAssetType,
+  _touchAssetPurpose,
   linkLedgerAsset,
   _syncAssetLinkUi,
   _syncSavingsUi,
   saveAsset,
-  deleteAsset,
   openBudgetEditor,
   saveBudgetItem,
   changeBudgetMonth,
@@ -1594,15 +1595,33 @@ document.getElementById('btn-asset-cancel')?.addEventListener('click', () => clo
 document.getElementById('asset-form-sheet')?.addEventListener('click', (e) => closeSheetOutside(e, 'asset-form-sheet'));
 
 document.getElementById('assets-page-content')?.addEventListener('click', (e) => {
-  const editBtn = e.target.closest('.asset-edit-btn');
-  const delBtn  = e.target.closest('.asset-del-btn');
-  if (editBtn?.dataset.id) openAssetForm(editBtn.dataset.id);
-  if (delBtn?.dataset.id)  deleteAsset(delBtn.dataset.id);
+  const open = e.target.closest('[data-asset-open]');
+  if (open) { void import('./money/assetSheet').then((m) => m.openAssetDetail(open.dataset.assetOpen)); return; }
+  if (e.target.closest('[data-asset-bulk]')) { void import('./money/assetSheet').then((m) => m.openAssetBulk()); return; }
+  const add = e.target.closest('[data-asset-new]');
+  if (add) { openAssetForm(null, add.dataset.assetNew || undefined); return; }
   if (e.target.closest('[data-nw-loans]')) navigate('loans');
   const link = e.target.closest('[data-asset-link]');
   if (link) linkLedgerAsset(link.dataset.assetLink === 'new' ? null : link.dataset.assetLink);
 });
 document.getElementById('asset-link')?.addEventListener('change', _syncAssetLinkUi);
+document.getElementById('asset-purpose')?.addEventListener('change', _touchAssetPurpose);
+const assetTiles = document.getElementById('asset-type-tiles');
+assetTiles?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-type]');
+  if (b?.dataset.type) _pickAssetType(b.dataset.type);
+});
+// 라디오 묶음: 화살표로 옮긴다
+assetTiles?.addEventListener('keydown', (e) => {
+  const keys: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+  if (!(e.key in keys)) return;
+  const tiles = [...assetTiles.querySelectorAll<HTMLElement>('[data-type]')];
+  const i = tiles.findIndex((t) => t.classList.contains('on'));
+  const next = tiles[(i + keys[e.key] + tiles.length) % tiles.length];
+  e.preventDefault();
+  _pickAssetType(next.dataset.type!);
+  next.focus();
+});
 for (const id of ['asset-type', 'asset-amount', 'sav-kind', 'sav-rate', 'sav-start', 'sav-maturity', 'sav-monthly', 'sav-compound', 'sav-tax', 'sav-auto', 'sav-toledger']) {
   document.getElementById(id)?.addEventListener('input', _syncSavingsUi);
   document.getElementById(id)?.addEventListener('change', _syncSavingsUi);

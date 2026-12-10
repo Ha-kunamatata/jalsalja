@@ -6,6 +6,7 @@ import { effectiveDay, fixedRowsForDate, ledgerFloorYm, thisStartMonth } from '.
 import { settledNote } from './money/ledgerList';
 import { cardPerf } from './cardPerf';
 import { savingsCalc } from './savings';
+import { suggestPurpose, markChecked } from './assetHistory';
 import { INCOME_CATS, EXPENSE_CATS, LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES, LEDGER_CAT_COLORS } from './config';
 import { uid, today, dateKey, keyDate, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
 import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehold, leaveHousehold, getCurrentHouseholdCode } from './cloud';
@@ -1800,8 +1801,40 @@ export async function sendAIChatMessage() {
 // ════════════════════════════════════════════════════════
 let _editAssetId = null;
 
-export function openAssetForm(id) {
+const ASSET_NAME_EX: Record<string, string> = { bank: '예: 국민은행 통장', savings: '예: 청년도약계좌', investment: '예: 증권 계좌', cash: '예: 집에 둔 현금', crypto: '예: 거래소 지갑', real_estate: '예: 전세 보증금', other: '예: 빌려준 돈' };
+let _assetPurposeTouched = false;
+
+/** 자산 폼: 유형 타일을 고르면 숨은 select 를 맞추고, 새 자산이면 용도도 골라 준다 */
+export function _pickAssetType(type: string, fromUser = true) {
+  const sel = document.getElementById('asset-type') as HTMLSelectElement | null;
+  if (!sel || !ASSET_TYPES[type]) return;
+  sel.value = type;
+  document.querySelectorAll<HTMLElement>('#asset-type-tiles [data-type]').forEach((b) => {
+    const on = b.dataset.type === type;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', String(on));
+    b.tabIndex = on ? 0 : -1;
+  });
+  const nameEl = document.getElementById('asset-name') as HTMLInputElement | null;
+  if (nameEl) nameEl.placeholder = ASSET_NAME_EX[type] || ASSET_NAME_EX.other;
+  const hint = document.getElementById('asset-purpose-hint');
+  if (!_editAssetId && !_assetPurposeTouched) {
+    const p = suggestPurpose(type);
+    const pEl = document.getElementById('asset-purpose') as HTMLSelectElement | null;
+    if (pEl) pEl.value = p;
+    if (hint) hint.textContent = fromUser ? `${ASSET_TYPES[type].label}에 맞춰 골랐어요` : '';
+  } else if (hint) hint.textContent = '';
+  _syncSavingsUi();
+}
+export function _touchAssetPurpose() {
+  _assetPurposeTouched = true;
+  const hint = document.getElementById('asset-purpose-hint');
+  if (hint) hint.textContent = '';
+}
+
+export function openAssetForm(id, presetType?: string) {
   _editAssetId = id || null;
+  _assetPurposeTouched = false;
   const asset = id ? (state.assets || []).find(a => a.id === id) : null;
 
   document.getElementById('asset-form-title').textContent = asset ? '자산 수정' : '자산 추가';
@@ -1812,13 +1845,12 @@ export function openAssetForm(id) {
   if (linkEl) linkEl.checked = asset?.link === 'ledger';
   _syncAssetLinkUi();
 
-  // 타입 선택
-  const typeEl = document.getElementById('asset-type');
-  if (typeEl) typeEl.value = asset?.type || 'bank';
-
-  // 용도 선택
+  // 용도 선택 (새 자산이면 유형에 맞춰 _pickAssetType 이 고른다)
   const purposeEl = document.getElementById('asset-purpose');
   if (purposeEl) purposeEl.value = asset?.purpose || '자유';
+
+  // 유형 선택
+  _pickAssetType(asset?.type || (presetType && ASSET_TYPES[presetType] ? presetType : 'bank'), false);
 
   // 적금/예금 만기 계산 칸
   const sv = (id: string) => document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
@@ -1837,7 +1869,11 @@ export function openAssetForm(id) {
   _syncSavingsUi();
 
   openSheet('asset-form-sheet');
-  setTimeout(() => document.getElementById('asset-name')?.focus(), 80);
+  // 유형을 이미 골랐거나 고치는 중이면 이름부터, 아니면 유형부터
+  setTimeout(() => {
+    const el = asset || presetType ? document.getElementById('asset-name') : document.querySelector<HTMLElement>('#asset-type-tiles .on');
+    el?.focus();
+  }, 80);
 }
 
 /** 적금/예금 칸: 유형이 적금/예금일 때만 보이고, 고를 때마다 만기 수령액을 미리 보여 준다 */
@@ -1957,6 +1993,8 @@ export function saveAsset() {
     state.assets.push(asset);
   }
   if (linkOn) setLedgerLink(state.assets, asset.id);
+  // 직접 적은 금액은 '확인한 금액'으로 기록한다 (자세히 보기의 금액 흐름)
+  else if (!asset.autoPaid) markChecked(asset, dateKey(today()), amount);
 
   save();
   closeSheet('asset-form-sheet');

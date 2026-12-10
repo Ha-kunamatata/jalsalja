@@ -1208,39 +1208,44 @@
   <div class="sheet-panel">
     <div class="sheet-handle"></div>
     <div class="sheet-title" id="asset-form-title">자산 추가</div>
+    <div class="form-label" id="asset-type-l">어떤 자산인가요?</div>
+    <div class="asset-type-tiles" id="asset-type-tiles" role="radiogroup" aria-labelledby="asset-type-l">
+      <button type="button" role="radio" data-type="bank">은행 통장</button>
+      <button type="button" role="radio" data-type="savings">적금/예금</button>
+      <button type="button" role="radio" data-type="investment">주식/ETF</button>
+      <button type="button" role="radio" data-type="cash">현금</button>
+      <button type="button" role="radio" data-type="crypto">가상화폐</button>
+      <button type="button" role="radio" data-type="real_estate">부동산</button>
+      <button type="button" role="radio" data-type="other">기타</button>
+    </div>
+    <select class="form-select" id="asset-type" hidden aria-hidden="true" tabindex="-1">
+      <option value="bank">은행 통장</option>
+      <option value="savings">적금/예금</option>
+      <option value="investment">주식/ETF</option>
+      <option value="cash">현금</option>
+      <option value="crypto">가상화폐</option>
+      <option value="real_estate">부동산</option>
+      <option value="other">기타</option>
+    </select>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
       <div>
-        <div class="form-label">자산명</div>
+        <div class="form-label">이름</div>
         <input class="form-input" id="asset-name" placeholder="예: 국민은행 통장">
       </div>
       <div>
-        <div class="form-label">금액 (원)</div>
+        <div class="form-label">지금 금액 (원)</div>
         <input class="form-input" id="asset-amount" type="number" placeholder="0" inputmode="numeric">
       </div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
-      <div>
-        <div class="form-label">자산 유형</div>
-        <select class="form-select" id="asset-type">
-          <option value="bank">은행 통장</option>
-          <option value="savings">적금/예금</option>
-          <option value="investment">주식/ETF</option>
-          <option value="cash">현금</option>
-          <option value="crypto">가상화폐</option>
-          <option value="real_estate">부동산</option>
-          <option value="other">기타</option>
-        </select>
-      </div>
-      <div>
-        <div class="form-label">용도</div>
-        <select class="form-select" id="asset-purpose">
-          <option value="생활비">생활비</option>
-          <option value="비상금">비상금</option>
-          <option value="투자금">투자금</option>
-          <option value="저축">저축</option>
-          <option value="자유">자유</option>
-        </select>
-      </div>
+    <div style="margin-bottom:12px">
+      <div class="form-label">용도 <small class="asset-purpose-hint" id="asset-purpose-hint"></small></div>
+      <select class="form-select" id="asset-purpose">
+        <option value="생활비">생활비</option>
+        <option value="비상금">비상금</option>
+        <option value="투자금">투자금</option>
+        <option value="저축">저축</option>
+        <option value="자유">자유</option>
+      </select>
     </div>
     <div class="sav-fields" id="asset-sav" hidden>
       <div class="form-row">
