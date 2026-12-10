@@ -83,11 +83,19 @@ export interface Asset {
   compound?: boolean;
   /** 적금/예금: 이자 세금 (없으면 일반과세) */
   taxKind?: 'normal' | 'favored' | 'free';
+  /** 적금: 금액을 가입일부터 오늘까지 낸 돈으로 알아서 맞춘다 (syncSavingsAssets) */
+  autoPaid?: boolean;
+  /** 적금/예금: 만기에 가계부 통장으로 받는다. 잔고 예측에 만기 수령액을 넣는다 */
+  toLedger?: boolean;
   memo?: string;
   /** 'ledger': 가계부 잔고와 연결된 통장. 금액이 잔고를 따라간다 (하나만) */
   link?: 'ledger';
   /** 가계부 이체, 저축 기록(peer)으로 이 자산에 이미 더한 돈 (syncPeerAssets 가 쓴다) */
   peerApplied?: number;
+  /** 금액이 바뀐 기록 {날짜, 금액} (assetHistory.ts, 최근 60개) */
+  history?: { d: string; v: number }[];
+  /** 내가 금액을 마지막으로 확인한 날 'YYYY-MM-DD' */
+  checkedAt?: string;
 }
 
 /** 저축 목표 */

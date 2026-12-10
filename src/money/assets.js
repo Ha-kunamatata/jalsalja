@@ -4,11 +4,11 @@
 import { icon } from './icons';
 import { ASSET_TYPES, PURPOSE_COLORS, getTotalAssets, getUsableMoney, getAssetsByPurpose, liquidAssets, ledgerAsset, syncLinkedAsset, splitAdvice, monthlyFixedExpense, runway, negativeAssets, upsertNetWorth, netWorthSeries } from '../assets';
 import { loanStatus } from '../loans';
-import { assetSavings } from '../savings';
+import { assetSavings, syncSavingsAssets } from '../savings';
+import { groupAssets, assetChange, staleDays, isAutoAsset, netWorthChange, trackAssetHistory } from '../assetHistory';
 import { getSpendModel } from '../forecast';
 import { today, fmtShort, escapeHtml, josa, dateKey } from '../utils';
 import { state } from '../state';
-import { emptyState } from '../emptyState';
 
 // 자산 탭
 // ════════════════════════════════════════════════════════
@@ -19,81 +19,58 @@ export function renderAssets() {
   const assets = state.assets || [];
   // 가계부 통장은 가계부 잔고를 그대로 따라간다
   syncLinkedAsset(assets, state.balance);
+  syncSavingsAssets(assets, dateKey(today()));
+  trackAssetHistory(assets, dateKey(today()));
   const linked = ledgerAsset(assets);
   const total = getTotalAssets(assets);
   const usable = getUsableMoney(assets);
   const byPurpose = getAssetsByPurpose(assets);
 
-  // Purpose donut SVG
-  const purposes = Object.entries(byPurpose).sort((a, b) => b[1] - a[1]);
-  let donutSvg = '';
-  const R = 40, CX = 48, CY = 48;
-  if (purposes.length > 0 && total > 0) {
-    let angle = -Math.PI / 2;
-    purposes.forEach(([purpose, amt]) => {
-      const pct = amt / total;
-      const a = pct * 2 * Math.PI;
-      const x1 = CX + R * Math.cos(angle);
-      const y1 = CY + R * Math.sin(angle);
-      const x2 = CX + R * Math.cos(angle + a);
-      const y2 = CY + R * Math.sin(angle + a);
-      const large = a > Math.PI ? 1 : 0;
-      const col = PURPOSE_COLORS[purpose] || 'var(--k5t)';
-      donutSvg += `<path d="M${CX},${CY} L${x1.toFixed(1)},${y1.toFixed(1)} A${R},${R} 0 ${large},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${col}" opacity="0.88"/>`;
-      angle += a;
-    });
-    donutSvg += `<circle cx="${CX}" cy="${CY}" r="24" fill="var(--bg2)"/>`;
-    donutSvg += `<text x="${CX}" y="${CY + 4}" fill="var(--text)" font-size="9" text-anchor="middle" font-family="Pretendard Variable,Pretendard,sans-serif" font-weight="700">${fmtShort(total)}</text>`;
-  }
+  // 용도별 비율 막대
+  const purposes = Object.entries(byPurpose).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const posTotal = purposes.reduce((s, [, v]) => s + v, 0);
+  const purposeBar = purposes.length && posTotal > 0 ? `
+    <div class="ah-mix">
+      <div class="ah-bar" role="img" aria-label="${purposes.map(([p, v]) => `${p} ${Math.round((v / posTotal) * 100)}%`).join(', ')}">${purposes.map(([p, v]) => `<i style="flex:${v};background:${PURPOSE_COLORS[p] || 'var(--k5t)'}"></i>`).join('')}</div>
+      <div class="ah-legend">${purposes.map(([p, v]) => `<span><i style="background:${PURPOSE_COLORS[p] || 'var(--k5t)'}"></i>${escapeHtml(p)} <b>${Math.round((v / posTotal) * 100)}%</b></span>`).join('')}</div>
+    </div>` : '';
 
-  const purposeLegend = purposes.map(([p, amt]) => {
-    const col = PURPOSE_COLORS[p] || 'var(--k5t)';
-    return `<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text2)">
-      <span style="width:8px;height:8px;border-radius:50%;background:${col};flex-shrink:0"></span>
-      <span>${escapeHtml(p)}</span>
-      <span style="margin-left:auto;font-family:var(--mono);font-weight:700">${fmtShort(amt)}</span>
-    </div>`;
-  }).join('');
-
-  // Asset list
   const todayKey = dateKey(today());
-  const savLine = (a) => {
+  const groups = groupAssets(assets);
+  const staleList = assets.filter((a) => staleDays(a, todayKey) != null);
+  const manualCount = assets.filter((a) => !isAutoAsset(a)).length;
+  const meta = (a) => {
+    const bits = [];
     const r = assetSavings(a, todayKey);
-    if (!r) return '';
-    const when = r.daysLeft > 0 ? `만기 D-${r.daysLeft}` : r.daysLeft === 0 ? '오늘 만기' : '만기 지남';
-    const paid = r.paidSoFar != null && r.daysLeft > 0 && Math.abs(r.paidSoFar - (Number(a.amount) || 0)) >= (a.monthly || 0)
-      ? `<div class="asset-sav-note">지금쯤 낸 돈은 ${fmtShort(r.paidSoFar)}이에요. 금액을 맞춰 두면 순자산이 정확해져요</div>` : '';
-    return `<div class="asset-sav"><b>${when}</b>, 세후 ${fmtShort(r.payout)} 받아요 <span>(이자 ${fmtShort(r.interest - r.tax)})</span></div>${paid}`;
+    if (r) bits.push(r.daysLeft > 0 ? `만기 D-${r.daysLeft}` : r.daysLeft === 0 ? '오늘 만기' : '만기 지남');
+    if (a.link === 'ledger') bits.push('가계부 연동');
+    else if (isAutoAsset(a)) bits.push('매달 자동');
+    const st = staleDays(a, todayKey);
+    return `${bits.length ? `<span class="ar-meta">${bits.join(', ')}</span>` : ''}${st != null ? `<span class="ar-stale">${st >= 365 ? `${Math.floor(st / 365)}년` : st >= 60 ? `${Math.round(st / 30)}달` : `${st}일`} 전 금액</span>` : ''}`;
   };
-  const assetItems = assets.map(a => {
-    const typeInfo = ASSET_TYPES[a.type] || ASSET_TYPES.other;
+  const row = (a, typeLabel = '') => {
     const col = PURPOSE_COLORS[a.purpose] || 'var(--k5t)';
-    return `
-      <div class="asset-card">
-        <div class="asset-icon cat-ic ${ASSET_TONE[a.type] || 'k5'}">${icon(ASSET_ICON[a.type] || 'box', 19)}</div>
-        <div class="asset-info">
-          <div class="asset-name">${escapeHtml(a.name)}${a.link === 'ledger' ? '<span class="asset-link-tag">가계부 연동</span>' : ''}</div>
-          <div style="display:flex;gap:6px;align-items:center;margin-top:3px">
-            <span class="purpose-tag" style="background:color-mix(in srgb, ${col} 14%, transparent);color:color-mix(in srgb, ${col} 65%, var(--c-text, var(--text)));border-color:transparent">${escapeHtml(a.purpose)}</span>
-            <span style="font-size:11px;color:var(--text3)">${escapeHtml(typeInfo.label)}</span>
-          </div>
-          ${a.link === 'ledger' ? '<div class="asset-link-note">가계부 잔고가 바뀌면 같이 바뀌어요</div>' : ''}
-          ${savLine(a)}
-          ${a.memo ? `<div style="font-size:11px;color:var(--text3);margin-top:3px">${escapeHtml(a.memo)}</div>` : ''}
-        </div>
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-          <span class="asset-amount">${fmtShort(a.amount)}</span>
-          <div style="display:flex;gap:4px">
-            <button class="icon-btn edit asset-edit-btn" data-id="${a.id}">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4z"/></svg>
-            </button>
-            <button class="icon-btn del asset-del-btn" data-id="${a.id}">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
-            </button>
-          </div>
-        </div>
-      </div>`;
-  }).join('');
+    const ch = assetChange(a, todayKey);
+    return `<button type="button" class="asset-row" data-asset-open="${escapeHtml(a.id)}">
+      <span class="asset-icon cat-ic ${ASSET_TONE[a.type] || 'k5'}">${icon(ASSET_ICON[a.type] || 'box', 19)}</span>
+      <span class="ar-main">
+        <span class="ar-name">${escapeHtml(a.name)}</span>
+        <span class="ar-sub"><span class="purpose-dot" style="background:${col}"></span>${typeLabel ? `${escapeHtml(typeLabel)}, ` : ''}${escapeHtml(a.purpose)}${meta(a)}</span>
+      </span>
+      <span class="ar-right">
+        <b class="ar-amt bal-amt">${(Number(a.amount) || 0) < 0 ? '−' : ''}${fmtShort(Math.abs(Number(a.amount) || 0))}</b>
+        ${ch && ch.delta ? `<small class="ar-ch ${ch.delta > 0 ? 'pos' : 'neg'} bal-amt">${ch.delta > 0 ? '+' : '−'}${fmtShort(Math.abs(ch.delta))}</small>` : ''}
+      </span>
+      <span class="ar-chev">${icon('chev', 16)}</span>
+    </button>`;
+  };
+  // 유형마다 하나씩뿐이면 묶음 제목 없이 한 줄로 늘어놓고 유형을 줄 안에 적는다
+  const flat = groups.every((g) => g.items.length === 1);
+  const listHtml = flat ? `<div class="ag-rows">${groups.map((g) => row(g.items[0], g.label)).join('')}</div>` : groups.map((g) => `
+    <section class="ag">
+      <h3 class="ag-head"><span>${escapeHtml(g.label)}<small>${g.items.length}</small></span><b class="bal-amt">${g.total < 0 ? '−' : ''}${fmtShort(Math.abs(g.total))}</b></h3>
+      <div class="ag-rows">${g.items.map((a) => row(a)).join('')}</div>
+    </section>`).join('');
 
   // 순자산 = 자산 − 대출 남은 원금
   const now = today();
@@ -101,19 +78,21 @@ export function renderAssets() {
   const debt = loanList.reduce((sum, l) => sum + loanStatus(l, now).balance, 0);
   const net = total - debt;
   const hasDebt = debt > 0;
+  const ym = now.getFullYear() * 100 + (now.getMonth() + 1);
 
   // 순자산 히스토리 스냅샷 저장 (자산과 부채를 따로 적어 둔다)
   if (assets.length > 0 || hasDebt) {
-    const ym2 = now.getFullYear() * 100 + (now.getMonth() + 1);
-    state.netWorthHistory = upsertNetWorth(state.netWorthHistory, ym2, total, debt);
+    state.netWorthHistory = upsertNetWorth(state.netWorthHistory, ym, total, debt);
   }
 
   // 순자산 히스토리 미니 차트
   // 대출을 빼기 전 기록은 그달 대출 잔액을 추정해 뺀다
-  const history = netWorthSeries(state.netWorthHistory, loanList, now).slice(-12).map(h => ({ ym: h.ym, total: h.net, estimated: h.estimated }));
+  const series = netWorthSeries(state.netWorthHistory, loanList, now);
+  const nwCh = netWorthChange(series, ym);
+  const history = series.slice(-12).map(h => ({ ym: h.ym, total: h.net, estimated: h.estimated }));
   let historyChart = '';
   if (history.length >= 2) {
-    const W = 280, H = 60;
+    const W = 280, H = 52;
     const minV = Math.min(...history.map(h => h.total));
     const maxV = Math.max(...history.map(h => h.total));
     const range = Math.max(maxV - minV, 1);
@@ -127,68 +106,59 @@ export function renderAssets() {
     const trend = history[history.length-1].total - history[0].total;
     const trendColor = trend >= 0 ? 'var(--c-pos)' : 'var(--c-neg)';
     historyChart = `
-      <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.06)">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-          <span style="font-size:var(--fs-micro);font-weight:700;color:var(--text3)">${history.length}개월 순자산 추이</span>
-          <span style="font-size:var(--fs-micro);font-weight:700;color:${trendColor}">${trend >= 0 ? '▲' : '▼'} ${fmtShort(Math.abs(trend))}</span>
-        </div>
-        <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="width:100%;overflow:visible">
+      <div class="ah-chart">
+        <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="${history.length}개월 순자산 흐름, ${trend >= 0 ? '늘었어요' : '줄었어요'}">
           <defs>
             <linearGradient id="nwGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="${trendColor}" stop-opacity="0.3"/>
+              <stop offset="0%" stop-color="${trendColor}" stop-opacity="0.28"/>
               <stop offset="100%" stop-color="${trendColor}" stop-opacity="0"/>
             </linearGradient>
           </defs>
           <path d="${areaD}" fill="url(#nwGrad)"/>
-          <path d="${lineD}" fill="none" stroke="${trendColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="${pts[pts.length-1][0]}" cy="${pts[pts.length-1][1]}" r="3" fill="${trendColor}"/>
+          <path d="${lineD}" fill="none" stroke="${trendColor}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-top:2px">
-          <span>${Math.floor(history[0].ym / 100)}/${history[0].ym % 100}월</span>
-          <span>${Math.floor(history[history.length-1].ym / 100)}/${history[history.length-1].ym % 100}월</span>
-        </div>
+        <div class="ah-axis"><span>${history[0].ym % 100}월</span><span>${history.length}개월 ${trend >= 0 ? '+' : '−'}${fmtShort(Math.abs(trend))}</span><span>이번 달</span></div>
         ${hasDebt && history.some(h => h.estimated) ? '<div class="nw-note">대출을 넣기 전 달은 상환 일정으로 남은 원금을 추정해 뺐어요</div>' : ''}
       </div>`;
   }
 
+  const emptyHtml = `<div class="card asset-start">
+      <div class="as-title">어떤 자산부터 넣을까요?</div>
+      <p class="as-sub">통장, 적금, 주식을 넣으면 순자산과 한 달 변화를 알아서 계산해 드려요.</p>
+      <div class="as-tiles">${Object.entries(ASSET_TYPES).map(([k, t]) => `<button type="button" class="as-tile" data-asset-new="${k}"><span class="asset-icon cat-ic ${ASSET_TONE[k] || 'k5'}">${icon(ASSET_ICON[k] || 'box', 20)}</span>${escapeHtml(t.label)}</button>`).join('')}</div>
+    </div>`;
+
   container.innerHTML = `
-    <div class="card" style="margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">
-        <div>
-          <div style="font-size:var(--fs-micro);font-weight:700;color:var(--text3);letter-spacing:1px">${hasDebt ? '순자산' : '총 자산'}</div>
-          <div style="font-family:var(--mono);font-size:var(--fs-display);font-weight:800;color:var(--text)">${net < 0 ? '\u2212' : ''}${fmtShort(Math.abs(net))}</div>
-        </div>
-        <div style="text-align:right">
-          <div style="font-size:11px;color:var(--text3)">사용 가능</div>
-          <div class="bal-amt" style="font-family:var(--mono);font-size:var(--fs-heading);font-weight:700;color:var(--accent2)">${fmtShort(usable)}</div>
-        </div>
+    ${assets.length || hasDebt ? `<div class="card asset-hero">
+      <div class="ah-top">
+        <div class="ah-label">${hasDebt ? '순자산' : '총 자산'}</div>
+        <div class="ah-net bal-amt">${net < 0 ? '−' : ''}${fmtShort(Math.abs(net))}</div>
+        ${nwCh && nwCh.delta ? `<div class="ah-ch ${nwCh.delta > 0 ? 'pos' : 'neg'}">${nwCh.prevYm % 100}월보다 <b class="bal-amt">${nwCh.delta > 0 ? '+' : '−'}${fmtShort(Math.abs(nwCh.delta))}</b></div>` : ''}
       </div>
       ${hasDebt ? `<div class="nw-lines">
-        <div class="nw-line"><span>자산</span><b>${fmtShort(total)}</b></div>
-        <button type="button" class="nw-line nw-debt" data-nw-loans><span>부채 <small>대출 남은 원금</small></span><b>\u2212${fmtShort(debt)}</b></button>
+        <div class="nw-line"><span>자산</span><b class="bal-amt">${fmtShort(total)}</b></div>
+        <button type="button" class="nw-line nw-debt" data-nw-loans><span>부채 <small>대출 남은 원금</small></span><b class="bal-amt">−${fmtShort(debt)}</b></button>
       </div>` : ''}
+      ${assets.length ? `<div class="ah-usable"><span>바로 쓸 수 있는 돈 <small>비상금과 투자금, 부동산 빼고</small></span><b class="bal-amt">${fmtShort(usable)}</b></div>` : ''}
       ${_doubleDebtHint(assets, hasDebt)}
-      ${purposes.length > 0 ? `
-      <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-        <svg width="96" height="96" viewBox="0 0 96 96" style="flex-shrink:0">${donutSvg}</svg>
-        <div style="flex:1;display:flex;flex-direction:column;gap:6px;min-width:140px">${purposeLegend}</div>
-      </div>` : ''}
+      ${purposeBar}
       ${historyChart}
-    </div>
+      ${staleList.length ? `<button type="button" class="ah-stale" data-asset-bulk>${icon('clock', 16)}<span><b>금액을 확인할 자산 ${staleList.length}개</b><small>${escapeHtml(staleList.slice(0, 2).map((a) => a.name).join(', '))}${staleList.length > 2 ? ` 외 ${staleList.length - 2}개` : ''}</small></span>${icon('chev', 16)}</button>` : ''}
+    </div>` : ''}
+
+    ${assets.length ? `<div class="card asset-list-card">
+      <div class="al-head">
+        <span class="card-title">내 자산 <small>${assets.length}개</small></span>
+        ${manualCount ? '<button type="button" class="al-bulk" data-asset-bulk>금액 한꺼번에 업데이트</button>' : ''}
+      </div>
+      ${listHtml}
+    </div>` : emptyHtml}
 
     ${_runwayHtml(assets)}
 
     ${_splitHtml(assets)}
 
     ${linked ? '' : _linkSuggestHtml()}
-
-    <div class="card" style="margin-bottom:12px">
-      <div class="card-title">자산 목록</div>
-      ${assets.length === 0 ? `${emptyState({ icon: `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
-          </svg>`, title: '아직 등록한 자산이 없어요', body: '예금, 투자, 부동산 같은 자산을 등록하면 순자산을 추적할 수 있어요' })}` : `<div class="assets-list">${assetItems}</div>`}
-    </div>
-
   `;
 }
 
@@ -277,5 +247,5 @@ function _runwayHtml(assets) {
   </div>`;
 }
 
-const ASSET_ICON = { bank: 'bank', savings: 'coin', investment: 'trend', cash: 'cash', crypto: 'coin', real_estate: 'home', other: 'box' };
-const ASSET_TONE = { bank: 'k1', savings: 'k4', investment: 'k2', cash: 'k0', crypto: 'k0', real_estate: 'k5', other: 'k5' };
+export const ASSET_ICON = { bank: 'bank', savings: 'coin', investment: 'trend', cash: 'cash', crypto: 'coin', real_estate: 'home', other: 'box' };
+export const ASSET_TONE = { bank: 'k1', savings: 'k4', investment: 'k2', cash: 'k0', crypto: 'k0', real_estate: 'k5', other: 'k5' };

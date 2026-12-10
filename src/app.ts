@@ -15,7 +15,7 @@ import './styles/style.css';
 import { isBalanceHidden, setBalanceHidden } from './balanceMask';
 import { initHealth, onHealthLogin, onHealthLogout, quickWater, openWeightEntry } from './health';
 import { initGrowth, onGrowthLogin, onGrowthLogout } from './growth';
-import { initSpaces, restoreSpace, showProfile } from './space';
+import { initSpaces, restoreSpace, showProfile, setSpace } from './space';
 import { openCardBook } from './card/ui';
 import { initHub, openRecordSheet } from './hubPage';
 import { sharedTextFrom } from './oneLine/payment';
@@ -156,11 +156,12 @@ import {
   sendAIChatMessage,
   // New functions
   openAssetForm,
+  _pickAssetType,
+  _touchAssetPurpose,
   linkLedgerAsset,
   _syncAssetLinkUi,
   _syncSavingsUi,
   saveAsset,
-  deleteAsset,
   openBudgetEditor,
   saveBudgetItem,
   changeBudgetMonth,
@@ -515,6 +516,7 @@ function _markNotifSent(key: string) {
 function _updateNotificationSettingsUI() {
   initWeeklySettings();
   paintWeeklySettings();
+  void import('./spaceNotesView').then((m) => { m.initSpaceNoteSettings(); m.paintSpaceNoteSettings(); });
   const btn = document.getElementById('btn-enable-notifications');
   const sub = document.getElementById('notif-status-sub');
   if (!btn || !sub) return;
@@ -527,14 +529,14 @@ function _updateNotificationSettingsUI() {
 
   if (Notification.permission === 'granted') {
     btn.style.display = 'none';
-    sub.textContent = '알림이 켜져 있어요. 카드 결제일, 대출 상환일, 위험 기준선, 예산, 월급날, 할부 종료를 알려 드려요';
+    sub.textContent = '알림이 켜져 있어요. 카드 결제일, 대출 상환일, 위험 기준선, 예산, 월급날, 예적금 만기, 카드 실적 마감을 알려 드려요';
   } else if (Notification.permission === 'denied') {
     btn.style.display = 'none';
     sub.textContent = '알림이 차단돼 있어요. 브라우저 설정에서 이 사이트의 알림 권한을 허용해 주세요';
   } else {
     btn.style.display = '';
     btn.textContent = '알림 켜기';
-    sub.textContent = '카드 결제일과 대출 상환일 하루 전, 잔고가 위험선에 가까울 때, 예산을 넘었을 때, 월급날 하루 전에 알려 드려요';
+    sub.textContent = '카드 결제일과 대출 상환일 하루 전, 잔고가 위험선에 가까울 때, 예산을 넘었을 때, 월급날 하루 전, 예적금 만기와 카드 실적 마감 전에 알려 드려요';
   }
 }
 
@@ -609,6 +611,7 @@ async function _checkNotifications() {
   void saveSchedule(plan);
   // 주간 잘살자 한 문장: 다음 보낼 날 몫을 적고, 때가 지났는데 못 보냈으면 지금 보낸다
   void refreshWeeklyNote();
+  void import('./spaceNotesView').then((m) => m.refreshSpaceNotes());
 
   // 2. 예산 초과 경고 (80% 이상 소진 카테고리)
   const budget = getMonthBudget(state.budgets || {}, now.getFullYear(), now.getMonth());
@@ -741,6 +744,10 @@ function _runLaunchAction() {
     else if (action === 'weight') openWeightEntry();
     else if (action === 'forecast') navigate('forecast');
     else if (action === 'loans') navigate('loans');
+    else if (action === 'assets') navigate('assets');
+    else if (action === 'cards') { navigate('entries'); setTimeout(() => (document.querySelector('[data-entries-tab="cards"]') as HTMLElement | null)?.click(), 100); }
+    else if (action === 'health') setSpace('health');
+    else if (action === 'growth') setSpace('growth');
     else if (action === 'share') openRecordSheet(_sharedText || '');
     else if (action === 'weekly') openWeekly(_launchWeek);
     else if (action === 'card-book') { showProfile(); openCardBook(); }
@@ -1588,16 +1595,34 @@ document.getElementById('btn-asset-cancel')?.addEventListener('click', () => clo
 document.getElementById('asset-form-sheet')?.addEventListener('click', (e) => closeSheetOutside(e, 'asset-form-sheet'));
 
 document.getElementById('assets-page-content')?.addEventListener('click', (e) => {
-  const editBtn = e.target.closest('.asset-edit-btn');
-  const delBtn  = e.target.closest('.asset-del-btn');
-  if (editBtn?.dataset.id) openAssetForm(editBtn.dataset.id);
-  if (delBtn?.dataset.id)  deleteAsset(delBtn.dataset.id);
+  const open = e.target.closest('[data-asset-open]');
+  if (open) { void import('./money/assetSheet').then((m) => m.openAssetDetail(open.dataset.assetOpen)); return; }
+  if (e.target.closest('[data-asset-bulk]')) { void import('./money/assetSheet').then((m) => m.openAssetBulk()); return; }
+  const add = e.target.closest('[data-asset-new]');
+  if (add) { openAssetForm(null, add.dataset.assetNew || undefined); return; }
   if (e.target.closest('[data-nw-loans]')) navigate('loans');
   const link = e.target.closest('[data-asset-link]');
   if (link) linkLedgerAsset(link.dataset.assetLink === 'new' ? null : link.dataset.assetLink);
 });
 document.getElementById('asset-link')?.addEventListener('change', _syncAssetLinkUi);
-for (const id of ['asset-type', 'asset-amount', 'sav-kind', 'sav-rate', 'sav-start', 'sav-maturity', 'sav-monthly', 'sav-compound', 'sav-tax']) {
+document.getElementById('asset-purpose')?.addEventListener('change', _touchAssetPurpose);
+const assetTiles = document.getElementById('asset-type-tiles');
+assetTiles?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-type]');
+  if (b?.dataset.type) _pickAssetType(b.dataset.type);
+});
+// 라디오 묶음: 화살표로 옮긴다
+assetTiles?.addEventListener('keydown', (e) => {
+  const keys: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+  if (!(e.key in keys)) return;
+  const tiles = [...assetTiles.querySelectorAll<HTMLElement>('[data-type]')];
+  const i = tiles.findIndex((t) => t.classList.contains('on'));
+  const next = tiles[(i + keys[e.key] + tiles.length) % tiles.length];
+  e.preventDefault();
+  _pickAssetType(next.dataset.type!);
+  next.focus();
+});
+for (const id of ['asset-type', 'asset-amount', 'sav-kind', 'sav-rate', 'sav-start', 'sav-maturity', 'sav-monthly', 'sav-compound', 'sav-tax', 'sav-auto', 'sav-toledger']) {
   document.getElementById(id)?.addEventListener('input', _syncSavingsUi);
   document.getElementById(id)?.addEventListener('change', _syncSavingsUi);
 }
@@ -1687,6 +1712,11 @@ document.getElementById('home-chips')?.addEventListener('click', (e) => {
   else if (type === 'space') _showSpaceDetailSheet();
   else if (type === 'card') navigate('forecast');
   else if (type === 'loan') navigate('loans');
+  else if (type === 'tax') {
+    navigate('entries');
+    setTimeout(() => (document.querySelector('[data-entries-tab="cards"]') as HTMLElement | null)?.click(), 100);
+    setTimeout(() => document.getElementById('card-tax')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 260);
+  }
   else if (type === 'fixed') {
     navigate('entries');
     setTimeout(() => document.getElementById('fixed-review-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);

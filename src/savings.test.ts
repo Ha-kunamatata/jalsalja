@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { savingsCalc, monthsBetween, withholdTax, assetSavings } from './savings';
+import { savingsCalc, monthsBetween, withholdTax, assetSavings, syncSavingsAssets, maturityInflows } from './savings';
+import { syncPeerAssets } from './assets';
+import type { Asset } from './types';
 
 describe('savingsCalc', () => {
   it('예금 단리 1년', () => {
@@ -68,5 +70,37 @@ describe('assetSavings', () => {
     expect(assetSavings(a, '2025-12-01')!.payout).toBe(10_253_800);
     expect(assetSavings({ ...a, type: 'bank' }, '2025-12-01')).toBeNull();
     expect(assetSavings({ ...a, start: undefined }, '2025-12-01')).toBeNull();
+  });
+});
+
+describe('syncSavingsAssets', () => {
+  it('자동 적금은 낸 돈으로 맞추고, 아닌 건 그대로', () => {
+    const base = { type: 'savings', purpose: '저축', savKind: 'installment' as const, monthly: 100_000, rate: 3, start: '2026-01-10', maturity: '2027-01-10' };
+    const auto = { id: 'a', name: '자동', amount: 0, autoPaid: true, ...base };
+    const hand = { id: 'b', name: '손으로', amount: 50_000, ...base };
+    expect(syncSavingsAssets([auto, hand], '2026-03-09')).toBe(true);
+    expect(auto.amount).toBe(200_000); // 1월, 2월 (3월 10일 전)
+    expect(hand.amount).toBe(50_000);
+    expect(syncSavingsAssets([auto, hand], '2026-03-09')).toBe(false);
+  });
+
+  it('저축 기록(peer)으로 두 번 늘리지 않는다', () => {
+    const a: Asset = { id: 'a', type: 'savings', purpose: '저축', name: '적금', amount: 0, autoPaid: true, savKind: 'installment' as const, monthly: 100_000, rate: 3, start: '2026-01-10', maturity: '2027-01-10' };
+    const ledger = { '2026-01-10': [{ id: '1', type: 'expense' as const, category: '저축, 투자', amount: 100_000, peer: 'a' }] };
+    syncSavingsAssets([a], '2026-01-20');
+    syncPeerAssets([a], ledger, '2026-01-20');
+    expect(a.amount).toBe(100_000);
+    expect(a.peerApplied).toBe(100_000);
+  });
+});
+
+describe('maturityInflows', () => {
+  const dep = { id: 'a', type: 'savings', purpose: '저축', name: '정기예금', amount: 10_000_000, rate: 3, savKind: 'deposit' as const, start: '2025-03-01', maturity: '2026-03-01', toLedger: true };
+  it('가계부 통장으로 받는 것만, 받은 기록이 있으면 빼기', () => {
+    expect(maturityInflows([dep], {}, '2025-12-01')).toEqual([{ assetId: 'a', name: '정기예금', date: '2026-03-01', amount: 10_253_800 }]);
+    expect(maturityInflows([{ ...dep, toLedger: false }], {}, '2025-12-01')).toEqual([]);
+    const ledger = { '2026-03-03': [{ type: 'income', amount: 10_253_800 }] };
+    expect(maturityInflows([dep], ledger, '2025-12-01')).toEqual([]);
+    expect(maturityInflows([dep], {}, '2026-03-02')).toEqual([]);
   });
 });

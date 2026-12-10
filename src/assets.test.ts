@@ -44,6 +44,10 @@ describe('getUsableMoney', () => {
     ];
     expect(getUsableMoney(assets)).toBe(300000);
   });
+
+  it('부동산은 바로 쓸 수 없어 뺀다', () => {
+    expect(getUsableMoney([makeAsset({ purpose: '자유', amount: 100 }), makeAsset({ type: 'real_estate', purpose: '자유', amount: 9000 })])).toBe(100);
+  });
 });
 
 describe('runway', () => {
