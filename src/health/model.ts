@@ -103,6 +103,25 @@ export interface DayCondition {
 }
 export const COND_LIMITS = { alcohol: 30, caffeine: 20 };
 
+/** 식사: 그날 먹은 끼니와 단백질 g */
+export const MEALS = ['아침', '점심', '저녁', '간식'] as const;
+export type Meal = typeof MEALS[number];
+export const isMeal = (v: unknown): v is Meal => typeof v === 'string' && (MEALS as readonly string[]).includes(v);
+export interface DayMeals {
+  meals?: Meal[];
+  protein?: number; // 0~400g
+}
+/** 단백질 하루 기록 범위, 버튼 한 번 단위, 목표 범위 (g) */
+export const MEAL_LIMITS = { protein: 400, step: 5, goalMin: 10, goalMax: 400 };
+
+/** 안정시 심박(bpm)과 혈압(mmHg). 혈압은 수축기와 이완기를 함께 적는다 */
+export interface DayVitals {
+  hr?: number;
+  sys?: number;
+  dia?: number;
+}
+export const VITAL_LIMITS = { hrMin: 30, hrMax: 220, sysMin: 70, sysMax: 250, diaMin: 40, diaMax: 150 };
+
 export interface HealthProfile {
   height: number | null;
   startWeight: number | null;
@@ -112,6 +131,7 @@ export interface HealthProfile {
   waterGoal: number; // 하루 목표 잔 수 (1잔=250ml)
   sleepGoal: number; // 하루 목표 수면 시간
   milestoneStep: number; // 중간 목표 간격 kg
+  proteinGoal: number | null; // 하루 단백질 목표 g (null이면 체중으로 계산)
 }
 
 export interface HealthData {
@@ -134,6 +154,8 @@ export interface HealthData {
   suppLog: Record<string, string[]>; // 날짜 → 그날 챙긴 항목 id
   cardio: Record<string, CardioEntry[]>; // 날짜별 유산소 기록
   condition: Record<string, DayCondition>; // 날짜별 음주, 카페인, 불편한 부위
+  meals: Record<string, DayMeals>; // 날짜별 끼니와 단백질
+  vitals: Record<string, DayVitals>; // 날짜별 안정시 심박과 혈압
   prefs: { onboardingDismissed: boolean; seenBadges: string[] };
 }
 
@@ -143,7 +165,7 @@ export function emptyHealth(): HealthData {
     updatedAt: 0,
     profile: {
       height: null, startWeight: null, startDate: null, goalWeight: null, goalDate: null,
-      waterGoal: 8, sleepGoal: 7, milestoneStep: 2,
+      waterGoal: 8, sleepGoal: 7, milestoneStep: 2, proteinGoal: null,
     },
     exercises: [],
     weights: {},
@@ -161,6 +183,8 @@ export function emptyHealth(): HealthData {
     suppLog: {},
     cardio: {},
     condition: {},
+    meals: {},
+    vitals: {},
     prefs: { onboardingDismissed: false, seenBadges: [] },
   };
 }
@@ -352,6 +376,41 @@ function normalizeCondition(raw: unknown): DayCondition | null {
   return Object.keys(out).length ? out : null;
 }
 
+/** 끼니와 단백질 하루치. 남길 게 없으면 null */
+export function normalizeMeals(raw: unknown): DayMeals | null {
+  if (!isObj(raw)) return null;
+  const out: DayMeals = {};
+  if (Array.isArray(raw.meals)) {
+    const meals = MEALS.filter((m) => (raw.meals as unknown[]).includes(m));
+    if (meals.length) out.meals = meals;
+  }
+  const p = Number(raw.protein);
+  if (raw.protein != null && Number.isFinite(p) && p >= 0) out.protein = Math.min(MEAL_LIMITS.protein, Math.round(p));
+  return Object.keys(out).length ? out : null;
+}
+
+const inRange = (v: unknown, min: number, max: number): number | null => {
+  const n = Math.round(Number(v));
+  return v != null && v !== '' && Number.isFinite(n) && n >= min && n <= max ? n : null;
+};
+
+/** 심박과 혈압 하루치. 혈압은 수축기가 이완기보다 높은 짝일 때만 남긴다. 남길 게 없으면 null */
+export function normalizeVitals(raw: unknown): DayVitals | null {
+  if (!isObj(raw)) return null;
+  const L = VITAL_LIMITS;
+  const out: DayVitals = {};
+  const hr = inRange(raw.hr, L.hrMin, L.hrMax);
+  if (hr != null) out.hr = hr;
+  const sys = inRange(raw.sys, L.sysMin, L.sysMax), dia = inRange(raw.dia, L.diaMin, L.diaMax);
+  if (sys != null && dia != null && sys > dia) { out.sys = sys; out.dia = dia; }
+  return Object.keys(out).length ? out : null;
+}
+
+/** 단백질 목표: 비었거나 범위를 벗어나면 null (체중으로 계산) */
+function cleanProteinGoal(v: unknown): number | null {
+  return inRange(v, MEAL_LIMITS.goalMin, MEAL_LIMITS.goalMax);
+}
+
 /** 저장/클라우드/백업 데이터를 현재 형식으로 맞춤 (체중 관리 v1 백업도 허용) */
 export function normalizeHealth(raw: unknown): HealthData {
   const base = emptyHealth();
@@ -383,7 +442,11 @@ export function normalizeHealth(raw: unknown): HealthData {
   return {
     ...base,
     updatedAt: Number(r.updatedAt) || 0,
-    profile: { ...base.profile, ...(isObj(r.profile) ? r.profile : {}) },
+    profile: (() => {
+      const p = { ...base.profile, ...(isObj(r.profile) ? r.profile : {}) };
+      p.proteinGoal = cleanProteinGoal(p.proteinGoal);
+      return p;
+    })(),
     exercises,
     weights,
     logs: isObj(r.logs) ? (r.logs as HealthData['logs']) : {},
@@ -406,6 +469,8 @@ export function normalizeHealth(raw: unknown): HealthData {
       return list.length ? list : null;
     }),
     condition: normalizeByDate(r.condition, normalizeCondition),
+    meals: normalizeByDate(r.meals, normalizeMeals),
+    vitals: normalizeByDate(r.vitals, normalizeVitals),
     prefs: {
       ...base.prefs,
       ...(isObj(r.prefs) ? r.prefs : {}),
@@ -418,7 +483,7 @@ export function hasContent(d: HealthData): boolean {
   return Object.keys(d.weights).length > 0 || d.exercises.length > 0 || Object.keys(d.water).length > 0 || Object.keys(d.sleep || {}).length > 0
     || Object.keys(d.journal).length > 0 || Object.keys(d.lifts || {}).length > 0 || (d.routines || []).length > 0 || d.profile.goalWeight != null
     || Object.keys(d.sleepDetail || {}).length > 0 || (d.supplements || []).length > 0 || Object.keys(d.cardio || {}).length > 0
-    || Object.keys(d.condition || {}).length > 0;
+    || Object.keys(d.condition || {}).length > 0 || Object.keys(d.meals || {}).length > 0 || Object.keys(d.vitals || {}).length > 0;
 }
 
 export const uid = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
