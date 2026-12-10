@@ -208,6 +208,20 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
       }
     }
   }
+  // 건강검진 두 번과 병원 진료 기록 (이것도 씨앗을 따로 둔다)
+  const rc = seeded(seed + 31);
+  const jit = (base: number, spread: number) => Math.round(base + (rc() * 2 - 1) * spread);
+  const checkups: HealthData['checkups'] = {
+    [day(-60 - 365)]: { glucose: jit(103, 2), tchol: jit(214, 4), ldl: jit(141, 3), hdl: jit(46, 2), tg: jit(172, 6), ast: jit(26, 3), alt: jit(44, 3), hb: 14.8 },
+    [day(-60)]: { glucose: jit(97, 2), tchol: jit(196, 4), ldl: jit(124, 3), hdl: jit(52, 2), tg: jit(138, 6), ast: jit(23, 3), alt: jit(33, 3), hb: 15.1 },
+  };
+  const fee = (base: number) => Math.round((base + rc() * base * 0.2) / 100) * 100;
+  const visits: HealthData['visits'] = [
+    { id: 'demo-visit-1', date: day(-150), name: '연세내과', dept: '내과', memo: '목감기, 약 3일치', cost: fee(7000) },
+    { id: 'demo-visit-2', date: day(-40), name: '미소치과', dept: '치과', memo: '스케일링', cost: fee(15000) },
+    { id: 'demo-visit-3', date: day(-12), name: '바른정형외과', dept: '정형외과', memo: '스쿼트하다 허리가 뻐근함, 물리치료', cost: fee(21000), next: day(-5) },
+    { id: 'demo-visit-4', date: day(-5), name: '바른정형외과', dept: '정형외과', memo: '많이 나아짐, 물리치료 한 번 더', cost: fee(12000), next: day(2) },
+  ];
   const health: HealthData = {
     version: 2,
     updatedAt: now.getTime(),
@@ -236,6 +250,8 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
     condition: {},
     meals,
     vitals,
+    checkups,
+    visits,
     prefs: { onboardingDismissed: true, seenBadges: [] },
   };
   // 이미 받은 배지는 본 것으로 (둘러보다 처음 기록할 때 배지 알림이 몰려 나오지 않게)
