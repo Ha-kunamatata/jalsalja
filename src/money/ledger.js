@@ -637,18 +637,18 @@ function _renderMonthlyStats() {
     ${isCurrentMonth && elapsedDays > 0 ? `
     <div style="background:linear-gradient(135deg,color-mix(in srgb, var(--accent) 12%, transparent),color-mix(in srgb, var(--accent) 8%, transparent));border:1px solid color-mix(in srgb, var(--accent) 20%, transparent);border-radius:16px;padding:14px;margin-bottom:12px">
       <div style="font-size:var(--fs-micro);font-weight:700;color:var(--accent2);letter-spacing:0.5px;margin-bottom:8px">이번 달 소비 속도</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+      <div class="pace-grid" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
         <div>
           <div style="font-size:11px;color:var(--text3);margin-bottom:2px">경과</div>
-          <div style="font-size:var(--fs-body-lg);font-weight:800;color:var(--text);font-family:var(--mono)">${elapsedDays}<span style="font-size:11px;color:var(--text3)">일</span></div>
+          <div class="pace-v" style="font-weight:800;color:var(--text);font-family:var(--mono)">${elapsedDays}<span style="font-size:11px;color:var(--text3)">일</span></div>
         </div>
         <div>
           <div style="font-size:11px;color:var(--text3);margin-bottom:2px">일 평균</div>
-          <div style="font-size:var(--fs-body-lg);font-weight:800;color:var(--red2);font-family:var(--mono)">${fmtShort(dailyAvg)}</div>
+          <div class="pace-v" style="font-weight:800;color:var(--red2);font-family:var(--mono)">${fmtShort(dailyAvg)}</div>
         </div>
         <div>
           <div style="font-size:11px;color:var(--text3);margin-bottom:2px">월말 예상</div>
-          <div style="font-size:var(--fs-body-lg);font-weight:800;color:${prevExp > 0 && projected > prevExp ? 'var(--orange)' : 'var(--text)'};font-family:var(--mono)">${fmtShort(projected)}</div>
+          <div class="pace-v" style="font-weight:800;color:${prevExp > 0 && projected > prevExp ? 'var(--orange)' : 'var(--text)'};font-family:var(--mono)">${fmtShort(projected)}</div>
         </div>
       </div>
       ${remainingDays > 0 ? `<div style="margin-top:8px;font-size:11px;color:var(--text3)">남은 ${remainingDays}일, 하루 ${fmtShort(dailyAvg)} 페이스</div>` : ''}
