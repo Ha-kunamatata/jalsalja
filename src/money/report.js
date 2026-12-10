@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // money/report.js — 통계 리포트
 // ════════════════════════════════════════════════════════
+import { fixedActiveIn } from '../fixedSync';
 import { yearReviewBanner, openYearReview } from './yearReview';
 import { buildYearReview, reviewYearFor } from '../yearReview';
 import { openYearStory, hasStory } from '../storyView';
@@ -48,7 +49,7 @@ function _calcHealthScore(cf) {
 
   // 활성 할부 수 (0~10)
   const activeHalbu = state.entries.filter(
-    e => e.category === '할부' && e.repeat === '매월' && (!e.endMonth || parseInt(e.endMonth, 10) >= yyyymm(now))
+    e => e.category === '할부' && e.repeat === '매월' && fixedActiveIn(e, yyyymm(now))
   ).length;
   const halbuCntPts = activeHalbu <= 2 ? 10 : activeHalbu <= 5 ? 6 : 2;
 

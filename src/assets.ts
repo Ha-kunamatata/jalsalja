@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════
 import type { Asset, Entry } from './types';
 import { totalDebtAt, type Loan } from './loans';
+import { fixedActiveIn } from './fixedSync';
 
 export interface AssetTypeDef {
   icon: string;
@@ -59,7 +60,8 @@ export function liquidAssets(assets: Asset[] | null | undefined): number {
 export function monthlyFixedExpense(entries: Entry[] | null | undefined, ym: number): number {
   let s = 0;
   for (const e of entries || []) {
-    if (e.type !== 'expense' || (e.endMonth && ym > parseInt(e.endMonth, 10))) continue;
+    // 시작 달 전, 종료 달 뒤는 안 센다
+    if (e.type !== 'expense' || !fixedActiveIn(e, ym)) continue;
     if (e.repeat === '매월') s += Number(e.amount) || 0;
     else if (e.repeat === '격주') s += ((Number(e.amount) || 0) * 26) / 12;
   }

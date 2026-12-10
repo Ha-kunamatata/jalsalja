@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // money/forecast.js — 잔고 예측
 // ════════════════════════════════════════════════════════
+import { fixedActiveIn } from '../fixedSync';
 import { DAYS_KR } from '../config';
 import { today, dateKey, yyyymm, p2, fmtShort, escapeHtml } from '../utils';
 import { state } from '../state';
@@ -413,7 +414,7 @@ export function renderMonthlyChart() {
         (e) =>
           e.type === 'income' &&
           e.repeat === '매월' &&
-          (!e.endMonth || parseInt(e.endMonth, 10) >= ym)
+          fixedActiveIn(e, ym)
       )
       .reduce((sum, e) => sum + e.amount, 0);
 
@@ -422,7 +423,7 @@ export function renderMonthlyChart() {
         (e) =>
           e.type === 'expense' &&
           e.repeat === '매월' &&
-          (!e.endMonth || parseInt(e.endMonth, 10) >= ym)
+          fixedActiveIn(e, ym)
       )
       .reduce((sum, e) => sum + e.amount, 0);
 

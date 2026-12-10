@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // ai.ts — Gemini AI 연동
 // ════════════════════════════════════════════════════════
+import { fixedActiveIn } from './fixedSync';
 import type { StateShape } from './state';
 
 const GEMINI_KEY_STORAGE = 'gemini_api_key';
@@ -140,7 +141,7 @@ function buildFinancialSummary(state: StateShape): string {
 
   const curYm = Number(`${year}${pad(month + 1)}`);
   const fixedIncome  = (state.entries || []).filter(e => e.type === 'income'  && e.repeat === '매월').reduce((s, e) => s + e.amount, 0);
-  const fixedExpense = (state.entries || []).filter(e => e.type === 'expense' && e.repeat === '매월' && (!e.endMonth || Number(e.endMonth) >= curYm)).reduce((s, e) => s + e.amount, 0);
+  const fixedExpense = (state.entries || []).filter(e => e.type === 'expense' && e.repeat === '매월' && fixedActiveIn(e, curYm)).reduce((s, e) => s + e.amount, 0);
 
   const catList = Object.entries(monthData)
     .sort((a, b) => b[1] - a[1])
@@ -226,7 +227,7 @@ export async function getLedgerAnalysis(state: StateShape, year: number, month: 
     .join('\n') || '  (없음)';
 
   const curYm = Number(`${year}${pad(month + 1)}`);
-  const fixedExpense = (state.entries || []).filter(e => e.type === 'expense' && e.repeat === '매월' && (!e.endMonth || Number(e.endMonth) >= curYm)).reduce((s, e) => s + e.amount, 0);
+  const fixedExpense = (state.entries || []).filter(e => e.type === 'expense' && e.repeat === '매월' && fixedActiveIn(e, curYm)).reduce((s, e) => s + e.amount, 0);
 
   const prompt = `당신은 전문 재무 분석 AI입니다.
 ${monthStr} 가계부 데이터:

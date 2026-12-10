@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════
 import { CAT_COLORS } from '../config';
 import { renderFixedReview } from './fixedReview';
-import { matchEntries } from '../fixedSync';
+import { matchEntries, fixedToCount } from '../fixedSync';
 import { today, yyyymm, p2, fmtFull, fmtShort, fmtSigned, escapeHtml } from '../utils';
 import { subsSummaryCard } from './subsSheet';
 import { state } from '../state';
@@ -201,14 +201,18 @@ export function renderCardMonths() {
     const cd = state.cardData[ym] || {};
     const isCurrent = d.getFullYear() === t.getFullYear() && m === t.getMonth() + 1;
 
-    // 고정항목 합산
+    // 고정항목 합산: 그 달에 실제로 나가는 것만 (시작 달 전, 1회성, 격주 횟수, 이미 카드 기록으로 들어온 달은 기록 쪽에서 센다)
     const fixedByCard = {};
+    const countFixed = fixedToCount(state.entries, state.ledgerData, yyyymm(d));
+    // 1회성은 앞으로 쓸 계획일 때만 그 달 카드값에 (쓰고 나면 가계부 기록으로 센다)
+    const todayKey = `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`;
+    for (const e of state.entries || []) {
+      if (e.repeat === '1회성' && e.date && String(e.date).slice(0, 7) === ymDash && String(e.date).slice(0, 10) > todayKey) countFixed.push(e);
+    }
     for (const card of cards) {
-      const fixedSum = (state.entries || [])
-        .filter(e => e.type === 'expense' && e.card === card.id &&
-          (!e.endMonth || yyyymm(d) <= parseInt(e.endMonth, 10)))
+      fixedByCard[card.id] = countFixed
+        .filter(e => e.type === 'expense' && e.card === card.id)
         .reduce((s, e) => s + Number(e.amount || 0), 0);
-      fixedByCard[card.id] = fixedSum;
     }
 
     // 가계부에서 카드별 사용액 집계

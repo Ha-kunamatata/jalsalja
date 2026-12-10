@@ -68,7 +68,7 @@ export function renderHome() {
         e.type === 'expense' &&
         e.category === '할부' &&
         e.repeat === '매월' &&
-        (!e.endMonth || parseInt(e.endMonth, 10) >= todayYm)
+        fixedActiveIn(e, todayYm)
     )
     .reduce((sum, e) => sum + e.amount, 0);
 
@@ -201,7 +201,7 @@ export function renderHome() {
       e.type === 'expense' &&
       e.category === '할부' &&
       e.repeat === '매월' &&
-      (!e.endMonth || parseInt(e.endMonth, 10) >= todayYm),
+      fixedActiveIn(e, todayYm),
   ).length;
   const shSub = document.getElementById('sum-halbu-sub');
   if (shSub) shSub.textContent = `${halbuCount}건 진행중`;
