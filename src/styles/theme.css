@@ -1864,8 +1864,8 @@ body[data-theme] .bs-amount-value { font-size: min(2.875rem, 7.5dvh, calc(88cqi 
 .forecast-table td.col-chg, .forecast-table td.col-bal { white-space: nowrap; }
 
 /* 작은 글자 단추: 보이는 크기는 그대로, 누르는 곳은 44px */
-:is(.fc-est-toggle, .al-bulk, .hl-badge.link, .hl-lift-group .g-name, .hl-lift-cur-head .hl-link, #btn-gemini-help) { position: relative; }
-:is(.fc-est-toggle, .al-bulk, .hl-badge.link, .hl-lift-group .g-name, .hl-lift-cur-head .hl-link, #btn-gemini-help)::after { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+:is(.fc-est-toggle, .al-bulk, .hl-badge.link, .hl-lift-group .g-name, .hl-lift-cur-head .hl-link, #btn-gemini-help, #report-cat-trend-chips .ledger-tag-btn) { position: relative; }
+:is(.fc-est-toggle, .al-bulk, .hl-badge.link, .hl-lift-group .g-name, .hl-lift-cur-head .hl-link, #btn-gemini-help, #report-cat-trend-chips .ledger-tag-btn)::after { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
 
 /* 글 상자 안내 글이 낱말 가운데서 줄바꿈되지 않게 ("바/꿀") */
 textarea, textarea::placeholder { word-break: keep-all; overflow-wrap: anywhere; }
@@ -2027,3 +2027,19 @@ body[data-theme] .bs-memo-input { font-size: var(--fs-body); }
   body[data-theme="dark"] :is(button, [role="button"], summary, .ledger-day:not(.empty)):not(:disabled):hover { filter: brightness(1.12); }
   body[data-theme] :is(button, [role="button"]):disabled { cursor: not-allowed; }
 }
+
+/* 홈 잔고 카드 수입, 지출, 저축률: 좁거나 글씨가 크면 세 칸에 억지로 줄이지 말고
+   한 줄씩 (왼쪽 이름, 오른쪽 금액) 세워서 금액이 이름보다 작아지지 않게 */
+body[data-theme] .hero-month-stats { container-type: inline-size; }
+@container (max-width: 21rem) {
+  body[data-theme] .hero-stats-row { flex-direction: column; gap: 0; }
+  body[data-theme] .hero-stats-row > .hero-stat-sep { width: auto; height: 1px; }
+  body[data-theme] .hero-stats-row > .hero-stat-item {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 4px;
+  }
+  body[data-theme] .hero-stats-row .hero-stat-lbl { margin: 0; }
+  body[data-theme] .hero-stats-row .hero-stat-val { font-size: var(--fs-body-lg); }
+}
+/* 잔고 숫자는 카드 폭에 맞춰 줄어든다 (천만 원 넘으면 '만원' 표기라 최대 11글자) */
+body[data-theme] .balance-display-wrap { container-type: inline-size; }
+body[data-theme] .balance-display-wrap .balance-amount { font-size: min(var(--fs-hero), 15.5cqi); white-space: nowrap; }
