@@ -31,6 +31,9 @@ export interface LedgerItem {
   tag?: string | null;
   cardId?: string | null; // 결제 카드 ID (지출 시)
   imp?: string; // 내역 불러오기로 들어온 묶음 ID (되돌리기용)
+  /** 이체, 저축할 때 돈이 간(수입이면 온) 내 자산 ID. 그 자산 금액이 같이 바뀐다 (syncPeerAssets) */
+  peer?: string;
+  acct?: string; // 가계부 통장이 아닌 곳의 내역: 다른 통장(자산 ID) 또는 'card'(신용카드 명세서). 지출 통계엔 넣고 가계부 잔고엔 반영하지 않는다
 }
 
 /** 가계부 데이터: { 'YYYY-MM-DD': LedgerItem[] } */
@@ -54,6 +57,8 @@ export interface Card {
   payDay: number; // 결제일 (매월 며칠)
   color?: string;
   type?: 'credit' | 'debit'; // 신용카드 | 체크카드
+  /** 혜택 받으려고 한 달에 써야 하는 돈 (전월 실적 조건, 없으면 0) */
+  perfGoal?: number;
 }
 
 /** 자산 항목 */
@@ -68,6 +73,11 @@ export interface Asset {
   buyPrice?: number; // 매입가
   rate?: number; // 이자율
   maturity?: string; // 만기일 'YYYY-MM-DD'
+  memo?: string;
+  /** 'ledger': 가계부 잔고와 연결된 통장. 금액이 잔고를 따라간다 (하나만) */
+  link?: 'ledger';
+  /** 가계부 이체, 저축 기록(peer)으로 이 자산에 이미 더한 돈 (syncPeerAssets 가 쓴다) */
+  peerApplied?: number;
 }
 
 /** 저축 목표 */

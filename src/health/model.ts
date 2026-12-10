@@ -63,6 +63,46 @@ export const isMuscleGroup = (v: unknown): v is MuscleGroup => typeof v === 'str
 /** 세트 사이 휴식 시간 범위 (초) */
 export const REST_LIMITS = { min: 15, max: 600 };
 
+/** 수면 상세: 잠든 시각, 일어난 시각('HH:MM'), 수면 질(1~5). 모두 선택 */
+export interface SleepDetail {
+  bed?: string;
+  wake?: string;
+  quality?: number;
+}
+
+/** 영양제나 약 하나. 지워도 지난 체크 기록은 남기려고 archivedOn만 찍는다 */
+export interface Supplement {
+  id: string;
+  name: string;
+  time?: string; // 먹는 때 (SUPP_TIMES 중 하나, 없으면 아무 때나)
+  createdOn: string | null;
+  archivedOn: string | null;
+}
+export const SUPP_TIMES = ['아침', '점심', '저녁', '자기 전'] as const;
+export const SUPP_LIMITS = { name: 20, items: 30 };
+
+/** 유산소 운동 종류 */
+export const CARDIO_TYPES = ['걷기', '달리기', '자전거', '수영', '등산', '기타'] as const;
+export type CardioType = typeof CARDIO_TYPES[number];
+export const isCardioType = (v: unknown): v is CardioType => typeof v === 'string' && (CARDIO_TYPES as readonly string[]).includes(v);
+export interface CardioEntry {
+  id: string;
+  type: CardioType;
+  min: number; // 1~600분
+  km?: number; // 0 초과 300 이하
+}
+export const CARDIO_LIMITS = { minMin: 1, maxMin: 600, maxKm: 300, perDay: 20 };
+
+/** 컨디션 기록: 음주(잔), 카페인(잔), 불편한 부위 */
+export const PAIN_TAGS = ['목', '어깨', '허리', '무릎', '손목', '두통', '기타'] as const;
+export type PainTag = typeof PAIN_TAGS[number];
+export interface DayCondition {
+  alcohol?: number;
+  caffeine?: number;
+  pain?: PainTag[];
+}
+export const COND_LIMITS = { alcohol: 30, caffeine: 20 };
+
 export interface HealthProfile {
   height: number | null;
   startWeight: number | null;
@@ -89,6 +129,11 @@ export interface HealthData {
   routines: Routine[]; // 운동 루틴 (없던 예전 데이터는 빈 목록)
   moveGroups: Record<string, MuscleGroup>; // 종목 키(moveKey) → 사용자가 고른 부위
   liftRest: Record<string, number>; // 종목 키 → 사용자가 맞춘 휴식 시간(초)
+  sleepDetail: Record<string, SleepDetail>; // 날짜별 잠든 시각, 일어난 시각, 수면 질
+  supplements: Supplement[]; // 영양제와 약 목록
+  suppLog: Record<string, string[]>; // 날짜 → 그날 챙긴 항목 id
+  cardio: Record<string, CardioEntry[]>; // 날짜별 유산소 기록
+  condition: Record<string, DayCondition>; // 날짜별 음주, 카페인, 불편한 부위
   prefs: { onboardingDismissed: boolean; seenBadges: string[] };
 }
 
@@ -111,6 +156,11 @@ export function emptyHealth(): HealthData {
     routines: [],
     moveGroups: {},
     liftRest: {},
+    sleepDetail: {},
+    supplements: [],
+    suppLog: {},
+    cardio: {},
+    condition: {},
     prefs: { onboardingDismissed: false, seenBadges: [] },
   };
 }
@@ -214,6 +264,94 @@ function normalizeLiftRest(raw: unknown): Record<string, number> {
   return out;
 }
 
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** 'H:MM', 'HH:MM'을 'HH:MM'으로. 아니면 null */
+export function cleanTime(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(v.trim());
+  if (!m) return null;
+  const t = `${m[1].padStart(2, '0')}:${m[2]}`;
+  return TIME_RE.test(t) ? t : null;
+}
+
+/** 수면 상세 하루치. 남길 게 없으면 null */
+export function normalizeSleepDetail(raw: unknown): SleepDetail | null {
+  if (!isObj(raw)) return null;
+  const out: SleepDetail = {};
+  const bed = cleanTime(raw.bed), wake = cleanTime(raw.wake);
+  if (bed) out.bed = bed;
+  if (wake) out.wake = wake;
+  const q = Number(raw.quality);
+  if (raw.quality != null && Number.isInteger(q) && q >= 1 && q <= 5) out.quality = q;
+  return Object.keys(out).length ? out : null;
+}
+
+function normalizeByDate<T>(raw: unknown, one: (v: unknown) => T | null): Record<string, T> {
+  const out: Record<string, T> = {};
+  if (!isObj(raw)) return out;
+  for (const [date, v] of Object.entries(raw)) {
+    if (!DATE_RE.test(date)) continue;
+    const n = one(v);
+    if (n != null) out[date] = n;
+  }
+  return out;
+}
+
+const cleanName = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const dateOrNull = (v: unknown) => (typeof v === 'string' && DATE_RE.test(v) ? v : null);
+
+function normalizeSupplements(raw: unknown): Supplement[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: Supplement[] = [];
+  for (const r of raw) {
+    if (!isObj(r)) continue;
+    const name = cleanName(r.name, SUPP_LIMITS.name);
+    if (!name) continue;
+    let id = typeof r.id === 'string' && r.id ? r.id.slice(0, 40) : uid();
+    if (seen.has(id)) id = uid();
+    seen.add(id);
+    const s: Supplement = { id, name, createdOn: dateOrNull(r.createdOn), archivedOn: dateOrNull(r.archivedOn) };
+    if (typeof r.time === 'string' && (SUPP_TIMES as readonly string[]).includes(r.time)) s.time = r.time;
+    out.push(s);
+    if (out.length >= 200) break; // 지운 항목까지 넉넉히
+  }
+  return out;
+}
+
+function normalizeSuppLog(raw: unknown): Record<string, string[]> {
+  return normalizeByDate(raw, (v) => {
+    if (!Array.isArray(v)) return null;
+    const ids = [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x).map((x) => x.slice(0, 40)))];
+    return ids.length ? ids : null;
+  });
+}
+
+/** 유산소 기록 하나. 범위를 벗어나면 null */
+export function normalizeCardioEntry(raw: unknown): CardioEntry | null {
+  if (!isObj(raw) || !isCardioType(raw.type)) return null;
+  const min = Math.round(Number(raw.min));
+  if (!Number.isFinite(min) || min < CARDIO_LIMITS.minMin || min > CARDIO_LIMITS.maxMin) return null;
+  const e: CardioEntry = { id: typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 40) : uid(), type: raw.type, min };
+  const km = Number(raw.km);
+  if (raw.km != null && Number.isFinite(km) && km > 0 && km <= CARDIO_LIMITS.maxKm) e.km = Math.round(km * 100) / 100;
+  return e;
+}
+
+function normalizeCondition(raw: unknown): DayCondition | null {
+  if (!isObj(raw)) return null;
+  const out: DayCondition = {};
+  for (const k of ['alcohol', 'caffeine'] as const) {
+    const n = Number(raw[k]);
+    if (raw[k] != null && Number.isFinite(n) && n >= 0) out[k] = Math.min(COND_LIMITS[k], Math.round(n));
+  }
+  if (Array.isArray(raw.pain)) {
+    const pain = PAIN_TAGS.filter((t) => (raw.pain as unknown[]).includes(t));
+    if (pain.length) out.pain = pain;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 /** 저장/클라우드/백업 데이터를 현재 형식으로 맞춤 (체중 관리 v1 백업도 허용) */
 export function normalizeHealth(raw: unknown): HealthData {
   const base = emptyHealth();
@@ -259,6 +397,15 @@ export function normalizeHealth(raw: unknown): HealthData {
     routines: normalizeRoutines(r.routines),
     moveGroups: normalizeMoveGroups(r.moveGroups),
     liftRest: normalizeLiftRest(r.liftRest),
+    sleepDetail: normalizeByDate(r.sleepDetail, normalizeSleepDetail),
+    supplements: normalizeSupplements(r.supplements),
+    suppLog: normalizeSuppLog(r.suppLog),
+    cardio: normalizeByDate(r.cardio, (v) => {
+      if (!Array.isArray(v)) return null;
+      const list = v.slice(0, CARDIO_LIMITS.perDay).map(normalizeCardioEntry).filter((x): x is CardioEntry => !!x);
+      return list.length ? list : null;
+    }),
+    condition: normalizeByDate(r.condition, normalizeCondition),
     prefs: {
       ...base.prefs,
       ...(isObj(r.prefs) ? r.prefs : {}),
@@ -269,7 +416,9 @@ export function normalizeHealth(raw: unknown): HealthData {
 
 export function hasContent(d: HealthData): boolean {
   return Object.keys(d.weights).length > 0 || d.exercises.length > 0 || Object.keys(d.water).length > 0 || Object.keys(d.sleep || {}).length > 0
-    || Object.keys(d.journal).length > 0 || Object.keys(d.lifts || {}).length > 0 || (d.routines || []).length > 0 || d.profile.goalWeight != null;
+    || Object.keys(d.journal).length > 0 || Object.keys(d.lifts || {}).length > 0 || (d.routines || []).length > 0 || d.profile.goalWeight != null
+    || Object.keys(d.sleepDetail || {}).length > 0 || (d.supplements || []).length > 0 || Object.keys(d.cardio || {}).length > 0
+    || Object.keys(d.condition || {}).length > 0;
 }
 
 export const uid = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);

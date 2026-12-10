@@ -1,6 +1,8 @@
 // ════════════════════════════════════════════════════════
 // ai.ts — Gemini AI 연동
 // ════════════════════════════════════════════════════════
+import { fixedActiveIn } from './fixedSync';
+import { isSpendItem, isEarnItem } from './insights';
 import type { StateShape } from './state';
 
 const GEMINI_KEY_STORAGE = 'gemini_api_key';
@@ -131,7 +133,7 @@ function buildFinancialSummary(state: StateShape): string {
     const dk = `${year}-${pad(month + 1)}-${pad(d)}`;
     const items = state.ledgerData?.[dk] || [];
     for (const item of items) {
-      if (item.type === 'expense') {
+      if (isSpendItem(item)) {
         monthData[item.category] = (monthData[item.category] || 0) + item.amount;
         ledgerTotal += item.amount;
       }
@@ -139,8 +141,8 @@ function buildFinancialSummary(state: StateShape): string {
   }
 
   const curYm = Number(`${year}${pad(month + 1)}`);
-  const fixedIncome  = (state.entries || []).filter(e => e.type === 'income'  && e.repeat === '매월').reduce((s, e) => s + e.amount, 0);
-  const fixedExpense = (state.entries || []).filter(e => e.type === 'expense' && e.repeat === '매월' && (!e.endMonth || Number(e.endMonth) >= curYm)).reduce((s, e) => s + e.amount, 0);
+  const fixedIncome  = (state.entries || []).filter(e => e.type === 'income'  && e.repeat === '매월' && fixedActiveIn(e, curYm)).reduce((s, e) => s + e.amount, 0);
+  const fixedExpense = (state.entries || []).filter(e => e.type === 'expense' && e.repeat === '매월' && fixedActiveIn(e, curYm)).reduce((s, e) => s + e.amount, 0);
 
   const catList = Object.entries(monthData)
     .sort((a, b) => b[1] - a[1])
@@ -205,11 +207,11 @@ export async function getLedgerAnalysis(state: StateShape, year: number, month: 
     const items = state.ledgerData?.[dk] || [];
     let dayExp = 0;
     for (const item of items) {
-      if (item.type === 'expense') {
+      if (isSpendItem(item)) {
         catTotals[item.category] = (catTotals[item.category] || 0) + item.amount;
         totalExpense += item.amount;
         dayExp += item.amount;
-      } else {
+      } else if (isEarnItem(item)) {
         totalIncome += item.amount;
       }
     }
@@ -226,7 +228,7 @@ export async function getLedgerAnalysis(state: StateShape, year: number, month: 
     .join('\n') || '  (없음)';
 
   const curYm = Number(`${year}${pad(month + 1)}`);
-  const fixedExpense = (state.entries || []).filter(e => e.type === 'expense' && e.repeat === '매월' && (!e.endMonth || Number(e.endMonth) >= curYm)).reduce((s, e) => s + e.amount, 0);
+  const fixedExpense = (state.entries || []).filter(e => e.type === 'expense' && e.repeat === '매월' && fixedActiveIn(e, curYm)).reduce((s, e) => s + e.amount, 0);
 
   const prompt = `당신은 전문 재무 분석 AI입니다.
 ${monthStr} 가계부 데이터:
@@ -342,7 +344,7 @@ export async function getWeeklyCoachingInsight(state: StateShape): Promise<strin
 
   for (const [dk, items] of Object.entries(state.ledgerData || {})) {
     for (const item of items) {
-      if (item.type !== 'expense') continue;
+      if (!isSpendItem(item)) continue;
       if (dk.startsWith(thisPrefix)) {
         catThis[item.category] = (catThis[item.category] || 0) + item.amount;
       } else if (dk.startsWith(lastPrefix)) {

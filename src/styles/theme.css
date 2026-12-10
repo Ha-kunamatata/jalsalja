@@ -825,6 +825,23 @@ body[data-theme] .imp-panel {
 .imp-opt-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .imp-opt-main b { font-size: var(--fs-body-sm); font-weight: 600; }
 .imp-opt-main small { font-size: var(--fs-caption); color: var(--c-text3); }
+
+/* 불러오기: 어느 통장 내역인지, 내 이름 */
+.imp-acct { display: grid; gap: 10px; margin-top: 10px; padding: 14px; border-radius: 16px; border: 1px solid var(--c-line); }
+.imp-acct .imp-sec-head { margin: 0; }
+.imp-acct-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.imp-acct-chip { position: relative; cursor: pointer; }
+.imp-acct-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.imp-acct-chip > span { display: grid; gap: 1px; min-height: 44px; padding: 7px 12px; border-radius: 12px; border: 1px solid var(--c-line); background: var(--c-surface); }
+.imp-acct-chip b { font-size: var(--fs-label); font-weight: 700; color: var(--c-text); }
+.imp-acct-chip small { font-size: var(--fs-micro); color: var(--c-text3); }
+.imp-acct-chip input:checked + span { border-color: var(--c-accent); background: var(--c-accent-soft); }
+.imp-acct-chip input:checked + span b { color: var(--c-accent-text); }
+.imp-acct-chip input:focus-visible + span { outline: 2px solid var(--c-accent-text); outline-offset: 2px; }
+.imp-acct-name, .imp-owner input { width: 100%; min-height: 42px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-text); font: inherit; font-size: var(--fs-body-sm); }
+.imp-owner { display: grid; grid-template-columns: 1fr 120px; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid var(--c-line); }
+.imp-owner > span { display: grid; gap: 2px; font-size: var(--fs-label); font-weight: 700; color: var(--c-text); }
+.imp-owner small { font-size: var(--fs-caption); font-weight: 500; color: var(--c-text3); }
 .imp-switch { position: relative; flex: none; width: 46px; height: 28px; }
 .imp-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
 .imp-switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--c-surface3); transition: background .2s; }
@@ -1160,6 +1177,29 @@ body[data-theme] .ar-open { width: 100%; margin-top: 10px; min-height: 46px; fon
 .rw-scale span { position: absolute; top: 0; transform: translateX(-50%); }
 .rw-scale span:first-child { left: 0; transform: none; }
 .rw-scale span:last-child { transform: none; }
+.bs-day-note { margin: 8px 2px 0; font-size: var(--fs-caption); line-height: 1.5; color: var(--c-text3); }
+
+/* 카드 실적 */
+.card-perf { margin-top: 8px; }
+.cp-top { display: flex; justify-content: space-between; font-size: var(--fs-micro); color: var(--c-text3); }
+.cp-top b { color: var(--c-text2); font-variant-numeric: tabular-nums; }
+.cp-bar { position: relative; height: 5px; border-radius: 99px; background: var(--c-surface2); margin-top: 4px; overflow: hidden; }
+.cp-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--c-accent); }
+.card-perf.done .cp-bar i { background: var(--c-pos); }
+.cp-msg { margin-top: 3px; font-size: var(--fs-micro); color: var(--c-text3); }
+
+/* 통장 쪼개기 */
+.split-card { margin-bottom: 12px; }
+.sp-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+.sp-head small { font-size: var(--fs-micro); color: var(--c-text3); }
+.sp-row { margin-top: 10px; }
+.sp-top { display: flex; justify-content: space-between; font-size: var(--fs-label); color: var(--c-text2); }
+.sp-top b { color: var(--c-text); font-variant-numeric: tabular-nums; }
+.sp-bar { position: relative; height: 6px; border-radius: 99px; background: var(--c-surface2); margin-top: 6px; overflow: hidden; }
+.sp-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--c-accent); }
+.sp-row.low .sp-bar i { background: var(--c-warn); }
+.sp-row.ok .sp-bar i { background: var(--c-pos); }
+.sp-sub { margin-top: 4px; font-size: var(--fs-micro); color: var(--c-text3); }
 .rw-msg { margin-top: 10px; font-size: var(--fs-label); line-height: 1.5; color: var(--c-text); }
 .rw-calc { margin-top: 6px; font-size: var(--fs-caption); line-height: 1.5; color: var(--c-text3); }
 
@@ -1524,6 +1564,8 @@ body[data-theme] .bs-amount-display.income .bs-amount-value { color: var(--c-pos
 .bs-day-sec-head span:last-child { font-variant-numeric: tabular-nums; color: var(--c-text3, var(--text3)); font-weight: 600; }
 .bs-day-sec-empty { padding: 14px 4px; font-size: var(--fs-body-sm); color: var(--c-text3, var(--text3)); }
 .bs-tx-fixed { cursor: pointer; }
+.bs-tx-settled { opacity: .62; }
+.bs-tx-settled .bs-tx-amount { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .ledger-mode-seg { display: flex; width: 100%; margin: 2px 0 12px; }
 .ledger-mode-seg .bs-seg-btn { flex: 1; min-height: 36px; }
 .ledger-mode-seg .bs-seg-btn.on { color: var(--c-text, var(--text)); }
@@ -1532,6 +1574,9 @@ body[data-theme] .bs-amount-display.income .bs-amount-value { color: var(--c-pos
 .ledger-list-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--c-text, var(--text)); font: inherit; font-size: var(--fs-body); }
 .ledger-list-search:focus-within { box-shadow: 0 0 0 2px var(--c-accent); }
 .ledger-list-filters { display: flex; gap: 6px; }
+.ledger-list-accts { overflow-x: auto; scrollbar-width: none; margin-top: 6px; }
+.ledger-list-accts .bs-qcat { flex: none; }
+.acct-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; font-size: 10px; font-weight: 700; line-height: 18px; vertical-align: 1px; background: var(--c-surface2); color: var(--c-text2); }
 .ledger-list-sum { padding: 6px 4px 2px; font-size: var(--fs-label); font-weight: 700; color: var(--c-text2, var(--text2)); font-variant-numeric: tabular-nums; }
 .ledger-list-sum span { margin-left: 6px; }
 .ledger-list-day { margin-top: 10px; }
@@ -1560,4 +1605,11 @@ html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 64px); }
 html.is-demo { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 108px); }
 
 /* 가계부 기록 아래 '기록 한꺼번에 지우기' (조용한 글자 버튼) */
+.lc-entries { display: flex; justify-content: center; gap: 4px; flex-wrap: wrap; }
+.lc-entries .lc-entry { margin: 4px 0 8px; }
 .lc-entry { display: block; margin: 4px auto 8px; min-height: 44px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: var(--fs-label); font-weight: 600; color: var(--c-text3); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* 받는 통장 고르기 (이체, 저축 기록) */
+.bs-peer-select { flex: 1; min-width: 0; max-width: 60%; margin-left: auto; text-align: right; text-align-last: right; border: 0; background: transparent; color: var(--c-text); font: inherit; font-weight: 600; padding: 4px 0; }
+.pay-perf { display: block; margin-top: 2px; font-size: var(--fs-micro); font-weight: 500; color: var(--c-text3); }
+.pay-perf.done { color: var(--c-pos); }

@@ -430,6 +430,7 @@
             <button type="button" class="bs-qcat" data-lfilter="expense" aria-pressed="false">지출</button>
             <button type="button" class="bs-qcat" data-lfilter="income" aria-pressed="false">수입</button>
           </div>
+          <div class="ledger-list-filters ledger-list-accts" id="ledger-list-accts" role="group" aria-label="통장" hidden></div>
         </div>
         <div id="ledger-list-body"></div>
       </div>
@@ -437,7 +438,10 @@
       <div id="ledger-day-inline-panel" style="display:none"></div>
     </div>
     <!-- 한 달, 한 해 기록을 한꺼번에 지우기 (money/ledgerClear.ts) -->
-    <button type="button" class="lc-entry" id="btn-ledger-clear">기록 한꺼번에 지우기</button>
+    <div class="lc-entries">
+      <button type="button" class="lc-entry" id="btn-ledger-doctor">가계부 점검</button>
+      <button type="button" class="lc-entry" id="btn-ledger-clear">기록 한꺼번에 지우기</button>
+    </div>
   </div>
 
   <!-- ── 통계 뷰 ── -->
@@ -1027,6 +1031,10 @@
           <svg class="bs-info-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
         </span>
       </button>
+      <label class="bs-info-row" id="bs-peer-row" hidden>
+        <span class="bs-info-label" id="bs-peer-label">받는 통장</span>
+        <select class="bs-peer-select" id="ledger-item-peer" aria-label="받는 통장"></select>
+      </label>
       <label class="bs-info-row bs-date-row">
         <span class="bs-info-label">날짜</span>
         <input type="date" class="bs-date-input" id="ledger-item-date" aria-label="날짜">
@@ -1229,6 +1237,10 @@
       <div class="form-label">메모 (선택)</div>
       <input class="form-input" id="asset-memo" placeholder="간단히 메모">
     </div>
+    <label class="cd-tg asset-link-tg">
+      <input type="checkbox" id="asset-link"><span class="cd-tg-ui" aria-hidden="true"></span>
+      <span class="cd-tg-tx">가계부 잔고와 연결<small id="asset-link-note">켜면 가계부에 기록할 때마다 이 자산 금액이 알아서 바뀌어요</small></span>
+    </label>
     <div class="sheet-actions">
       <button class="sheet-secondary-btn" id="btn-asset-cancel">취소</button>
       <button class="sheet-primary-btn" id="btn-asset-save">저장</button>
@@ -1457,6 +1469,7 @@
         </div>
       </div>
       <div><div class="form-label">결제일 (매월 며칠)</div><input class="form-input" id="cf-payday" type="number" placeholder="1" min="1" max="31" inputmode="numeric"></div>
+      <div><div class="form-label">실적 조건 (한 달에 써야 하는 돈, 없으면 비워 두세요)</div><input class="form-input" id="cf-perf" type="text" placeholder="예: 300000" inputmode="numeric" autocomplete="off"></div>
     </div>
     <div class="form-actions" style="margin-top:16px">
       <button class="btn btn-save" id="card-form-save"><div class="ripple-container"></div>저장</button>

@@ -86,10 +86,13 @@ export function analyzeSubscriptions(entries: Entry[], ledger: LedgerData, today
   const groups = ledgerGroups(ledger, today);
   const thisMonth = `${today.getFullYear()}-${pad(today.getMonth() + 1)}`;
   const used = new Set<string>();
+  // 끝났거나 아직 시작 안 한 고정 항목은 빼고 센다 (fixedSync.fixedActiveIn 과 같은 규칙, 서로 가져오면 순환이라 여기 둔다)
+  const ym = today.getFullYear() * 100 + today.getMonth() + 1;
+  const active = (e: Entry) => !(e.endMonth && parseInt(e.endMonth, 10) < ym) && !(e.startMonth && parseInt(e.startMonth, 10) > ym);
 
   const registered: SubItem[] = [];
   for (const e of entries || []) {
-    if (e.type !== 'expense' || e.repeat !== '매월') continue;
+    if (e.type !== 'expense' || e.repeat !== '매월' || !active(e)) continue;
     if (!looksLikeSubscription(e.name, e.category)) continue;
     const key = merchantKey(e.name);
     // 같은 가게 이름, 아니면 같은 금액과 결제일로 가계부 기록을 찾는다
@@ -120,7 +123,7 @@ export function analyzeSubscriptions(entries: Entry[], ledger: LedgerData, today
     if (!named) continue;
     const months = new Set(list.map((r) => r.date.slice(0, 7))).size;
     // 이미 다른 이름으로 등록된 고정 항목과 겹치면 제외
-    const dup = (entries || []).some((e) => e.type === 'expense' && e.repeat === '매월' &&
+    const dup = (entries || []).some((e) => e.type === 'expense' && e.repeat === '매월' && active(e) &&
       Math.abs(e.amount - last.amount) <= last.amount * 0.05 && Math.abs((e.day || 0) - +last.date.slice(8, 10)) <= 3);
     if (dup) continue;
     detected.push({

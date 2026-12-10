@@ -300,15 +300,27 @@ export function nextDue(e: Entry, today: Date, settled = false): Date {
   return new Date(y, m0, effectiveDay(Number(e.day) || 1, y, m0));
 }
 
-/** 그 날짜(YYYY-MM-DD)에 오는 매월 고정 항목 (끝난 항목 빼고, 31일 항목은 짧은 달 말일로) */
+/**
+ * 그 날짜(YYYY-MM-DD)에 오는 고정 항목 (끝난 항목 빼고).
+ * 매월: 31일 항목은 짧은 달 말일로. 격주: 시작일부터 14일마다 (예측 forecast.ts 와 같은 규칙).
+ * 1회성은 앞으로 쓸 계획이라 예측에만 넣는다 (실제로 쓰면 가계부에 적히니 달 합계에 또 넣으면 두 번 센다).
+ */
 export function fixedForDate(entries: Entry[], dk: string, floorYm: number | null = null): Entry[] {
   const [y, m, d] = dk.split('-').map(Number);
   if (!y || !m || !d) return [];
   const ym = y * 100 + m;
-  return (entries || []).filter((e) =>
-    e.repeat === '매월' && (Number(e.amount) || 0) > 0 &&
-    effectiveDay(Number(e.day) || 1, y, m - 1) === d &&
-    fixedActiveIn(e, ym, floorYm));
+  const day = new Date(y, m - 1, d).getTime();
+  return (entries || []).filter((e) => {
+    if (!((Number(e.amount) || 0) > 0)) return false;
+    if (e.repeat === '매월') return effectiveDay(Number(e.day) || 1, y, m - 1) === d && fixedActiveIn(e, ym, floorYm);
+    const start = e.date ? String(e.date).slice(0, 10) : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return false;
+    if (e.repeat === '격주') {
+      const diff = Math.round((day - parse(start).getTime()) / DAY);
+      return diff >= 0 && diff % 14 === 0 && !(e.endMonth && parseInt(e.endMonth, 10) < ym);
+    }
+    return false;
+  });
 }
 
 /** 그 달(YYYYMM 숫자)에 고정 항목을 셀까: 종료월 전이고, 시작월(없으면 가계부 첫 기록 달) 이후 */
@@ -330,4 +342,102 @@ export function ledgerFloorYm(ledger: LedgerData | null | undefined): number {
 /** 새 고정 항목의 시작 달 ('YYYYMM') */
 export function thisStartMonth(d: Date = new Date()): string {
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+// ───────────────────────── 고정 항목과 실제 기록 겹침 ─────────────────────────
+// 고정 항목은 "매달 이만큼 들어오고 나간다"는 약속이고, 가계부 기록은 실제로 들어오고 나간 돈이다.
+// 같은 돈이 둘 다 있으면 (예: 고정 '수당' 30만원과 은행에서 불러온 'DKT11월수당' 30.6만원)
+// 그 달은 실제 기록만 센다. 고정 항목은 '기록으로 들어옴'으로 보여 주고 합계에서 뺀다.
+// 짝짓기는 matchEntries 와 같은 규칙이라, 고정 항목 점검 화면과 합계가 같은 짝을 쓴다.
+
+const _settledCache = new Map<string, { sig: string; res: Map<string, Occ> }>();
+
+/**
+ * 그 달(YYYYMM 숫자)에 실제 기록으로 이미 들어온(나간) 고정 항목: 항목 id → 짝이 된 기록.
+ * 달 앞뒤 10일까지 본다 (25일 월급이 24일에, 1일 월세가 전달 말일에 나가는 경우).
+ */
+export function settledInMonth(ledger: LedgerData | null | undefined, entries: Entry[] | null | undefined, ym: number): Map<string, Occ> {
+  const y = Math.floor(ym / 100), m0 = (ym % 100) - 1;
+  const ref = new Date(y, m0 + 1, 10); // 다음 달 10일까지 (그달 말일 + 10일 언저리)
+  const from = key(new Date(y, m0 - 1, 1));
+  const to = key(ref);
+  const list = (entries || []).filter((e) => e.repeat === '매월' && (Number(e.amount) || 0) > 0);
+  if (!list.length) return new Map();
+  // 같은 입력이면 다시 계산하지 않는다 (달력은 하루마다 부른다)
+  let sig = list.map((e) => `${e.id}|${e.type}|${e.amount}|${e.day}|${e.name}|${e.category}`).join(';') + '#';
+  for (const [dk, items] of Object.entries(ledger || {})) {
+    if (dk < from || dk > to) continue;
+    for (const it of items || []) sig += `${dk}|${it.id}|${it.type}|${it.amount}|${it.category}|${it.memo || ''}|${it.cardId || ''};`;
+  }
+  const ck = String(ym);
+  const hit = _settledCache.get(ck);
+  if (hit && hit.sig === sig) return hit.res;
+  const mk = `${y}-${pad(m0 + 1)}`;
+  const res = new Map<string, Occ>();
+  for (const [id, occ] of matchEntries(ledger || {}, list, ref, 3)) {
+    const o = occ.find((x) => x.month === mk);
+    if (o) res.set(id, o);
+  }
+  if (_settledCache.size > 24) _settledCache.clear();
+  _settledCache.set(ck, { sig, res });
+  return res;
+}
+
+/**
+ * 그 달에 합계로 셀 고정 항목, 오는 날마다 한 번씩 (격주는 두세 번).
+ * 실제 기록으로 이미 들어온 매월 항목은 빠진다.
+ */
+export function fixedToCount(entries: Entry[] | null | undefined, ledger: LedgerData | null | undefined, ym: number, floorYm: number | null = null): Entry[] {
+  const y = Math.floor(ym / 100), m = ym % 100;
+  const dim = daysIn(y, m - 1);
+  const out: Entry[] = [];
+  for (let d = 1; d <= dim; d++) out.push(...fixedCountForDate(entries, ledger, `${y}-${pad(m)}-${pad(d)}`, floorYm));
+  return out;
+}
+
+export interface FixedRow { e: Entry; settled: Occ | null }
+
+/** 그 날짜의 고정 항목과, 실제 기록으로 들어왔으면 그 기록 (합계에는 settled 가 없는 것만 센다) */
+export function fixedRowsForDate(entries: Entry[] | null | undefined, ledger: LedgerData | null | undefined, dk: string, floorYm: number | null = null): FixedRow[] {
+  const list = fixedForDate(entries || [], dk, floorYm);
+  if (!list.length) return [];
+  const ym = Number(dk.slice(0, 4)) * 100 + Number(dk.slice(5, 7));
+  const settled = settledInMonth(ledger, entries, ym);
+  // 매월 항목과 짝지어진 기록은 격주 짝으로 다시 쓰지 않는다
+  const used = new Set<LedgerItem>([...settled.values()].map((o) => o.item));
+  return list.map((e) => ({ e, settled: e.repeat === '격주' ? biweeklySettled(ledger, e, dk, used) : settled.get(e.id) || null }));
+}
+
+/**
+ * 격주 항목의 한 번(dk)이 실제 기록으로 들어왔나. 격주는 달마다 두세 번이라 회차마다 따로 짝짓는다.
+ * 수입은 ±5일, 지출은 ±3일 안에서 매월 짝짓기와 같은 금액, 이름, 분류 규칙. 짝이 된 기록은 used 에 넣는다.
+ */
+export function biweeklySettled(ledger: LedgerData | null | undefined, e: Entry, dk: string, used: Set<LedgerItem> = new Set()): Occ | null {
+  const win = e.type === 'income' ? 5 : 3;
+  const base = parse(dk).getTime();
+  const flat = flatten(ledger || {}, key(new Date(base - win * DAY)), key(new Date(base + win * DAY)));
+  const ek = merchantKey(e.name || '');
+  const amt = Number(e.amount) || 0;
+  let best: Flat | null = null, bestScore = Infinity;
+  for (const f of flat) {
+    if (f.it.type !== e.type || used.has(f.it)) continue;
+    const gap = Math.round((parse(f.dk).getTime() - base) / DAY);
+    const rel = Math.abs(f.amount - amt) / Math.max(amt, 1);
+    const byName = nameMatch(ek, f.key);
+    let ok: boolean;
+    if (byName) ok = rel <= (e.type === 'income' ? 0.4 : 0.5);
+    else if (e.type === 'income') ok = rel <= 0.3 && catFits(e, f.it);
+    else ok = rel <= 0.08 && catFits(e, f.it) && !f.it.cardId;
+    if (!ok) continue;
+    const score = (byName ? 0 : 1) + rel + Math.abs(gap) / 30;
+    if (score < bestScore) { bestScore = score; best = f; }
+  }
+  if (!best) return null;
+  used.add(best.it);
+  return { dk: best.dk, month: best.dk.slice(0, 7), day: best.day, amount: best.amount, item: best.it };
+}
+
+/** 그 날짜에 합계로 셀 고정 항목 */
+export function fixedCountForDate(entries: Entry[] | null | undefined, ledger: LedgerData | null | undefined, dk: string, floorYm: number | null = null): Entry[] {
+  return fixedRowsForDate(entries, ledger, dk, floorYm).filter((r) => !r.settled).map((r) => r.e);
 }

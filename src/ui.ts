@@ -2,14 +2,16 @@
 // ui.ts — 폼 / 시트 / 네비게이션 / 인터랙션
 // ════════════════════════════════════════════════════════
 // @ts-nocheck
-import { effectiveDay, fixedForDate, ledgerFloorYm, thisStartMonth } from './fixedSync';
+import { effectiveDay, fixedRowsForDate, ledgerFloorYm, thisStartMonth } from './fixedSync';
+import { settledNote } from './money/ledgerList';
+import { cardPerf } from './cardPerf';
 import { INCOME_CATS, EXPENSE_CATS, LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES, LEDGER_CAT_COLORS } from './config';
-import { uid, today, dateKey, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
+import { uid, today, dateKey, keyDate, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
 import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehold, leaveHousehold, getCurrentHouseholdCode } from './cloud';
-import { state, save, syncLedgerToBalance, DEFAULT_CARDS, normalizeTheme, THEMES, type ThemeName } from './state';
+import { state, save, syncLedgerToBalance, syncCardAuto, cardPrepaidNow, DEFAULT_CARDS, normalizeTheme, THEMES, type ThemeName } from './state';
 import * as renderModule from './render';
 import { getGeminiKey, setGeminiKey, hasGeminiKey, getHomeInsight, getLedgerAnalysis, chatWithAI, renderMarkdown } from './ai';
-import { ASSET_TYPES, ASSET_PURPOSES, PURPOSE_COLORS } from './assets';
+import { ASSET_TYPES, ASSET_PURPOSES, PURPOSE_COLORS, setLedgerLink, peerAssets } from './assets';
 import { setMonthBudget, getMonthBudget, getMonthActual } from './budget';
 import { computeStreak } from './streak';
 import { markForecastSeen } from './onboard';
@@ -484,6 +486,8 @@ export function deleteEntry(id) {
 export function updateCardData(ym, card, val) {
   if (!state.cardData[ym]) state.cardData[ym] = {};
   state.cardData[ym][card] = Number(val) || 0;
+  // 사람이 직접 적은 값: 가계부 기록이 바뀌어도 덮어쓰지 않는다
+  if (state.cardAuto) delete state.cardAuto[`${ym}|${card}`];
 
   save();
   renderModule.renderHome();
@@ -503,6 +507,7 @@ let _ledgerCatGroup  = Object.keys(LEDGER_CATEGORIES)[0];
 let _ledgerCategory  = LEDGER_CATEGORIES[Object.keys(LEDGER_CATEGORIES)[0]][0];
 let _ledgerItemTag   = null; // 소비 유형 태그
 let _ledgerCardId: string | null = null; // 선택된 카드 ID
+let _ledgerPeer: string | null = null; // 이체, 저축 때 돈이 간 내 자산
 let _calcAmountStr   = '';   // 현재 입력 중인 피연산자 문자열
 let _calcLeft        = 0;    // 누적 좌항 값
 let _calcOp: string | null = null; // 대기 중인 연산자 (+, -, ×)
@@ -526,18 +531,25 @@ export function closeLedgerDaySheet() {
 
 const _DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
 
+function _fixedSecTitle(list: { type: string }[]) {
+  const inc = list.some((e) => e.type === 'income'), exp = list.some((e) => e.type === 'expense');
+  return inc && exp ? '고정 지출과 수입' : inc ? '고정 수입' : '고정 지출';
+}
+
 function _renderDaySheet() {
   const dateStr = _ledgerDayDate;
   if (!dateStr) return;
 
-  const d = new Date(dateStr);
+  const d = keyDate(dateStr);
   const items   = state.ledgerData?.[dateStr] || [];
-  const fixed   = fixedForDate(state.entries || [], dateStr, ledgerFloorYm(state.ledgerData));
-  const sumOf = (list: { type: string; amount: number; category?: string }[], t: string) => list.filter(i => i.type === t && !(t === 'expense' && NON_SPENDING.has(i.category || ''))).reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const fixedRows = fixedRowsForDate(state.entries, state.ledgerData, dateStr, ledgerFloorYm(state.ledgerData));
+  // 실제 기록으로 이미 들어온 고정 항목은 보여 주기만 하고 합계에는 안 센다 (두 번 세지 않게)
+  const fixed   = fixedRows.filter((r) => !r.settled).map((r) => r.e);
+  const sumOf = (list: { type: string; amount: number; category?: string }[], t: string) => list.filter(i => i.type === t && !(t === 'expense' && NON_SPENDING.has(i.category || '')) && !(t === 'income' && i.category === '이체')).reduce((s, i) => s + (Number(i.amount) || 0), 0);
   const expense = sumOf(items, 'expense') + sumOf(fixed, 'expense');
   const income  = sumOf(items, 'income') + sumOf(fixed, 'income');
   const net     = income - expense;
-  const anything = items.length + fixed.length > 0;
+  const anything = items.length + fixedRows.length > 0;
 
   // 날짜 헤더
   const titleEl = document.getElementById('ledger-day-sheet-date');
@@ -582,14 +594,15 @@ function _renderDaySheet() {
   (state.cards || []).forEach(c => { cardMap[c.id] = { name: c.name, color: c.color || 'var(--c-accent)' }; });
 
   // 고정 항목 (매월 자동): 누르면 고정 항목 고치기
-  const fixedHtml = fixed.map((e) => {
+  const fixedHtml = fixedRows.map(({ e, settled }) => {
     const sign = e.type === 'expense' ? '\u2212' : '+';
+    const sNote = settled ? settledNote({ dk: settled.dk, name: settled.item.memo?.trim() || settled.item.category || '', amount: settled.amount }, e.type) : '';
     return `
-      <div class="bs-tx-card bs-tx-fixed" data-fixed-id="${escapeHtml(e.id)}" role="button" tabindex="0" aria-label="고정 ${escapeHtml(e.name || e.category)} ${fmtFull(e.amount)} 고치기">
+      <div class="bs-tx-card bs-tx-fixed${settled ? ' bs-tx-settled' : ''}" data-fixed-id="${escapeHtml(e.id)}" role="button" tabindex="0" aria-label="고정 ${escapeHtml(e.name || e.category)} ${fmtFull(e.amount)} 고치기">
         ${catIcon(e.category, e.name, e.type)}
         <div class="bs-tx-body">
           <div class="bs-tx-name">${escapeHtml(e.name || e.category)}</div>
-          <div class="bs-tx-meta"><span class="bs-tx-cat">매월 ${e.day}일, ${escapeHtml(e.category || '')}</span></div>
+          <div class="bs-tx-meta"><span class="bs-tx-cat">${settled ? escapeHtml(sNote) : `${e.repeat === '격주' ? '2주마다' : `매월 ${e.day}일`}, ${escapeHtml(e.category || '')}`}</span></div>
         </div>
         <div class="bs-tx-right"><span class="bs-tx-amount ${e.type === 'expense' ? 'red' : 'green'}">${sign}${fmtShort(e.amount)}</span></div>
       </div>`;
@@ -612,6 +625,7 @@ function _renderDaySheet() {
           <div class="bs-tx-meta">
             <span class="bs-tx-cat">${escapeHtml(item.category)}</span>
             ${cardInfo ? `<span class="bs-tx-card-chip" style="background:${cardInfo.color}1a;color:${cardInfo.color}">${icon('card', 12)} ${escapeHtml(cardInfo.name)}</span>` : ''}
+            ${item.acct ? `<span class="acct-tag">${escapeHtml(item.acct === 'card' ? '카드 명세서' : (state.assets || []).find((x) => x.id === item.acct)?.name || '다른 통장')}</span>` : ''}
           </div>
         </div>
         <div class="bs-tx-right">
@@ -623,8 +637,14 @@ function _renderDaySheet() {
       </div>`;
   }).join('');
   list.innerHTML =
-    (fixed.length ? sec(sumOf(fixed, 'income') && sumOf(fixed, 'expense') ? '고정 지출과 수입' : sumOf(fixed, 'income') ? '고정 수입' : '고정 지출', fixedTotal, fixedHtml) : '') +
-    sec('직접 쓴 기록', ledTotal || '없음', items.length ? itemsHtml : '<div class="bs-day-sec-empty">아래 버튼으로 추가해 보세요</div>');
+    (fixedRows.length ? sec(_fixedSecTitle(fixedRows.map((r) => r.e)), fixedTotal || '기록으로 들어옴', fixedHtml) : '') +
+    sec('가계부 기록', ledTotal || '없음', items.length ? itemsHtml + _prepaidNote(dateStr) : '<div class="bs-day-sec-empty">아래 버튼으로 추가해 보세요</div>');
+}
+
+/** 카드대금 줄 중 카드 쓸 때 이미 잔고에서 뺀 몫 안내 */
+function _prepaidNote(dk: string): string {
+  const v = cardPrepaidNow().get(dk) || 0;
+  return v > 0 ? `<div class="bs-day-note">카드대금 중 ${fmtShort(v)}은 카드를 쓴 날 이미 잔고에서 뺐어요. 그만큼은 다시 빼지 않았어요.</div>` : '';
 }
 
 // 항목 추가/수정 폼 열기
@@ -659,7 +679,7 @@ export function openLedgerItemForm(dateStr, itemId) {
 
   const titleEl = document.getElementById('ledger-item-sheet-title');
   if (titleEl) {
-    const d = new Date(_ledgerItemDate);
+    const d = keyDate(_ledgerItemDate);
     titleEl.textContent = `${d.getMonth() + 1}월 ${d.getDate()}일${existing ? ' 기록 고치기' : ''}`;
   }
   const delBtn = document.getElementById('btn-ledger-item-delete');
@@ -680,6 +700,7 @@ export function openLedgerItemForm(dateStr, itemId) {
 
   _ledgerItemTag = existing?.tag || null;
   _ledgerCardId = existing?.cardId || null;
+  _ledgerPeer = existing?.peer || null;
   _renderTagButtons();
   _renderItemFormType();
   renderLedgerTemplates();
@@ -901,6 +922,7 @@ function _updateCatRow() {
   if (iconEl)  iconEl.innerHTML  = subIcon(_ledgerCategory, 18);
   if (labelEl) labelEl.textContent = _ledgerCategory;
   _renderQuickCats();
+  _updatePeerRow();
 }
 
 /** 자주 쓰는 분류 칩: 최근 고른 것부터, 모자라면 많이 쓰는 기본 분류로 채운다 */
@@ -933,6 +955,27 @@ export function pickQuickCat(cat: string) {
 export function setLedgerItemDate(dk: string) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(dk)) _ledgerItemDate = dk;
 }
+
+/** 이체, 저축이면 '받는 통장'(수입 이체면 '꺼낸 통장')을 고르게 한다 */
+function _peerApplies(): boolean {
+  return _ledgerItemType === 'expense' ? (_ledgerCategory === '이체' || _ledgerCategory === '저축, 투자') : _ledgerCategory === '이체';
+}
+function _updatePeerRow() {
+  const row = document.getElementById('bs-peer-row') as HTMLElement | null;
+  const sel = document.getElementById('ledger-item-peer') as HTMLSelectElement | null;
+  if (!row || !sel) return;
+  const list = peerAssets(state.assets);
+  const on = _peerApplies() && list.length > 0;
+  row.hidden = !on;
+  if (!on) return;
+  const lab = document.getElementById('bs-peer-label');
+  const word = _ledgerItemType === 'expense' ? '받는 통장' : '꺼낸 통장';
+  if (lab) lab.textContent = word;
+  sel.setAttribute('aria-label', word);
+  if (_ledgerPeer && !list.some((a) => a.id === _ledgerPeer)) _ledgerPeer = null;
+  sel.innerHTML = `<option value="">고르지 않음</option>` + list.map((a) => `<option value="${escapeHtml(a.id)}"${a.id === _ledgerPeer ? ' selected' : ''}>${escapeHtml(a.name)}</option>`).join('');
+}
+export function setLedgerPeer(id: string) { _ledgerPeer = id || null; }
 
 function _updatePaymentRow() {
   const rowEl   = document.getElementById('btn-open-payment-sheet') as HTMLElement | null;
@@ -984,10 +1027,17 @@ function _renderPaymentSheet() {
       ${color
         ? `<span class="pay-option-dot" style="background:${color}"></span>`
         : `<span class="pay-option-emoji">${emoji}</span>`}
-      <span class="pay-option-name">${name}</span>
+      <span class="pay-option-name">${name}${perfHint(id)}</span>
       ${sel ? `<span class="pay-option-check">${icon('check', 14, 2.4)}</span>` : ''}
     </button>`;
 
+  // 실적 조건을 적은 카드는 이번 달 남은 실적을 같이 보여 준다
+  const perfHint = (id: string) => {
+    const c = id ? cards.find((x) => x.id === id) : null;
+    const p = c ? cardPerf(c, state.entries, state.ledgerData, today()) : null;
+    if (!p) return '';
+    return `<small class="pay-perf${p.done ? ' done' : ''}">${p.done ? '실적 채움' : `실적까지 ${fmtShort(p.left)}`}</small>`;
+  };
   let html = opt('', icon('cash', 18), '현금', !_ledgerCardId);
   if (debitCards.length > 0) {
     html += `<div class="pay-section-label">체크카드</div>`;
@@ -1008,15 +1058,8 @@ export function selectPaymentMethod(cardId: string) {
 }
 
 function _syncCardDataFromLedger(ym: string, cardId: string) {
-  const ymDash = ym.slice(0, 4) + '-' + ym.slice(4);
-  const total = Object.entries(state.ledgerData || {})
-    .filter(([dk]) => dk.startsWith(ymDash))
-    .flatMap(([, items]) => items)
-    .filter(i => i.type === 'expense' && i.cardId === cardId)
-    .reduce((s, i) => s + i.amount, 0);
-  if (!state.cardData) (state as any).cardData = {};
-  if (!(state as any).cardData[ym]) (state as any).cardData[ym] = {};
-  (state as any).cardData[ym][cardId] = total;
+  // 직접 적은 카드값은 덮어쓰지 않는다 (state.syncCardAuto)
+  syncCardAuto(state, ym, cardId);
 }
 
 function _renderItemFormType() {
@@ -1030,6 +1073,7 @@ function _renderItemFormType() {
   _updateCalcDisplay();
   _updateCatRow();
   _updatePaymentRow();
+  _updatePeerRow();
   _renderCardPicker();
   _setupCalcKeypad();
 }
@@ -1178,7 +1222,11 @@ export function saveLedgerItem(opts: { keepOpen?: boolean } = {}) {
     moved = true;
   }
 
-  const item = {
+  // 고칠 때는 불러오기 묶음(imp), 다른 통장(acct) 같은 원래 정보를 지키고, 이 화면에서 고르는 것만 새로 쓴다
+  const kept: Partial<LedgerItem> = oldItem ? { ...oldItem } : {};
+  delete kept.tag; delete kept.cardId; delete kept.peer;
+  const item: LedgerItem = {
+    ...kept,
     id:       _ledgerItemId || uid(),
     type:     _ledgerItemType,
     category: _ledgerCategory,
@@ -1186,6 +1234,7 @@ export function saveLedgerItem(opts: { keepOpen?: boolean } = {}) {
     memo,
     ..._ledgerItemTag ? { tag: _ledgerItemTag } : {},
     ...(_ledgerItemType === 'expense' && _ledgerCardId) ? { cardId: _ledgerCardId } : {},
+    ...(_peerApplies() && _ledgerPeer && !kept.acct) ? { peer: _ledgerPeer } : {},
   };
 
   if (_ledgerItemId && !moved) {
@@ -1335,6 +1384,8 @@ export function applyLedgerClear(next: Record<string, LedgerItem[]>, removed: { 
     state.ledgerData = prev.ledger;
     state.appliedCheckData = prev.applied;
     state.balance = prev.balance;
+    // 잔고는 그대로, 이체 기록이 가리키는 자산만 다시 맞춘다
+    syncLedgerToBalance();
     after();
   });
 }
@@ -1361,7 +1412,7 @@ export function exportCsvData() {
   const rows: string[] = ['날짜,요일,유형,카테고리,금액,메모,태그'];
   const sorted = Object.entries(state.ledgerData || {}).sort((a, b) => a[0].localeCompare(b[0]));
   for (const [dk, items] of sorted) {
-    const dow = DAYS[new Date(dk).getDay()];
+    const dow = DAYS[keyDate(dk).getDay()];
     for (const item of items) {
       const type = item.type === 'income' ? '수입' : '지출';
       const memo = (item.memo || '').replace(/"/g, '""');
@@ -1756,6 +1807,9 @@ export function openAssetForm(id) {
   document.getElementById('asset-name').value = asset?.name || '';
   document.getElementById('asset-amount').value = asset?.amount || '';
   document.getElementById('asset-memo').value = asset?.memo || '';
+  const linkEl = document.getElementById('asset-link') as HTMLInputElement | null;
+  if (linkEl) linkEl.checked = asset?.link === 'ledger';
+  _syncAssetLinkUi();
 
   // 타입 선택
   const typeEl = document.getElementById('asset-type');
@@ -1769,25 +1823,67 @@ export function openAssetForm(id) {
   setTimeout(() => document.getElementById('asset-name')?.focus(), 80);
 }
 
+/** '가계부 잔고와 연결'을 켜면 금액은 잔고로 고정한다 */
+export function _syncAssetLinkUi() {
+  const on = !!(document.getElementById('asset-link') as HTMLInputElement | null)?.checked;
+  const amt = document.getElementById('asset-amount') as HTMLInputElement | null;
+  if (amt) {
+    amt.disabled = on;
+    if (on) amt.value = String(state.balance || 0);
+  }
+  const other = (state.assets || []).find((a) => a.link === 'ledger' && a.id !== _editAssetId);
+  const note = document.getElementById('asset-link-note');
+  if (note) {
+    note.textContent = on
+      ? `금액이 가계부 잔고 ${josa(fmtFull(state.balance || 0), '을', '를')} 따라가요${other ? `. '${other.name}' 연결은 풀려요` : ''}`
+      : '켜면 가계부에 기록할 때마다 이 자산 금액이 알아서 바뀌어요';
+  }
+}
+
+/** 자산 탭 제안 카드: 가계부 통장 새로 넣기, 이미 적은 통장과 연결 */
+export function linkLedgerAsset(id: string | null) {
+  if (!state.assets) state.assets = [];
+  const before = state.assets.map((a) => ({ ...a }));
+  if (!id) {
+    const a = { id: uid(), name: '가계부 통장', amount: state.balance || 0, type: 'bank', purpose: '생활비', memo: '' };
+    state.assets.push(a);
+    id = a.id;
+  }
+  setLedgerLink(state.assets, id);
+  const a = state.assets.find((x) => x.id === id);
+  save();
+  renderModule.renderAssets();
+  showUndo(`${josa(a?.name || '통장', '을', '를')} 가계부 잔고와 연결했어요`, () => {
+    state.assets = before;
+    save();
+    renderModule.renderAssets();
+  });
+}
+
 export function saveAsset() {
   const name    = document.getElementById('asset-name')?.value.trim();
-  const amount  = Number(document.getElementById('asset-amount')?.value) || 0;
+  const linkOn  = !!(document.getElementById('asset-link') as HTMLInputElement | null)?.checked;
+  const amount  = linkOn ? (state.balance || 0) : Number(document.getElementById('asset-amount')?.value) || 0;
   const type    = document.getElementById('asset-type')?.value || 'bank';
   const purpose = document.getElementById('asset-purpose')?.value || '자유';
   const memo    = document.getElementById('asset-memo')?.value.trim() || '';
 
   if (!name)   { toast('자산 이름을 적어 주세요'); return; }
-  if (!amount) { toast('금액을 적어 주세요'); return; }
+  if (!amount && !linkOn) { toast('금액을 적어 주세요'); return; }
 
   if (!state.assets) state.assets = [];
 
-  const asset = { id: _editAssetId || uid(), name, amount, type, purpose, memo };
+  // 예전 값(주식 수량, 이자율 같은 것)은 지우지 않고 남긴다
+  const prev = _editAssetId ? state.assets.find(a => a.id === _editAssetId) : null;
+  const asset = { ...(prev || {}), id: _editAssetId || uid(), name, amount, type, purpose, memo };
+  delete asset.link;
 
   if (_editAssetId) {
     state.assets = state.assets.map(a => a.id === _editAssetId ? asset : a);
   } else {
     state.assets.push(asset);
   }
+  if (linkOn) setLedgerLink(state.assets, asset.id);
 
   save();
   closeSheet('asset-form-sheet');
@@ -1969,6 +2065,7 @@ export function openCardForm(id) {
   (document.getElementById('cf-type') as HTMLSelectElement).value = card?.type || 'debit';
   document.getElementById('cf-color').value = card?.color || 'var(--c-accent)';
   document.getElementById('cf-payday').value = card?.payDay || 1;
+  (document.getElementById('cf-perf') as HTMLInputElement).value = card?.perfGoal ? String(card.perfGoal) : '';
   openSheet('card-form-overlay');
 }
 
@@ -1982,6 +2079,7 @@ export function saveCard() {
   const type   = ((document.getElementById('cf-type') as HTMLSelectElement)?.value || 'debit') as 'credit' | 'debit';
   const color  = document.getElementById('cf-color').value;
   const payDay = parseInt(document.getElementById('cf-payday').value, 10) || 1;
+  const perfGoal = Math.max(0, parseInt(String((document.getElementById('cf-perf') as HTMLInputElement)?.value || '').replace(/[^0-9]/g, ''), 10) || 0);
 
   if (!name) { toast('카드 이름을 적어 주세요'); return; }
   if (payDay < 1 || payDay > 31) { toast('결제일은 1일에서 31일 사이로 적어 주세요'); return; }
@@ -1993,10 +2091,10 @@ export function saveCard() {
   if (_editCardId) {
     const idx = state.cards.findIndex(c => c.id === _editCardId);
     if (idx >= 0) {
-      state.cards[idx] = { ...state.cards[idx], name, type, color, payDay };
+      state.cards[idx] = { ...state.cards[idx], name, type, color, payDay, perfGoal };
     }
   } else {
-    state.cards.push({ id: uid(), name, type, color, payDay });
+    state.cards.push({ id: uid(), name, type, color, payDay, perfGoal });
   }
 
   save();

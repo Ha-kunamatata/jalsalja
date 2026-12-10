@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pickClear, scopePrefix, scopeLabel } from './ledgerClearPick';
+import { pickClear, scopePrefix, scopeLabel, isDeleteWord } from './ledgerClearPick';
 import type { LedgerData } from '../types';
 
 const it_ = (id: string, type: 'expense' | 'income', amount: number, imp?: string) => ({ id, type, category: '식비', amount, ...(imp ? { imp } : {}) });
@@ -37,5 +37,16 @@ describe('가계부 한꺼번에 지우기', () => {
     expect(r.income).toBe(50000);
     expect(Object.keys(r.next)).toHaveLength(0);
     expect(data['2026-12-01']).toHaveLength(2);
+  });
+});
+
+describe('isDeleteWord', () => {
+  it("정확히 '삭제'일 때만", () => {
+    expect(isDeleteWord('삭제')).toBe(true);
+    expect(isDeleteWord(' 삭제 ')).toBe(true);
+    expect(isDeleteWord('삭')).toBe(false);
+    expect(isDeleteWord('삭제해')).toBe(false);
+    expect(isDeleteWord('')).toBe(false);
+    expect(isDeleteWord(null)).toBe(false);
   });
 });

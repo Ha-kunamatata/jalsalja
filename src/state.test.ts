@@ -105,6 +105,25 @@ describe('syncLedgerToBalance', () => {
     expect(state.appliedCheckData['2026-01-10']).toBe(20000);
   });
 
+  it('카드로 쓴 기록이 있으면 은행 카드대금 줄에서 그만큼 다시 빼지 않는다', () => {
+    state.balance = 1000000;
+    state.cards = [{ id: 'c1', name: '삼성', payDay: 14, type: 'credit' }];
+    state.ledgerData = {
+      '2025-12-05': [{ id: 'a', type: 'expense', category: '식비', amount: 100000, cardId: 'c1' }],
+      '2025-12-20': [{ id: 'b', type: 'expense', category: '쇼핑', amount: 50000, cardId: 'c1' }],
+    };
+    syncLedgerToBalance();
+    expect(state.balance).toBe(850000);
+    // 은행 내역에서 카드대금 18만 (그중 15만은 카드 쓸 때 이미 뺐다)
+    state.ledgerData['2026-01-14'] = [{ id: 'p', type: 'expense', category: '카드대금', amount: 180000, memo: '삼성카드 결제' }];
+    syncLedgerToBalance();
+    expect(state.balance).toBe(820000);
+    // 같은 카드 기록을 지우면 대금 전액이 빠진다 (합은 늘 같다)
+    state.ledgerData['2025-12-20'] = [];
+    syncLedgerToBalance();
+    expect(state.balance).toBe(820000 + 50000 - 50000);
+  });
+
   it('adds past/today income to balance (negative raw delta)', () => {
     state.balance = 100000;
     state.ledgerData = { '2026-01-10': [incomeItem(50000)] };

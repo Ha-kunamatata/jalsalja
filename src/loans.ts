@@ -17,7 +17,7 @@
 //   그다음 회차부터 새 금리다. 원리금균등은 금리가 바뀌는 회차에 남은 원금을 남은 기간으로 다시 나눈다.
 //   rateChanges 가 없으면 예전과 똑같이 계산한다.
 // ════════════════════════════════════════════════════════
-import { effectiveDay } from './fixedSync';
+import { effectiveDay, fixedActiveIn } from './fixedSync';
 import type { Entry, LedgerData } from './types';
 
 export type LoanMethod = '원리금균등' | '원금균등' | '만기일시';
@@ -518,7 +518,7 @@ export function monthlyFixedIncome(entries: Entry[], ym: number): number {
   let s = 0;
   for (const e of entries || []) {
     if (e.type !== 'income') continue;
-    if (e.endMonth && ym > parseInt(e.endMonth, 10)) continue;
+    if (!fixedActiveIn(e, ym)) continue;
     const a = Number(e.amount) || 0;
     if (e.repeat === '매월') s += a;
     else if (e.repeat === '격주') s += (a * 26) / 12;

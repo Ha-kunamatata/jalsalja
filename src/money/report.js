@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // money/report.js — 통계 리포트
 // ════════════════════════════════════════════════════════
+import { fixedActiveIn } from '../fixedSync';
 import { yearReviewBanner, openYearReview } from './yearReview';
 import { buildYearReview, reviewYearFor } from '../yearReview';
 import { openYearStory, hasStory } from '../storyView';
@@ -41,14 +42,14 @@ function _calcHealthScore(cf) {
 
   // 할부비중 (0~15)
   const halbuAmt = state.entries
-    .filter(e => e.type === 'expense' && e.repeat === '매월' && e.category === '할부')
+    .filter(e => e.type === 'expense' && e.repeat === '매월' && e.category === '할부' && fixedActiveIn(e, yyyymm(now)))
     .reduce((s, e) => s + e.amount, 0);
   const halbuPct = expense > 0 ? Math.round((halbuAmt / expense) * 100) : 0;
   const halbuPts = halbuPct <= 10 ? 15 : halbuPct <= 25 ? 9 : halbuPct <= 40 ? 4 : 0;
 
   // 활성 할부 수 (0~10)
   const activeHalbu = state.entries.filter(
-    e => e.category === '할부' && e.repeat === '매월' && (!e.endMonth || parseInt(e.endMonth, 10) >= yyyymm(now))
+    e => e.category === '할부' && e.repeat === '매월' && fixedActiveIn(e, yyyymm(now))
   ).length;
   const halbuCntPts = activeHalbu <= 2 ? 10 : activeHalbu <= 5 ? 6 : 2;
 

@@ -142,6 +142,11 @@ describe('bill streams from bank statements', () => {
     // 카드값은 생활비(하루 평균)에 섞이지 않는다
     expect(m.daily).toBeLessThan(13000);
   });
+  it('다른 통장에서 낸 카드값은 가계부 잔고 예측에 넣지 않는다', () => {
+    const l = bank();
+    for (const items of Object.values(l)) for (const it of items) if (it.category === '이체') it.acct = 'other';
+    expect(buildSpendModel(l, [], [], today).billStreams).toHaveLength(0);
+  });
   it('skips them when a fixed card entry already covers them', () => {
     const e = [{ id: 'c', type: 'expense', category: '카드', name: '신용카드 대금', amount: 1000000, repeat: '매월', day: 14 }] as Entry[];
     expect(buildSpendModel(bank(), e, [], today).billStreams).toHaveLength(0);

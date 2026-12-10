@@ -3,16 +3,16 @@
 // ════════════════════════════════════════════════════════
 import { monthEndProjection } from '../projection';
 import { LEDGER_CAT_COLORS } from '../config';
-import { today, dateKey, yyyymm, p2, fmtShort, fmtSigned, fmtFull, escapeHtml } from '../utils';
+import { today, dateKey, keyDate, yyyymm, p2, fmtShort, fmtSigned, fmtFull, escapeHtml } from '../utils';
 import { state } from '../state';
 import { buildForecast } from '../forecast';
 import { renderBudget } from './budget';
 import { getLedgerDay, getLedgerMonth, getLedgerYear, getMonthCashflow, isSpend } from './ledgerData';
-import { fixedForDate, ledgerFloorYm } from '../fixedSync';
+import { fixedForDate, fixedCountForDate, ledgerFloorYm } from '../fixedSync';
 import { monthSpendLines, monthCategoryTotals } from '../monthSpend';
 import { _renderHeatmap } from './report';
 import { catIcon } from './icons';
-import { buildMonthList } from './ledgerList';
+import { buildMonthList, settledNote, monthAccounts } from './ledgerList';
 
 export let currentLedgerYear = today().getFullYear();
 export let currentLedgerMonth = today().getMonth();
@@ -311,7 +311,7 @@ function renderLedgerCalendar() {
   for (let day = 1; day <= totalDays; day++) {
     const dk = dateKey(new Date(y, m, day));
     let fe = 0, fi = 0;
-    for (const e of fixedForDate(state.entries || [], dk, floorYm)) { if (e.type === 'income') fi += e.amount; else fe += e.amount; }
+    for (const e of fixedCountForDate(state.entries, state.ledgerData, dk, floorYm)) { if (e.type === 'income') fi += e.amount; else fe += e.amount; }
     if (fe || fi) fixedDay[day] = { fe, fi };
   }
 
@@ -377,6 +377,15 @@ function renderLedgerCalendar() {
 let _ledgerMode = 'cal'; // 'cal' | 'list'
 let _listQ = '';
 let _listFilter = 'all';
+let _listAcct = ''; // '' 모두, 'ledger', 'card', 자산 ID
+
+/** 기록이 온 곳 이름 (다른 통장은 자산 이름) */
+export function acctLabel(acct) {
+  if (!acct) return '가계부 통장';
+  if (acct === 'card') return '카드 명세서';
+  return (state.assets || []).find((a) => a.id === acct)?.name || '다른 통장';
+}
+export function setLedgerListAcct(a) { _listAcct = a || ''; renderLedgerList(); }
 try { if (localStorage.getItem('jalsalja_ledger_mode') === 'list') _ledgerMode = 'list'; } catch (_) {}
 
 function _applyLedgerMode() {
@@ -412,8 +421,17 @@ export function renderLedgerList() {
   const body = document.getElementById('ledger-list-body');
   if (!body) return;
   const y = currentLedgerYear, m = currentLedgerMonth;
-  const res = buildMonthList(state.entries || [], state.ledgerData || {}, y, m, { q: _listQ, filter: _listFilter });
-  const searching = !!_listQ.trim() || _listFilter !== 'all';
+  // 다른 통장이나 카드 명세서 기록이 있는 달만 통장 거르기를 보여 준다
+  const accts = monthAccounts(state.ledgerData || {}, y, m);
+  if (_listAcct && _listAcct !== 'ledger' && !accts.includes(_listAcct)) _listAcct = '';
+  const acctBar = document.getElementById('ledger-list-accts');
+  if (acctBar) {
+    acctBar.hidden = !accts.length;
+    const chip = (v, label) => `<button type="button" class="bs-qcat${_listAcct === v ? ' on' : ''}" data-lacct="${escapeHtml(v)}" aria-pressed="${_listAcct === v}">${escapeHtml(label)}</button>`;
+    acctBar.innerHTML = accts.length ? chip('', '모든 통장') + chip('ledger', acctLabel('')) + accts.map((a) => chip(a, acctLabel(a))).join('') : '';
+  }
+  const res = buildMonthList(state.entries || [], state.ledgerData || {}, y, m, { q: _listQ, filter: _listFilter, acct: _listAcct });
+  const searching = !!_listQ.trim() || _listFilter !== 'all' || !!_listAcct;
   if (!res.groups.length) {
     body.innerHTML = `<div class="ledger-list-empty">${searching ? '찾는 기록이 없어요' : `${m + 1}월 기록이 아직 없어요`}</div>`;
     return;
@@ -431,10 +449,10 @@ export function renderLedgerList() {
     const rows = g.rows.map((r) => {
       const sign = r.type === 'expense' ? '\u2212' : '+';
       const meta = r.kind === 'F'
-        ? `매월 고정, ${escapeHtml(r.category)}`
-        : escapeHtml(r.category) + (r.cardId && cardMap[r.cardId] ? `, ${escapeHtml(cardMap[r.cardId])}` : '');
+        ? (r.settled ? escapeHtml(settledNote(r.settled, r.type)) : `고정, ${escapeHtml(r.category)}`)
+        : escapeHtml(r.category) + (r.cardId && cardMap[r.cardId] ? `, ${escapeHtml(cardMap[r.cardId])}` : '') + (r.acct ? `<span class="acct-tag">${escapeHtml(acctLabel(r.acct))}</span>` : '');
       const attrs = r.kind === 'F' ? `data-fixed-id="${escapeHtml(r.id)}"` : `data-id="${escapeHtml(r.id)}" data-dk="${g.dk}"`;
-      return `<div class="bs-tx-card${r.kind === 'F' ? ' bs-tx-fixed' : ''}" ${attrs} role="button" tabindex="0" aria-label="${escapeHtml(r.name)} ${fmtFull(r.amount)} 고치기">
+      return `<div class="bs-tx-card${r.kind === 'F' ? ' bs-tx-fixed' : ''}${r.settled ? ' bs-tx-settled' : ''}" ${attrs} role="button" tabindex="0" aria-label="${escapeHtml(r.name)} ${fmtFull(r.amount)} 고치기">
         ${catIcon(r.category, r.name, r.type)}
         <div class="bs-tx-body"><div class="bs-tx-name">${escapeHtml(r.name)}</div><div class="bs-tx-meta"><span class="bs-tx-cat">${meta}</span></div></div>
         <div class="bs-tx-right"><span class="bs-tx-amount ${r.type === 'expense' ? 'red' : 'green'}">${sign}${fmtShort(r.amount)}</span></div>
@@ -477,9 +495,9 @@ function _renderMonthlyStats() {
   const dailyAvg = elapsedDays > 0 ? Math.round(ledExp / elapsedDays) : 0;
   // 이번 달이면 요일 습관과 지난 3개월을 섞은 예상, 한 번짜리 큰 돈은 늘려 잡지 않는다
   const projected = isCurrentMonth
-    ? (() => { const p = monthEndProjection(state.ledgerData || {}, state.entries || [], now); return Math.round(expense - p.spent + p.projected); })()
+    ? (() => { const p = monthEndProjection(state.ledgerData || {}, state.entries || [], now); return Math.round(expense - p.spent + p.projected - p.fixedLeft); })()
     : expense;
-  const savRate = income > 0 ? Math.max(0, Math.round(((income - expense) / income) * 100)) : 0;
+  const savRate = income > 0 ? Math.round(((income - expense) / income) * 100) : 0;
 
   let prevM = m - 1, prevY = y;
   if (prevM < 0) { prevM = 11; prevY--; }
@@ -491,7 +509,7 @@ function _renderMonthlyStats() {
     for (let d = 1; d <= day; d++) {
       const dk = `${yy}-${p2(mm + 1)}-${p2(d)}`;
       for (const it of state.ledgerData?.[dk] || []) if (isSpend(it)) e += it.amount;
-      for (const f of fixedForDate(state.entries || [], dk, floor)) if (f.type === 'expense') e += f.amount;
+      for (const f of fixedCountForDate(state.entries, state.ledgerData, dk, floor)) if (f.type === 'expense') e += f.amount;
     }
     return e;
   };
@@ -509,7 +527,7 @@ function _renderMonthlyStats() {
   const dowCounts = [0, 0, 0, 0, 0, 0, 0];
   for (const [dk, items] of Object.entries(state.ledgerData || {})) {
     if (!dk.startsWith(pfx)) continue;
-    const dow = new Date(dk).getDay();
+    const dow = keyDate(dk).getDay();
     for (const item of items) {
       if (isSpend(item)) {
         dowTotals[dow] += item.amount;
@@ -701,7 +719,8 @@ function _renderMonthlyStats() {
       for (const [dk, items] of Object.entries(state.ledgerData || {})) {
         if (!dk.startsWith(pfx)) continue;
         for (const item of items) {
-          if (item.type !== 'expense') continue;
+          // 쓴 돈만 (이체, 카드대금, 저축은 빼고)
+          if (!isSpend(item)) continue;
           if (item.cardId) {
             if (!cardTotals[item.cardId]) cardTotals[item.cardId] = { total: 0, count: 0 };
             cardTotals[item.cardId].total += item.amount;
@@ -718,7 +737,7 @@ function _renderMonthlyStats() {
         .filter(c => cardTotals[c.id])
         .map(c => {
           const { total, count } = cardTotals[c.id];
-          const pct = expense > 0 ? Math.round((total / expense) * 100) : 0;
+          const pct = ledExp > 0 ? Math.round((total / ledExp) * 100) : 0;
           return `<div class="lstat-cat-row">
             <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c.color || 'var(--c-accent)'};flex-shrink:0"></span>
             <span class="lstat-cat-name" style="margin-left:4px">${escapeHtml(c.name)}</span>
@@ -729,7 +748,7 @@ function _renderMonthlyStats() {
       const cashRow = cashTotal > 0 ? `<div class="lstat-cat-row">
         <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--k5t);flex-shrink:0"></span>
         <span class="lstat-cat-name" style="margin-left:4px">현금/기타</span>
-        <div class="lstat-cat-bar"><div style="width:${expense > 0 ? Math.round((cashTotal / expense) * 100) : 0}%;background:var(--k5t);height:100%;border-radius:4px;opacity:.6"></div></div>
+        <div class="lstat-cat-bar"><div style="width:${ledExp > 0 ? Math.round((cashTotal / ledExp) * 100) : 0}%;background:var(--k5t);height:100%;border-radius:4px;opacity:.6"></div></div>
         <span class="lstat-cat-amt">${cashCount}건, ${fmtShort(cashTotal)}</span>
       </div>` : '';
       return `<div class="card" style="margin-bottom:12px">
@@ -743,12 +762,15 @@ function _renderMonthlyStats() {
 function _renderAnnualStats() {
   const y = currentLedgerYear;
   // 월별 요약과 같은 기준 (고정 항목 + 카드 + 가계부). 아직 안 온 달은 0
-  const cashYear = (yy) => {
+  // 올해를 보면 작년도 같은 달까지만 더해 비교한다 (3월에 작년 12달 전체와 견주면 −75%처럼 나온다)
+  const n0 = today();
+  const lastM = y > n0.getFullYear() ? -1 : y === n0.getFullYear() ? n0.getMonth() : 11;
+  const cashYear = (yy, upTo = 11) => {
     const n = today();
     const monthMap = {};
     let expense = 0, income = 0;
     for (let i = 0; i < 12; i++) {
-      if (yy > n.getFullYear() || (yy === n.getFullYear() && i > n.getMonth())) break;
+      if (i > upTo || yy > n.getFullYear() || (yy === n.getFullYear() && i > n.getMonth())) break;
       const c = getMonthCashflow(yy, i);
       monthMap[i + 1] = { expense: c.expense, income: c.income };
       expense += c.expense; income += c.income;
@@ -756,9 +778,10 @@ function _renderAnnualStats() {
     return { expense, income, net: income - expense, monthMap };
   };
   const { expense: yearExp, income: yearInc, net: yearNet, monthMap } = cashYear(y);
-  const { expense: prevYearExp, income: prevYearInc } = cashYear(y - 1);
+  const { expense: prevYearExp, income: prevYearInc } = cashYear(y - 1, lastM);
 
-  const yearSavRate = yearInc > 0 ? Math.max(0, Math.round(((yearInc - yearExp) / yearInc) * 100)) : 0;
+  // 홈, 리포트와 같은 기준: 쓴 돈이 더 많으면 마이너스로 보여 준다
+  const yearSavRate = yearInc > 0 ? Math.round(((yearInc - yearExp) / yearInc) * 100) : 0;
   const expYoY = prevYearExp > 0 ? Math.round(((yearExp - prevYearExp) / prevYearExp) * 100) : null;
   const incYoY = prevYearInc > 0 ? Math.round(((yearInc - prevYearInc) / prevYearInc) * 100) : null;
 

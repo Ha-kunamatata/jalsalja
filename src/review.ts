@@ -4,7 +4,7 @@
 //  기간 안의 숫자 자체는 monthReview.ts의 buildPeriodReview가 만든다.
 // ════════════════════════════════════════════════════════
 import type { LedgerData } from './types';
-import { NON_SPENDING } from './insights';
+import { NON_SPENDING, isSpendItem, isEarnItem } from './insights';
 import { rangeDays, type CashflowLite, type PeriodReview, type ShareTile } from './monthReview';
 
 export type ReviewKind = 'week' | 'month';
@@ -85,8 +85,8 @@ export function rangeCashflow(ledger: LedgerData | null, first: string, last: st
   for (const d of rangeDays(first, last)) {
     for (const it of ledger?.[d] || []) {
       const a = Number(it.amount) || 0;
-      if (it.type === 'income') income += a;
-      else if (it.type === 'expense' && !NON_SPENDING.has(it.category)) {
+      if (isEarnItem(it)) income += a;
+      else if (isSpendItem(it)) {
         expense += a;
         catTotals[it.category] = (catTotals[it.category] || 0) + a;
       }

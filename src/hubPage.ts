@@ -17,7 +17,7 @@ import { openHealth, openHealthCard, openWeightEntry, openWorkoutEntry, healthRu
 import { buildForecast } from './forecast';
 import { upcomingCardBills } from './cardBills';
 import { upcomingLoanPayments } from './loans';
-import { paceAlerts } from './insights';
+import { paceAlerts, isSpendItem } from './insights';
 import { isBalanceHidden } from './balanceMask';
 import { onboardSteps, onboardActive, sawForecast } from './onboard';
 import { crossFindings, type Finding } from './crossFindings';
@@ -83,7 +83,7 @@ function moneyCardInput(): DB.MoneyCardInput {
   const ledger = state.ledgerData || {};
   const tk = D.fmt(t);
   const daily = D.range(D.add(tk, -13), tk).map((dk) =>
-    (ledger[dk] || []).filter((it) => it.type === 'expense').reduce((s, it) => s + (it.amount || 0), 0));
+    (ledger[dk] || []).filter(isSpendItem).reduce((s, it) => s + (it.amount || 0), 0));
   const todayItems = ledger[tk] || [];
   return {
     hasData: !!state.balance || (state.entries || []).length > 0 || Object.keys(ledger).length > 0,
@@ -91,7 +91,7 @@ function moneyCardInput(): DB.MoneyCardInput {
     expense: cf.expense,
     savingsRate: cf.savingsRate,
     daily,
-    todayExpense: todayItems.filter((it) => it.type === 'expense').reduce((s, it) => s + (it.amount || 0), 0),
+    todayExpense: todayItems.filter(isSpendItem).reduce((s, it) => s + (it.amount || 0), 0),
     todayCount: todayItems.length,
     setup: setupProgress(),
     hidden: isBalanceHidden(),

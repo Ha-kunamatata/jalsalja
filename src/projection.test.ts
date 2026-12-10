@@ -76,3 +76,21 @@ describe('monthEndProjection', () => {
     expect(p.projected).toBeLessThan(330000);
   });
 });
+
+describe('월말 예상에 남은 고정 지출', () => {
+  it('아직 안 나간 월세를 그 분류에 더하고, 이미 기록으로 나갔으면 안 더한다', () => {
+    const ledger: LedgerData = {};
+    for (let k = 1; k <= 3; k++) for (let d = 1; d <= 28; d++) {
+      const dt = new Date(2026, 11 - k, d);
+      ledger[`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`] = [{ id: `${k}-${d}`, type: 'expense', category: '식비', amount: 10000 }];
+    }
+    const e = [{ id: 'r', type: 'expense', category: '주거', name: '월세', amount: 500000, repeat: '매월', day: 12 }] as Entry[];
+    const now = new Date(2026, 11, 10);
+    const p = monthEndProjection(ledger, e, now, { 주거: 500000 });
+    expect(p.fixedLeft).toBe(500000);
+    expect(p.cats.find((c) => c.category === '주거')!.projected).toBe(500000);
+    // 12월 월세(12일)를 8일에 미리 냈으면 남은 고정 지출 없음
+    ledger['2026-12-08'] = [{ id: 'x', type: 'expense', category: '주거', amount: 500000, memo: '월세' }];
+    expect(monthEndProjection(ledger, e, now).fixedLeft).toBe(0);
+  });
+});

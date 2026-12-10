@@ -10,6 +10,7 @@ import { isDemo, enterDemo, exitDemo } from './demo/mode';
 import './balanceMask';
 import { effectiveDay, settledThisMonth, matchEntries, nextDue } from './fixedSync';
 import type { Entry } from './types';
+import { isSpendItem, isEarnItem } from './insights';
 import './styles/style.css';
 import { isBalanceHidden, setBalanceHidden } from './balanceMask';
 import { initHealth, onHealthLogin, onHealthLogout, quickWater, openWeightEntry } from './health';
@@ -155,6 +156,8 @@ import {
   sendAIChatMessage,
   // New functions
   openAssetForm,
+  linkLedgerAsset,
+  _syncAssetLinkUi,
   saveAsset,
   deleteAsset,
   openBudgetEditor,
@@ -196,6 +199,7 @@ import {
   applyBudgetCarryover,
   convertWishToGoal,
   selectLedgerCard,
+  setLedgerPeer,
   openCatSheet,
   pickQuickCat,
   setLedgerItemDate,
@@ -218,6 +222,7 @@ import {
   fmtShort,
   escapeHtml,
   dateKey,
+  keyDate,
   toast,
   confirmDialog,
   parseAmountInput,
@@ -1151,10 +1156,10 @@ function _closeInlinePanel(panel: HTMLElement) {
 function _renderInlinePanel(dk) {
   const panel = document.getElementById('ledger-day-inline-panel');
   if (!panel) return;
-  const d = new Date(dk);
+  const d = keyDate(dk);
   const items   = state.ledgerData?.[dk] || [];
-  const expense = items.filter(i => i.type === 'expense').reduce((s, i) => s + i.amount, 0);
-  const income  = items.filter(i => i.type === 'income' ).reduce((s, i) => s + i.amount, 0);
+  const expense = items.filter(isSpendItem).reduce((s, i) => s + i.amount, 0);
+  const income  = items.filter(isEarnItem).reduce((s, i) => s + i.amount, 0);
 
   const itemsHtml = items.length ? items.map(item => {
     const col  = LEDGER_CAT_COLORS[item.category] || 'var(--k5t)';
@@ -1189,7 +1194,8 @@ function _renderInlinePanel(dk) {
   // 카테고리 미니 요약
   const catAmts = {};
   items.forEach(item => {
-    if (item.type === 'expense') catAmts[item.category] = (catAmts[item.category] || 0) + item.amount;
+    // 비율의 분모(expense)와 같은 기준: 이체, 카드대금, 저축은 뺀다
+    if (isSpendItem(item)) catAmts[item.category] = (catAmts[item.category] || 0) + item.amount;
   });
   const topCats = Object.entries(catAmts).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const catSummaryHtml = expense > 0 && topCats.length > 1 ? `
@@ -1309,6 +1315,10 @@ document.querySelector('#page-ledger .ledger-list-filters')?.addEventListener('c
   const b = (e.target as HTMLElement).closest('[data-lfilter]') as HTMLElement | null;
   if (b?.dataset.lfilter) setLedgerListFilter(b.dataset.lfilter);
 });
+document.getElementById('ledger-list-accts')?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('[data-lacct]') as HTMLElement | null;
+  if (b) void import('./money/ledger').then((m) => m.setLedgerListAcct(b.dataset.lacct || ''));
+});
 document.getElementById('ledger-list-body')?.addEventListener('click', (e) => {
   const row = (e.target as HTMLElement).closest('.bs-tx-card') as HTMLElement | null;
   if (!row) return;
@@ -1390,6 +1400,9 @@ document.getElementById('ledger-cat-chips')?.addEventListener('click', (e) => {
 document.getElementById('ledger-tag-row')?.addEventListener('click', (e) => {
   const btn = e.target.closest('.ledger-tag-btn');
   if (btn) selectLedgerTag(btn.dataset.tag);
+});
+document.getElementById('ledger-item-peer')?.addEventListener('change', (e) => {
+  setLedgerPeer((e.target as HTMLSelectElement).value);
 });
 document.getElementById('ledger-card-chips')?.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest('.ledger-card-chip') as HTMLElement;
@@ -1579,7 +1592,10 @@ document.getElementById('assets-page-content')?.addEventListener('click', (e) =>
   if (editBtn?.dataset.id) openAssetForm(editBtn.dataset.id);
   if (delBtn?.dataset.id)  deleteAsset(delBtn.dataset.id);
   if (e.target.closest('[data-nw-loans]')) navigate('loans');
+  const link = e.target.closest('[data-asset-link]');
+  if (link) linkLedgerAsset(link.dataset.assetLink === 'new' ? null : link.dataset.assetLink);
 });
+document.getElementById('asset-link')?.addEventListener('change', _syncAssetLinkUi);
 
 // 예산 탭
 document.getElementById('btn-budget-prev')?.addEventListener('click', () => changeBudgetMonth(-1));
@@ -1677,8 +1693,8 @@ function _showTodayDetailSheet() {
     import('./utils').then(({ fmtShort, dateKey }) => {
       const dk = dateKey(new Date());
       const items = s.ledgerData?.[dk] || [];
-      const totalExp = items.filter(i=>i.type==='expense').reduce((a,i)=>a+i.amount,0);
-      const totalInc = items.filter(i=>i.type==='income').reduce((a,i)=>a+i.amount,0);
+      const totalExp = items.filter(isSpendItem).reduce((a,i)=>a+i.amount,0);
+      const totalInc = items.filter(isEarnItem).reduce((a,i)=>a+i.amount,0);
       const rows = items.length ? items.map(i=>`
         <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)">
           <div><div style="font-size:var(--fs-label);font-weight:700;color:var(--text)">${i.memo||'(메모 없음)'}</div>
@@ -2246,6 +2262,7 @@ document.getElementById('ledger-templates-chips')?.addEventListener('click', (e)
 
 document.getElementById('btn-save-template')?.addEventListener('click', saveCurrentAsTemplate);
 document.getElementById('btn-open-import')?.addEventListener('click', () => openImportSheet());
+document.getElementById('btn-ledger-doctor')?.addEventListener('click', () => { void import('./money/ledgerDoctorSheet').then((m) => m.openLedgerDoctor()); });
 document.getElementById('btn-ledger-clear')?.addEventListener('click', () => { void import('./money/ledgerClear').then((m) => m.openLedgerClear()); });
 document.getElementById('btn-settings-import-bank')?.addEventListener('click', () => openImportSheet());
 // 한 해 결산 배너 (홈, 리포트)
@@ -2378,11 +2395,11 @@ document.getElementById('report-cat-trend-chips')?.addEventListener('click', (e)
     const yestDk = `${yest.getFullYear()}-${_p2(yest.getMonth()+1)}-${_p2(yest.getDate())}`;
 
     results.innerHTML = Object.entries(groups).map(([dk, dayItems]) => {
-      const d = new Date(dk);
+      const d = keyDate(dk);
       const dateLabel = dk === todayDk ? '오늘' : dk === yestDk ? '어제'
         : `${d.getMonth()+1}월 ${d.getDate()}일`;
-      const dayExp = dayItems.filter(i => i.type === 'expense').reduce((s, i) => s + i.amount, 0);
-      const dayInc = dayItems.filter(i => i.type === 'income').reduce((s, i) => s + i.amount, 0);
+      const dayExp = dayItems.filter(isSpendItem).reduce((s, i) => s + i.amount, 0);
+      const dayInc = dayItems.filter(isEarnItem).reduce((s, i) => s + i.amount, 0);
 
       const cardsHtml = dayItems.map(item => {
         const col = LEDGER_CAT_COLORS[item.category] || 'var(--k5t)';

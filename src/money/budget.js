@@ -7,7 +7,6 @@ import { today, p2, fmtShort, escapeHtml } from '../utils';
 import { state } from '../state';
 import { suggestBudgetFromHistory } from '../insights';
 import { monthEndProjection } from '../projection';
-import { isSpend } from './ledgerData';
 
 /** 범위 표시용 짧은 금액: 1,033,000 → 103만 */
 function _man(v) {
@@ -41,24 +40,17 @@ export function renderBudget() {
   if (prevM < 0) { prevM = 11; prevY--; }
   // 이번 달이면 지난달도 같은 날짜까지만 비교 (월초에 늘 ▼로 보이는 문제 방지)
   const _now = today();
-  const prevActual = (budgetYear === _now.getFullYear() && budgetMonth === _now.getMonth())
-    ? (() => {
-        const out = {};
-        for (let d = 1; d <= _now.getDate(); d++) {
-          for (const it of state.ledgerData?.[`${prevY}-${p2(prevM + 1)}-${p2(d)}`] || []) {
-            if (isSpend(it)) out[it.category] = (out[it.category] || 0) + it.amount;
-          }
-        }
-        return out;
-      })()
-    : getMonthActual(state.ledgerData, prevY, prevM);
+  // 이번 달 실적과 같은 기준(getMonthActual)으로 센다 ('저축, 투자' 예산 줄도 비교가 나오게)
+  const isNow = budgetYear === _now.getFullYear() && budgetMonth === _now.getMonth();
+  const prevActual = getMonthActual(state.ledgerData, prevY, prevM, isNow ? _now.getDate() : 31);
 
   const allCats = new Set([...Object.keys(budget), ...Object.keys(actual)]);
   const totalBudget = Object.values(budget).reduce((s, v) => s + v, 0);
   // 예산을 잡은 카테고리만 합친다 (예산 없는 지출까지 넣으면 예산과 견줄 수 없다)
   const budgeted = (c) => (budget[c] || 0) > 0;
   const totalActual = Object.entries(actual).filter(([c]) => budgeted(c)).reduce((s, [, v]) => s + v, 0);
-  const totalPct = totalBudget > 0 ? Math.min(100, Math.round((totalActual / totalBudget) * 100)) : 0;
+  // 글자는 실제 비율(넘으면 100% 넘게), 게이지만 100에서 멈춘다 (홈과 같은 숫자)
+  const totalPct = totalBudget > 0 ? Math.round((totalActual / totalBudget) * 100) : 0;
 
   // 날짜 기반 계산
   const now = today();
@@ -83,7 +75,7 @@ export function renderBudget() {
   // 원형 게이지 (116px)
   const gaugeR = 48, gaugeCX = 58, gaugeCY = 58;
   const circumference = 2 * Math.PI * gaugeR;
-  const dashOffset = circumference * (1 - totalPct / 100);
+  const dashOffset = circumference * (1 - Math.min(100, totalPct) / 100);
   const gaugeColor = totalPct >= 100 ? 'var(--c-neg)' : totalPct >= 80 ? 'var(--c-warn)' : 'var(--c-pos)';
   const gaugeSvg = `
     <svg width="116" height="116" viewBox="0 0 116 116" style="flex-shrink:0">

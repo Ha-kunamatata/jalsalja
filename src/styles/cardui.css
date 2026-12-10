@@ -184,3 +184,25 @@
 .lc-sum.none { background: var(--c-surface2); }
 .cd-btn.lc-go { border-color: transparent; background: var(--c-neg); color: #fff; }
 .cd-btn.lc-go:disabled { background: var(--c-surface2); color: var(--c-text3); cursor: default; }
+.lc-foot { display: grid; gap: 10px; }
+.lc-type { display: grid; gap: 6px; font-size: var(--fs-caption); color: var(--c-text2); }
+.lc-type b { color: var(--c-neg); font-weight: 800; }
+.lc-type input { text-align: center; font-weight: 700; }
+/* 가계부 점검 (money/ledgerDoctorSheet.ts) */
+.ld-sec { display: grid; gap: 8px; }
+.ld-sec-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.ld-sec-head > div { display: grid; gap: 2px; }
+.ld-sec-head b { font-size: var(--fs-body-sm); font-weight: 700; color: var(--c-text); }
+.ld-sec-head small { font-size: var(--fs-caption); color: var(--c-text3); }
+.ld-all { flex: none; min-height: 36px; padding: 0 10px; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-surface); color: var(--c-text2); font: inherit; font-size: var(--fs-caption); font-weight: 700; cursor: pointer; }
+.ld-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--c-line); border-radius: 14px; background: var(--c-surface); cursor: pointer; }
+.ld-row input { flex: none; width: 20px; height: 20px; margin-top: 1px; accent-color: var(--c-accent); }
+.ld-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ld-main b { font-size: var(--fs-body-sm); font-weight: 700; color: var(--c-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-main small { font-size: var(--fs-caption); color: var(--c-text3); }
+.ld-amt { flex: none; font-size: var(--fs-label); font-weight: 700; color: var(--c-text); font-variant-numeric: tabular-nums; }
+.ld-ok { display: grid; justify-items: center; gap: 6px; padding: 28px 8px; text-align: center; color: var(--c-accent-text); }
+.ld-ok b { font-size: var(--fs-body); color: var(--c-text); }
+.ld-ok span { font-size: var(--fs-caption); color: var(--c-text3); }
+.cd-btn.ld-go { border-color: transparent; background: var(--c-accent); color: var(--c-on-accent); }
+.cd-btn.ld-go:disabled { background: var(--c-surface2); color: var(--c-text3); cursor: default; }

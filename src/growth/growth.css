@@ -470,3 +470,35 @@ body.space-growth.gr-focus #growth-nav { display: none !important; }
 .gr-plan-form .hl-btn { min-width: 44px; }
 #page-growth .hl-chart .gr-goal-l { paint-order: stroke; stroke: var(--c-surface, var(--bg2)); stroke-width: 3px; stroke-linejoin: round; }
 #page-growth .hl-tile .t-sub { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.3; }
+
+/* ── 집중도: 공부를 적은 뒤 1~5로 ── */
+.gr-focus-pick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 8px; }
+.gr-focus-pick .gr-chip { justify-content: center; padding: 0; font-size: var(--fs-body); }
+.gr-sess-form [name="focus"] { grid-column: 1 / -1; }
+.gr-fc { flex: none; font-size: var(--fs-caption); font-weight: 700; color: var(--gr-text); background: var(--gr-soft); border-radius: 99px; padding: 2px 8px; white-space: nowrap; }
+
+/* ── 강의 진도 ── */
+.gr-course-list { list-style: none; display: grid; margin-bottom: 12px; }
+.gr-course { padding: 14px 0; border-top: 1px solid var(--border); }
+.gr-course:first-child { border-top: 0; padding-top: 0; }
+.gr-course-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.gr-course-top .tx { flex: 1; min-width: 0; display: flex; align-items: center; font-size: var(--fs-body); }
+.gr-course-top .tx b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr-course .gr-verdict { margin-top: 8px; }
+.gr-course-form { margin-top: 4px; }
+.gr-course-today .n { display: grid; }
+.gr-course-today .n small { font-size: var(--fs-caption); font-weight: 500; color: var(--text2); }
+
+/* ── 책 밑줄, 메모 ── */
+.gr-quotes { margin-top: 10px; }
+.gr-q-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--gr-soft); color: var(--gr-text); font-size: var(--fs-caption); }
+.gr-quote-list { list-style: none; display: grid; margin-top: 4px; }
+.gr-quote-list li { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); font-size: var(--fs-body-sm); }
+.gr-quote-list li:first-child { border-top: 0; }
+.gr-quote-list .pg { flex: none; min-width: 44px; padding-top: 2px; color: var(--gr-text); font-weight: 700; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.gr-quote-list .tx { flex: 1; min-width: 0; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.gr-quote-list .tx small { display: block; margin-top: 2px; color: var(--text2); font-size: var(--fs-caption); }
+.gr-quote-form { display: grid; gap: 6px; margin-top: 8px; }
+.gr-quote-form .row { display: flex; gap: 6px; }
+#page-growth .gr-quote-form input { flex: 1 1 0; min-width: 0; min-height: 44px; }
+.gr-quote-form .hl-btn { flex: none; white-space: nowrap; }

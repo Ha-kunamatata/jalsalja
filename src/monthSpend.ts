@@ -5,7 +5,7 @@
 // ════════════════════════════════════════════════════════
 import type { Entry, LedgerData } from './types';
 import { NON_SPENDING } from './insights';
-import { fixedActiveIn, ledgerFloorYm } from './fixedSync';
+import { fixedToCount, ledgerFloorYm } from './fixedSync';
 
 export interface SpendLine {
   /** 'L' 가계부 기록, 'F' 고정 지출, 'C' 카드 변동 지출 */
@@ -31,13 +31,19 @@ export function cardExtra(cardData: Record<string, Record<string, number>> | nul
   const cd = cardData?.[String(ym)] || {};
   const prefix = `${Math.floor(ym / 100)}-${pad(ym % 100)}-`;
   const onLedger: Record<string, number> = {};
+  // 불러온 카드 명세서(acct = 'card')는 어느 카드인지 모르니 전체 카드값에서 뺀다
+  let statement = 0;
   for (const [dk, items] of Object.entries(ledgerData || {})) {
     if (!dk.startsWith(prefix)) continue;
-    for (const it of items || []) if (it.type === 'expense' && it.cardId) onLedger[it.cardId] = (onLedger[it.cardId] || 0) + (Number(it.amount) || 0);
+    for (const it of items || []) {
+      if (it.type !== 'expense') continue;
+      if (it.cardId) onLedger[it.cardId] = (onLedger[it.cardId] || 0) + (Number(it.amount) || 0);
+      else if (it.acct === 'card') statement += Number(it.amount) || 0;
+    }
   }
   let sum = 0;
   for (const [id, v] of Object.entries(cd)) sum += Math.max(0, (Number(v) || 0) - (onLedger[id] || 0));
-  return sum;
+  return Math.max(0, sum - statement);
 }
 
 /** 그 달에 돈이 나간 줄 전부 (큰 순서) */
@@ -51,10 +57,9 @@ export function monthSpendLines(
   const ym = year * 100 + month + 1;
   const prefix = `${year}-${pad(month + 1)}-`;
   const lines: SpendLine[] = [];
-  for (const e of entries || []) {
-    if (e.type !== 'expense' || e.repeat !== '매월') continue;
-    if (!fixedActiveIn(e, ym, ledgerFloorYm(ledgerData))) continue;
-    if (!(e.amount > 0)) continue;
+  // 실제 기록으로 이미 나간 고정 항목은 기록 쪽(아래 'L')으로만 센다
+  for (const e of fixedToCount(entries, ledgerData, ym, ledgerFloorYm(ledgerData))) {
+    if (e.type !== 'expense') continue;
     lines.push({ kind: 'F', name: e.name || e.category, category: e.category || '기타', amount: e.amount, day: e.day, id: e.id });
   }
   const card = cardExtra(cardData, ledgerData, ym);

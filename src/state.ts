@@ -4,11 +4,13 @@
 import { cleanProfile } from './profileClean';
 import { cleanCard, cleanCardBook, emptyCard, type CardData, type SavedCard } from './card/model';
 import { STORAGE_KEY } from './config';
-import { uid, isPastOrToday, showBadge } from './utils';
+import { uid, isPastOrToday, showBadge, dateKey, today } from './utils';
 import type { Entry, Card, LedgerData, LedgerItem, Goal, Asset, BudgetMap, WishItem, WatchlistItem, LedgerTemplate } from './types';
 import { normalizeLoans, type Loan } from './loans';
 import { normalizeNoSpendDays } from './rings';
 import { migrateCategoryNames } from './categoryNames';
+import { syncLinkedAsset, ledgerOnly, syncPeerAssets } from './assets';
+import { cardPrepaidByDay } from './cardPrepaid';
 
 declare global {
   interface Window {
@@ -73,6 +75,10 @@ export interface StateShape {
   depositRate: number;
   /** 오늘의 잘살자 링: "오늘 지출 없음"으로 표시한 날 (예전 데이터엔 없다, rings.ts) */
   noSpendDays: string[];
+  /** 내 이름(예금주). 불러온 내역에서 내 통장끼리 옮긴 돈을 찾을 때 쓴다 (예전 데이터엔 없다) */
+  ownerName?: string;
+  /** cardData 중 가계부 카드 기록에서 자동으로 채운 칸 ('YYYYMM|카드id'). 없는 칸은 사람이 직접 적은 카드값 */
+  cardAuto?: Record<string, 1>;
 }
 
 /** 세후 예금 금리 기본값 (연 %) */
@@ -156,6 +162,7 @@ export function resetState(): void {
 
 // ── 저장 ──────────────────────────────────────────────
 export function save(): void {
+  syncLinkedAsset(state.assets, state.balance);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (_) {}
@@ -248,7 +255,68 @@ export function migrateLedger(): void {
   }
 }
 
+// ── 카드값: 직접 적은 것과 가계부에서 채운 것 ─────────────
+/** 그 달 그 카드로 가계부에 적은 지출 합계 */
+export function ledgerCardTotal(ledger: LedgerData | null | undefined, ym: string, cardId: string): number {
+  const prefix = `${ym.slice(0, 4)}-${ym.slice(4, 6)}-`;
+  let s = 0;
+  for (const [dk, items] of Object.entries(ledger || {})) {
+    if (!dk.startsWith(prefix)) continue;
+    for (const i of items || []) if (i.type === 'expense' && i.cardId === cardId) s += Number(i.amount) || 0;
+  }
+  return s;
+}
+
+/** 예전 데이터: 가계부 카드 합계와 똑같은 카드값은 자동으로 채운 것으로 본다 */
+export function guessCardAuto(cardData: Record<string, Record<string, number>> | null | undefined, ledger: LedgerData | null | undefined): Record<string, 1> {
+  const out: Record<string, 1> = {};
+  for (const [ym, cards] of Object.entries(cardData || {})) {
+    for (const [id, v] of Object.entries(cards || {})) {
+      if ((Number(v) || 0) === ledgerCardTotal(ledger, ym, id)) out[`${ym}|${id}`] = 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * 가계부 카드 기록이 바뀐 뒤 카드값 칸을 맞춘다.
+ * 자동으로 채운 칸(또는 빈 칸)만 가계부 합계로 바꾸고, 사람이 직접 적은 카드값은 그대로 둔다
+ * (직접 적은 값은 가계부 기록을 포함한 금액이라 합계에서 max 로 쓴다).
+ */
+export function syncCardAuto(s: Pick<StateShape, 'cardData' | 'ledgerData' | 'cardAuto'>, ym: string, cardId: string): void {
+  if (!s.cardData) s.cardData = {};
+  if (!s.cardAuto) s.cardAuto = {};
+  const k = `${ym}|${cardId}`;
+  const cur = s.cardData[ym]?.[cardId];
+  if (cur != null && !s.cardAuto[k]) return;
+  const total = ledgerCardTotal(s.ledgerData, ym, cardId);
+  if (total > 0) {
+    (s.cardData[ym] ||= {})[cardId] = total;
+    s.cardAuto[k] = 1;
+  } else {
+    if (s.cardData[ym]) {
+      delete s.cardData[ym][cardId];
+      if (!Object.keys(s.cardData[ym]).length) delete s.cardData[ym];
+    }
+    delete s.cardAuto[k];
+  }
+}
+
 // ── 가계부 → 잔고 반영 ────────────────────────────────
+/** 카드 쓸 때 이미 뺀 돈은 은행 카드대금 줄에서 다시 빼지 않는다 (날짜별 금액) */
+export function cardPrepaidNow(): Map<string, number> {
+  return cardPrepaidByDay(state.ledgerData || {}, (state.cards && state.cards.length ? state.cards : DEFAULT_CARDS) as Card[], dateKey(today()));
+}
+
+/** 그날 가계부 기록이 잔고에서 뺄 돈 (수입은 마이너스). 다른 통장 줄은 빼고, 카드 쓸 때 이미 뺀 대금도 뺀다 */
+export function ledgerDayRaw(dk: string, prepaid: Map<string, number>): number {
+  // 다른 통장 내역(acct)은 그 통장 잔액에만 들어 있다. 가계부 잔고는 가계부 통장 내역만 반영한다
+  const items = ledgerOnly(state.ledgerData?.[dk] || []);
+  const expense = items.filter(i => i.type === 'expense').reduce((s, i) => s + i.amount, 0);
+  const income  = items.filter(i => i.type === 'income' ).reduce((s, i) => s + i.amount, 0);
+  return expense - income - (prepaid.get(dk) || 0);
+}
+
 export function syncLedgerToBalance(): void {
   if (!state.appliedCheckData) state.appliedCheckData = {};
   if (!state.ledgerData)       state.ledgerData       = {};
@@ -258,12 +326,9 @@ export function syncLedgerToBalance(): void {
     ...Object.keys(state.appliedCheckData),
   ]);
 
+  const prepaid = cardPrepaidNow();
   for (const dk of allKeys) {
-    const items   = state.ledgerData[dk] || [];
-    const expense = items.filter(i => i.type === 'expense').reduce((s, i) => s + i.amount, 0);
-    const income  = items.filter(i => i.type === 'income' ).reduce((s, i) => s + i.amount, 0);
-    const raw     = expense - income;
-
+    const raw     = ledgerDayRaw(dk, prepaid);
     const applied = Number(state.appliedCheckData[dk] || 0);
     const target  = isPastOrToday(dk) ? raw : 0;
     const delta   = target - applied;
@@ -273,6 +338,8 @@ export function syncLedgerToBalance(): void {
     if (target !== 0) state.appliedCheckData[dk] = target;
     else              delete state.appliedCheckData[dk];
   }
+  // 이체, 저축 기록이 가리키는 내 자산도 같이 맞춘다 (잔고가 준 만큼 그 자산이 늘어 순자산이 그대로)
+  syncPeerAssets(state.assets, state.ledgerData, dateKey(today()));
 }
 
 export { syncLedgerToBalance as syncCheckDataToBalance };
@@ -303,6 +370,7 @@ export function ensureStateFields(): boolean {
   state.cardBook = cleanCardBook(state.cardBook);
   if (typeof state.forecastEstimate !== 'boolean') state.forecastEstimate = true;
   state.noSpendDays = normalizeNoSpendDays(state.noSpendDays);
+  if (!state.cardAuto || typeof state.cardAuto !== 'object') state.cardAuto = guessCardAuto(state.cardData, state.ledgerData);
   return migrateCategoryNames(state);
 }
 

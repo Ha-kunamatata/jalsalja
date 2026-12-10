@@ -37,6 +37,12 @@ export function dateKey(date: Date | string | number): string {
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 }
 
+/** 'YYYY-MM-DD' 를 그 지역 자정으로 (new Date('YYYY-MM-DD') 는 UTC 라 시간대에 따라 하루 밀린다) */
+export function keyDate(dk: string): Date {
+  const [y, m, d] = String(dk).slice(0, 10).split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
 export function yyyymm(date: Date | string | number): number {
   const d = new Date(date);
   return Number(`${d.getFullYear()}${p2(d.getMonth() + 1)}`);

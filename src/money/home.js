@@ -68,7 +68,7 @@ export function renderHome() {
         e.type === 'expense' &&
         e.category === '할부' &&
         e.repeat === '매월' &&
-        (!e.endMonth || parseInt(e.endMonth, 10) >= todayYm)
+        fixedActiveIn(e, todayYm)
     )
     .reduce((sum, e) => sum + e.amount, 0);
 
@@ -115,8 +115,9 @@ export function renderHome() {
         ? '잔고 수정을 눌러 지금 통장 잔고를 넣으면 앞으로의 흐름을 계산해 드려요.'
         : state.balance < state.dangerLine
         ? '주의가 필요해요. 잔고가 위험 기준선 아래예요.'
-        : net > 0
-          ? '좋아요. 매달 남는 돈이 플러스를 유지하고 있어요.'
+        // 여유 칩, 이번 달 수입과 지출과 같은 기준 (고정 항목, 카드, 가계부)
+        : getMonthCashflow(today().getFullYear(), today().getMonth()).net > 0
+          ? '좋아요. 이번 달 남는 돈이 플러스예요.'
           : '고정 지출 비중이 높아요. 지출 구조를 점검해 보세요.';
   }
 
@@ -200,7 +201,7 @@ export function renderHome() {
       e.type === 'expense' &&
       e.category === '할부' &&
       e.repeat === '매월' &&
-      (!e.endMonth || parseInt(e.endMonth, 10) >= todayYm),
+      fixedActiveIn(e, todayYm),
   ).length;
   const shSub = document.getElementById('sum-halbu-sub');
   if (shSub) shSub.textContent = `${halbuCount}건 진행중`;
@@ -556,7 +557,7 @@ export function renderHomeBudgetBars() {
 
   const totalBgt = cats.reduce((s, c) => s + budget[c], 0);
   const totalAct = cats.reduce((s, c) => s + (actual[c] || 0), 0);
-  const totalPct = totalBgt > 0 ? Math.min(150, Math.round((totalAct / totalBgt) * 100)) : 0;
+  const totalPct = totalBgt > 0 ? Math.round((totalAct / totalBgt) * 100) : 0;
   const totalColor = totalPct >= 100 ? 'var(--red2)' : totalPct >= 80 ? 'var(--orange)' : 'var(--green2)';
 
   const topCats = [...cats].sort((a, b) => (budget[b] || 0) - (budget[a] || 0)).slice(0, 4);
@@ -602,7 +603,7 @@ export function renderHomeBudgetBars() {
 /** 최근 7일 중 그 카테고리 평소 금액보다 훨씬 큰 결제 */
 function _unusualHtml(now) {
   let list = [];
-  try { list = unusualPayments(state.ledgerData, now, { isFixed: fixedMatcher(state.entries || []) }); } catch { list = []; }
+  try { list = unusualPayments(state.ledgerData, now, { isFixed: fixedMatcher(state.entries || [], 'expense', state.ledgerData || {}, now) }); } catch { list = []; }
   if (!list.length) return '';
   const rows = list.slice(0, 2).map((u) => {
     const name = u.memo ? escapeHtml(u.memo.slice(0, 18)) : escapeHtml(u.category);

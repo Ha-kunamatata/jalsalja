@@ -2,10 +2,10 @@
 // money/assets.js — 자산
 // ════════════════════════════════════════════════════════
 import { icon } from './icons';
-import { ASSET_TYPES, PURPOSE_COLORS, getTotalAssets, getUsableMoney, getAssetsByPurpose, liquidAssets, monthlyFixedExpense, runway, negativeAssets, upsertNetWorth, netWorthSeries } from '../assets';
+import { ASSET_TYPES, PURPOSE_COLORS, getTotalAssets, getUsableMoney, getAssetsByPurpose, liquidAssets, ledgerAsset, syncLinkedAsset, splitAdvice, monthlyFixedExpense, runway, negativeAssets, upsertNetWorth, netWorthSeries } from '../assets';
 import { loanStatus } from '../loans';
 import { getSpendModel } from '../forecast';
-import { today, fmtShort, escapeHtml } from '../utils';
+import { today, fmtShort, escapeHtml, josa } from '../utils';
 import { state } from '../state';
 import { emptyState } from '../emptyState';
 
@@ -16,6 +16,9 @@ export function renderAssets() {
   if (!container) return;
 
   const assets = state.assets || [];
+  // 가계부 통장은 가계부 잔고를 그대로 따라간다
+  syncLinkedAsset(assets, state.balance);
+  const linked = ledgerAsset(assets);
   const total = getTotalAssets(assets);
   const usable = getUsableMoney(assets);
   const byPurpose = getAssetsByPurpose(assets);
@@ -59,11 +62,12 @@ export function renderAssets() {
       <div class="asset-card">
         <div class="asset-icon cat-ic ${ASSET_TONE[a.type] || 'k5'}">${icon(ASSET_ICON[a.type] || 'box', 19)}</div>
         <div class="asset-info">
-          <div class="asset-name">${escapeHtml(a.name)}</div>
+          <div class="asset-name">${escapeHtml(a.name)}${a.link === 'ledger' ? '<span class="asset-link-tag">가계부 연동</span>' : ''}</div>
           <div style="display:flex;gap:6px;align-items:center;margin-top:3px">
             <span class="purpose-tag" style="background:color-mix(in srgb, ${col} 14%, transparent);color:color-mix(in srgb, ${col} 65%, var(--c-text, var(--text)));border-color:transparent">${escapeHtml(a.purpose)}</span>
             <span style="font-size:11px;color:var(--text3)">${escapeHtml(typeInfo.label)}</span>
           </div>
+          ${a.link === 'ledger' ? '<div class="asset-link-note">가계부 잔고가 바뀌면 같이 바뀌어요</div>' : ''}
           ${a.memo ? `<div style="font-size:11px;color:var(--text3);margin-top:3px">${escapeHtml(a.memo)}</div>` : ''}
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
@@ -163,6 +167,10 @@ export function renderAssets() {
 
     ${_runwayHtml(assets)}
 
+    ${_splitHtml(assets)}
+
+    ${linked ? '' : _linkSuggestHtml()}
+
     <div class="card" style="margin-bottom:12px">
       <div class="card-title">자산 목록</div>
       ${assets.length === 0 ? `${emptyState({ icon: `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -171,6 +179,20 @@ export function renderAssets() {
     </div>
 
   `;
+}
+
+/** 가계부 잔고를 자산에 넣자는 카드 (아직 연결한 통장이 없을 때) */
+function _linkSuggestHtml() {
+  return `<div class="card asset-link-card">
+    <div class="alc-main">
+      <b>가계부 잔고를 자산에 넣을까요?</b>
+      <span>지금 가계부 잔고 <span class="bal-amt">${fmtShort(state.balance || 0)}</span>을 '가계부 통장'으로 넣으면, 기록할 때마다 자산 금액이 알아서 바뀌어요. 이미 적은 통장과 연결하면 그 통장 금액이 가계부 잔고로 바뀌어요.</span>
+    </div>
+    <div class="alc-acts">
+      <button type="button" class="alc-btn primary" data-asset-link="new">가계부 통장으로 넣기</button>
+      ${(state.assets || []).filter((a) => a.type === 'bank').slice(0, 3).map((a) => `<button type="button" class="alc-btn" data-asset-link="${escapeHtml(a.id)}">${escapeHtml(josa(a.name, '과', '와'))} 연결</button>`).join('')}
+    </div>
+  </div>`;
 }
 
 /** 마이너스 자산이 대출 탭의 대출과 같은 빚이면 두 번 빠진다. 단정하지 않고 알려만 준다 */
@@ -182,14 +204,51 @@ function _doubleDebtHint(assets, hasDebt) {
   return `<div class="nw-hint">마이너스로 적은 자산 ${names}이 대출 탭에 넣은 대출과 같은 빚이면 순자산에서 두 번 빠져요. 같은 빚이라면 자산에서 지워 주세요.</div>`;
 }
 
-/** 비상금 지수: 수입이 끊겨도 몇 달 버틸 수 있나 */
-function _runwayHtml(assets) {
+/** 한 달 필요한 돈: 고정 지출 + 생활비 추정 (비상금 지수와 통장 쪼개기가 같은 값을 쓴다) */
+function _monthNeed() {
   const now = today();
-  const fixed = monthlyFixedExpense(state.entries, now.getFullYear() * 100 + now.getMonth() + 1);
+  let fixed = monthlyFixedExpense(state.entries, now.getFullYear() * 100 + now.getMonth() + 1);
   let living = 0;
   try { const m = getSpendModel(); if (m.ok) living = Math.round(m.daily * 30.44); } catch { living = 0; }
+  // 대출 상환은 고정 항목이 아니라 대출 탭에 있다 (생활비 추정에서도 빠진다). 다음 상환액을 한 달 몫으로 더한다
+  for (const l of Array.isArray(state.loans) ? state.loans : []) {
+    if (l.inForecast === false) continue;
+    fixed += Math.round(loanStatus(l, now).next?.payment || 0);
+  }
+  return { fixed, living };
+}
+
+/** 통장 쪼개기: 생활비, 비상금, 저축에 지금 얼마 있고 얼마가 좋은지 */
+function _splitHtml(assets) {
+  const { fixed, living } = _monthNeed();
+  const a = splitAdvice(assets, state.balance || 0, fixed + living);
+  if (!a || !(assets || []).length) return '';
+  const rows = a.buckets.map((b) => {
+    const pct = b.target ? Math.min(100, Math.round((b.now / b.target) * 100)) : null;
+    const tone = b.target == null ? '' : b.now >= b.target ? ' ok' : ' low';
+    return `<div class="sp-row${tone}">
+      <div class="sp-top"><span>${b.label}</span><b class="bal-amt">${fmtShort(b.now)}</b></div>
+      ${pct != null ? `<div class="sp-bar"><i style="width:${pct}%"></i></div><div class="sp-sub">${b.key === 'living' ? '한 달 쓸 돈' : '3개월치'} ${fmtShort(b.target)} 중 ${pct}%</div>` : '<div class="sp-sub">생활비와 비상금을 채우고 남는 돈</div>'}
+    </div>`;
+  }).join('');
+  const name = { living: '생활비 통장', emergency: '비상금 통장', saving: '저축, 투자 통장' };
+  const msg = a.move
+    ? `${name[a.move.from]}에서 <b class="bal-amt">${fmtShort(a.move.amount)}</b>을 ${name[a.move.to]}으로 옮기면 좋아요.${a.move.to === 'emergency' ? ' 쓸 돈과 모아 둘 돈이 섞이지 않아요.' : ' 생활비와 비상금은 이미 충분해요.'}`
+    : a.buckets[0].now < a.need ? '생활비 통장에 한 달 쓸 돈이 부족해요. 이번 달은 지출을 조금 줄여 보세요.' : '잘 나눠 두었어요.';
+  return `<div class="card split-card">
+    <div class="sp-head"><span class="rw-title">통장 쪼개기</span><small>한 달 필요한 돈 ${fmtShort(a.need)}</small></div>
+    ${rows}
+    <div class="rw-msg">${msg}</div>
+    <div class="rw-calc">자산의 용도(생활비, 비상금, 저축, 투자금)로 나눴어요. 가계부 잔고는 생활비 통장으로 봐요.</div>
+  </div>`;
+}
+
+/** 비상금 지수: 수입이 끊겨도 몇 달 버틸 수 있나 */
+function _runwayHtml(assets) {
+  const { fixed, living } = _monthNeed();
   // 생활비 통장은 잔고와 같은 돈일 때가 많아 따로 더하지 않는다
-  const extra = liquidAssets((assets || []).filter((a) => a.purpose !== '생활비'));
+  // 가계부 통장은 잔고 그 자체라 두 번 세지 않는다
+  const extra = liquidAssets((assets || []).filter((a) => a.purpose !== '생활비' && a.link !== 'ledger'));
   const liquid = Math.max(0, state.balance || 0) + extra;
   const r = runway(liquid, fixed + living);
   if (!r) return '';
@@ -203,7 +262,7 @@ function _runwayHtml(assets) {
     <div class="rw-bar" role="img" aria-label="12개월 중 ${shown}개월"><i style="width:${pct.toFixed(1)}%"></i><span class="rw-mark" style="left:25%"></span><span class="rw-mark" style="left:50%"></span></div>
     <div class="rw-scale"><span>0</span><span style="left:25%">3개월</span><span style="left:50%">6개월</span><span style="right:0">12개월</span></div>
     <div class="rw-msg">${msg}</div>
-    <div class="rw-calc">잔고${extra ? '와 예적금, 현금' : ''} <span class="bal-amt">${fmtShort(liquid)}</span> ÷ 한 달 필요한 돈 ${fmtShort(r.need)} (고정 지출 ${fmtShort(fixed)}${living ? `, 생활비 ${fmtShort(living)}` : ''})</div>
+    <div class="rw-calc">잔고${extra ? '와 예적금, 현금' : ''} <span class="bal-amt">${fmtShort(liquid)}</span> ÷ 한 달 필요한 돈 ${fmtShort(r.need)} (고정 지출과 대출 상환 ${fmtShort(fixed)}${living ? `, 생활비 ${fmtShort(living)}` : ''})</div>
   </div>`;
 }
 

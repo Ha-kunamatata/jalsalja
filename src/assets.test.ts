@@ -63,6 +63,14 @@ describe('runway', () => {
     ] as Entry[];
     expect(monthlyFixedExpense(entries, 202612)).toBe(630000);
   });
+  it('monthly fixed expense skips items that start later', () => {
+    const entries = [
+      { id: '1', type: 'expense', category: '주거', name: '월세', amount: 500000, repeat: '매월', day: 1 },
+      { id: '2', type: 'expense', category: '보험', name: '새 보험', amount: 80000, repeat: '매월', day: 10, startMonth: '202701' },
+    ] as Entry[];
+    expect(monthlyFixedExpense(entries, 202612)).toBe(500000);
+    expect(monthlyFixedExpense(entries, 202701)).toBe(580000);
+  });
   it('liquid assets skip stocks and real estate', () => {
     expect(liquidAssets([
       { id: 'a', type: 'bank', purpose: '생활비', name: '', amount: 100 },

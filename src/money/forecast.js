@@ -1,15 +1,16 @@
 // ════════════════════════════════════════════════════════
 // money/forecast.js — 잔고 예측
 // ════════════════════════════════════════════════════════
+import { fixedToCount, ledgerFloorYm } from '../fixedSync';
 import { DAYS_KR } from '../config';
 import { today, dateKey, yyyymm, p2, fmtShort, escapeHtml } from '../utils';
 import { state } from '../state';
 import { buildForecast, getSpendModel, estimateOn } from '../forecast';
-import { simulateBalance, fixedMatcher } from '../spendModel';
+import { simulateBalance } from '../spendModel';
 import { cashOutlook, simDays } from '../cashOutlook';
 import { backtestSpend } from '../backtest';
-import { getCards } from '../forecast';
-import { NON_SPENDING } from '../insights';
+import { getCards, spendEntries } from '../forecast';
+import { getMonthCashflow } from './ledgerData';
 import { save } from '../state';
 
 let _chartPeriod = 30;
@@ -162,7 +163,7 @@ function renderAccuracy() {
   const key = `${Object.keys(ld).length}|${(state.entries || []).length}|${dateKey(today())}`;
   if (_accCache?.key !== key) {
     let bt = null;
-    try { bt = backtestSpend(ld, state.entries || [], getCards(), today()); } catch { bt = null; }
+    try { bt = backtestSpend(ld, spendEntries(), getCards(), today()); } catch { bt = null; }
     _accCache = { key, bt };
   }
   const bt = _accCache.bt;
@@ -402,48 +403,34 @@ export function renderMonthlyChart() {
   const now = today();
   const months = [];
   const model = estimateOn() ? getSpendModel() : null;
-  const isFixed = fixedMatcher(state.entries || []);
   let anyVariable = false;
 
   for (let i = -2; i <= 3; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
     const ym = yyyymm(d);
-    const income = state.entries
-      .filter(
-        (e) =>
-          e.type === 'income' &&
-          e.repeat === '매월' &&
-          (!e.endMonth || parseInt(e.endMonth, 10) >= ym)
-      )
-      .reduce((sum, e) => sum + e.amount, 0);
-
-    const expense = state.entries
-      .filter(
-        (e) =>
-          e.type === 'expense' &&
-          e.repeat === '매월' &&
-          (!e.endMonth || parseInt(e.endMonth, 10) >= ym)
-      )
-      .reduce((sum, e) => sum + e.amount, 0);
-
-    // 생활비: 지난 달은 가계부 실제값, 이번 달은 쓴 만큼 더하기 남은 날 추정, 다음 달부터는 추정
+    // 지난 달과 이번 달은 앱 전체와 같은 기준(getMonthCashflow: 고정 + 기록, 기록으로 들어온 고정은 한 번만, 격주, 카드값)
+    // 이번 달은 남은 날 생활비 추정을 더하고, 다음 달부터는 그 달에 셀 고정 항목 + 생활비 추정
     const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    const prefix = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-`;
-    let actual = 0;
-    if (i <= 0) {
-      for (const [dk, items] of Object.entries(state.ledgerData || {})) {
-        if (!dk.startsWith(prefix)) continue;
-        for (const it of items) if (it.type === 'expense' && !NON_SPENDING.has(it.category) && !isFixed(it)) actual += Number(it.amount) || 0;
-      }
-    }
     const daily = model?.ok ? model.daily : 0;
-    const variable = i < 0 ? actual : i === 0 ? actual + daily * (dim - now.getDate()) : daily * dim;
+    let income, expense, variable;
+    if (i <= 0) {
+      const cf = getMonthCashflow(d.getFullYear(), d.getMonth());
+      const rest = i === 0 ? daily * (dim - now.getDate()) : 0;
+      income = cf.income;
+      expense = cf.expense + rest;
+      variable = cf.ledgerExpense + rest;
+    } else {
+      const fixed = fixedToCount(state.entries, state.ledgerData, ym, ledgerFloorYm(state.ledgerData));
+      income = fixed.filter((e) => e.type === 'income').reduce((s2, e) => s2 + (Number(e.amount) || 0), 0);
+      variable = daily * dim;
+      expense = fixed.filter((e) => e.type === 'expense').reduce((s2, e) => s2 + (Number(e.amount) || 0), 0) + variable;
+    }
     if (variable > 0) anyVariable = true;
 
     months.push({
       label: `${d.getMonth() + 1}월`,
-      income,
-      expense: expense + Math.round(variable),
+      income: Math.round(income),
+      expense: Math.round(expense),
       variable: Math.round(variable),
       future: i > 0,
     });

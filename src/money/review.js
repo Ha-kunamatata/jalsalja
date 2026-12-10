@@ -6,7 +6,8 @@
 import { state } from '../state';
 import { escapeHtml as esc, fmtShort, openSheet, closeSheet, showBadge, dateKey } from '../utils';
 import { icon } from './icons';
-import { getMonthCashflow } from './ledgerData';
+import { getMonthCashflow, isSpend, isEarn } from './ledgerData';
+import { fixedRowsForDate, ledgerFloorYm } from '../fixedSync';
 import { getHealth } from '../health/store';
 import { getGrowth } from '../growth';
 import { isBalanceHidden } from '../balanceMask';
@@ -62,8 +63,22 @@ function monthCf(first, upTo) {
   for (const [dk, items] of Object.entries(state.ledgerData || {})) {
     if (dk.slice(0, 7) !== first.slice(0, 7) || dk <= upTo) continue;
     for (const it of items || []) {
-      if (it.type === 'expense') { exp += it.amount; cats[it.category] = (cats[it.category] || 0) - it.amount; }
-      else inc += it.amount;
+      // 합계에 원래 들어 있던 것만 뺀다 (이체, 카드대금, 내 계좌 이동은 처음부터 안 들어 있다)
+      if (isSpend(it)) { exp += it.amount; cats[it.category] = (cats[it.category] || 0) - it.amount; if (cats[it.category] <= 0) delete cats[it.category]; }
+      else if (isEarn(it)) inc += it.amount;
+    }
+  }
+  // 고정 항목은 그대로 세므로, upTo 뒤의 기록으로 들어와 빠졌던 고정 항목은 다시 넣는다
+  // (안 그러면 지난달 같은 기간 비교에서 월세 같은 고정 지출이 통째로 사라진다)
+  const dim = new Date(y, m + 1, 0).getDate();
+  const floor = ledgerFloorYm(state.ledgerData);
+  for (let d = 1; d <= dim; d++) {
+    const dk = `${first.slice(0, 7)}-${String(d).padStart(2, '0')}`;
+    for (const r of fixedRowsForDate(state.entries, state.ledgerData, dk, floor)) {
+      if (!r.settled || r.settled.dk <= upTo || r.settled.dk.slice(0, 7) !== first.slice(0, 7)) continue;
+      const a = Number(r.e.amount) || 0;
+      if (r.e.type === 'income') inc -= a;
+      else { exp -= a; cats[r.e.category] = (cats[r.e.category] || 0) + a; }
     }
   }
   const income = cf.income - inc, expense = cf.expense - exp;
