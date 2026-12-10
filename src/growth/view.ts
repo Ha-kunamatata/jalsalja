@@ -9,7 +9,8 @@ import * as CR from './courses';
 import * as F from './focus';
 import * as Q from './quotes';
 import * as CA from './causes';
-import { CAUSES, CAUSE_LABEL, type Book, type Card, type Cause, type Course, type Goal, type GrowthData, type PlanItem, type Subject } from './model';
+import * as PT from './parts';
+import { CAUSES, CAUSE_LABEL, type Book, type Card, type Cause, type Course, type Goal, type GrowthData, type PlanItem, type ScoreEntry, type Subject } from './model';
 import { timerMs, clockText, focusProgress, type Timer } from './timer';
 import { emptyState } from '../emptyState';
 
@@ -42,10 +43,12 @@ export interface UIState {
   cardFormSubject: string | null;
   /** 점수 기록을 모두 펼친 목표 */
   scoresOpen: string | null;
+  /** 고치는 중인 모의고사 점수 */
+  editingScore: string | null;
   review: Review | null;
   /** 고치는 중인 카드 */
   editingCard: string | null;
-  /** 카드 만들기: 한 장씩, 여러 장 붙여 넣기 */
+  /** 카드 만들기: 한 장씩, 한꺼번에 넣기 */
   cardAdd: 'one' | 'bulk';
   /** 여러 장 붙여 넣기 입력 (다시 그려도 남게) */
   bulkText: string;
@@ -595,7 +598,7 @@ function goalCard(g: GrowthData, x: Goal, today: string, ui: UIState) {
       ${f.targetMin && f.pace == null ? `<p class="hl-hint">1주일쯤 기록이 쌓이면 달성 확률을 계산해 드려요.</p>` : ''}
       </details>` : ''}
       ${x.kind !== 'custom' ? paceSection(g, x, today) : ''}
-      ${x.kind === 'exam' ? scoreSection(g, x, today, ui.scoresOpen === x.id) : ''}
+      ${x.kind === 'exam' ? scoreSection(g, x, today, ui.scoresOpen === x.id, ui.editingScore) : ''}
       <div class="gr-steps">
         <div class="lbl">단계${x.steps.length ? ` ${stepsDone}/${x.steps.length}` : ''}</div>
         <ul>${x.steps.map((s) => `<li class="${s.done ? 'done' : ''}"><button class="gr-check" data-gact="step-toggle" data-goal="${x.id}" data-id="${s.id}" aria-pressed="${s.done}" aria-label="${esc(s.text)}">${s.done ? icon('check') : ''}</button><span class="tx">${esc(s.text)}</span><button class="hl-icon-btn ghost sm danger" data-gact="step-del" data-goal="${x.id}" data-id="${s.id}" aria-label="단계 삭제">${icon('close')}</button></li>`).join('')}</ul>
@@ -636,8 +639,9 @@ function goalForm(g: GrowthData, x: Goal | null) {
           <label>합격선 (시험만)<input name="pass" type="number" inputmode="decimal" min="0" step="any" value="${x?.passScore ?? ''}" placeholder="예: 60"></label>
           <label>만점<input name="max" type="number" inputmode="decimal" min="1" step="any" value="${x?.maxScore ?? ''}" placeholder="100"></label>
         </div>
+        <label>과락 기준 % (시험만, 선택)<input name="cut" type="number" inputmode="decimal" min="1" max="99" step="any" value="${x?.cutPct ?? ''}" placeholder="예: 40"></label>
         <label>어떤 공부를 셀까요${subjectSelect(g, 'subject', x?.subjectId ?? null, false).replace('<select name="subject">', `<select name="subject"><option value="">모든 공부</option><option value="__new">이름과 같은 새 과목 만들기</option>`)}</label>
-        <p class="hl-hint">합격선을 넣고 모의고사 점수를 쌓으면 합격 확률을 알려 드려요. 목표를 만든 날부터 이 과목 공부 시간을 모아 목표 시간과 비교해요. 시험 준비 시간은 보통 기사 필기 60~100시간, 토익 900은 150~300시간쯤 잡아요.</p>
+        <p class="hl-hint">합격선을 넣고 모의고사 점수를 쌓으면 합격 확률을 알려 드려요. 과락 기준을 넣으면 과목 점수가 만점의 그 % 아래일 때 과락 위험으로 알려 드려요. 목표를 만든 날부터 이 과목 공부 시간을 모아 목표 시간과 비교해요. 시험 준비 시간은 보통 기사 필기 60~100시간, 토익 900은 150~300시간쯤 잡아요.</p>
         <div class="hl-btn-row"><button class="hl-btn primary grow">${x ? '저장' : '목표 추가'}</button><button type="button" class="hl-btn" data-gact="goal-cancel">취소</button></div>
       </form>
     </section>`;
@@ -907,7 +911,60 @@ function scoreChart(x: Goal, sum: S.ScoreSummary) {
   return `<div class="hl-chart gr-score-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="모의고사 점수 그래프${t && sum.atExam ? `, 시험일 예상 ${pts(t.projected)}점` : ''}">${grid}${pass}${proj}${line}${dots}${xl.join('')}</svg></div>`;
 }
 
-function scoreSection(g: GrowthData, x: Goal, today: string, open: boolean) {
+/** 점수 폼의 과목 한 줄 */
+export function partRow(p?: { name: string; score?: number; max?: number }) {
+  return `<div class="row gr-part-row">
+          <input name="pname" class="pn" maxlength="20" placeholder="과목" aria-label="과목 이름" autocomplete="off" value="${esc(p?.name || '')}">
+          <input name="pscore" class="sc" type="number" inputmode="decimal" min="0" step="any" placeholder="점수" aria-label="과목 점수" value="${p?.score ?? ''}">
+          <input name="pmax" class="mx" type="number" inputmode="decimal" min="0" step="any" placeholder="/${PT.PART_DEFAULT_MAX}" aria-label="과목 만점 (비우면 ${PT.PART_DEFAULT_MAX})" value="${p?.max != null && p.max !== PT.PART_DEFAULT_MAX ? p.max : ''}">
+          <button type="button" class="hl-icon-btn ghost sm" data-gact="score-part-del" aria-label="과목 줄 지우기">${icon('close')}</button>
+        </div>`;
+}
+
+/** 점수 넣기 폼. s를 주면 그 점수를 고친다 */
+function scoreForm(x: Goal, today: string, s?: ScoreEntry) {
+  const M = S.goalMax(x);
+  const parts = s?.parts || [];
+  // 총점이 과목 합과 같으면 비워 둔다: 과목을 고치면 총점도 따라 바뀐다
+  const auto = !!s && parts.length > 0 && Math.abs(parts.reduce((a, p) => a + p.score, 0) - s.score) < 1e-6 && Math.abs(parts.reduce((a, p) => a + p.max, 0) - (s.max ?? M)) < 1e-6;
+  return `
+      <form class="gr-score-form" data-gform="score" data-goal="${x.id}"${s ? ` data-id="${s.id}"` : ''}>
+        <div class="row">
+          <input name="score" class="sc" type="number" inputmode="decimal" enterkeyhint="done" min="0" step="any" placeholder="${parts.length ? '총점 (비우면 과목 합)' : '점수'}" aria-label="총점" value="${s && !auto ? s.score : ''}">
+          <input name="max" class="mx" type="number" inputmode="decimal" min="1" step="any" placeholder="/${pts(M)}" aria-label="만점 (비우면 ${pts(M)})" value="${s && !auto && s.max != null ? s.max : ''}">
+          <button class="hl-btn sm primary">${s ? '저장' : `${icon('plus')}점수 넣기`}</button>
+        </div>
+        <div class="row">
+          <input name="date" class="dt" type="date" value="${s?.date || today}" max="${today}" aria-label="본 날">
+          <input name="note" class="nt" maxlength="60" placeholder="메모 (예: 기출 1회)" aria-label="메모" autocomplete="off" value="${esc(s?.note || '')}">
+        </div>
+        <div class="gr-part-rows">${parts.map((p) => partRow(p)).join('')}</div>
+        <p class="hl-hint top0 gr-part-hint">총점을 비우면 과목 점수를 더해 총점으로 넣어요.</p>
+        <div class="gr-part-acts"><button type="button" class="hl-link" data-gact="score-part-add" data-goal="${x.id}">+ 과목별 점수</button>${s ? '<button type="button" class="hl-link" data-gact="score-cancel">취소</button>' : ''}</div>
+      </form>`;
+}
+
+/** 과목별 점수: 최근 시험의 과목별 %, 지난번과 비교, 약한 과목, 과락 위험 */
+function partsView(x: Goal) {
+  const pi = PT.partsInsight(x);
+  if (!pi) return '';
+  const cut = x.cutPct;
+  const risky = pi.rows.filter((r) => r.risk).length;
+  const change = (r: PT.PartRow) => (r.change == null ? '' : Math.abs(r.change) < 0.05 ? '지난번과 같아요' : `지난번보다 ${signed(r.change)}${r.changeUnit === 'pt' ? '점' : '%p'}`);
+  return `
+      <div class="gr-parts">
+        <div class="gr-scores-head"><span class="lbl">과목별 점수 <span class="hl-muted">${D.short(pi.entry.date)}${cut != null ? `, 과락 ${pts(cut)}%` : ''}</span></span>${risky ? `<span class="gr-pchip bad">과락 위험 ${risky}과목</span>` : ''}</div>
+        <ul class="gr-part-bars">${pi.rows.map((r) => `
+          <li class="${r.risk ? 'risk' : ''}">
+            <div class="top"><span class="n">${esc(r.name)}</span>${r.risk ? '<em class="gr-cut-tag">과락 위험</em>' : ''}<span class="v"><b>${Math.round(r.pct)}%</b> <small>${pts(r.score)}/${pts(r.max)}</small></span></div>
+            <div class="hl-meter gr-part-meter" role="img" aria-label="${esc(r.name)} ${Math.round(r.pct)}%"><span class="${r.risk ? 'bad' : ''}" style="width:${Math.min(100, r.pct)}%"></span>${cut != null ? `<i style="left:${cut}%"></i>` : ''}</div>
+            ${change(r) ? `<small class="ch">${change(r)}</small>` : ''}
+          </li>`).join('')}</ul>
+        ${pi.weak ? `<p class="hl-hint">약한 과목은 <b>${esc(pi.weak.name)}</b>, ${pi.weak.n > 1 ? `${pi.weak.n}번 평균 ` : ''}${Math.round(pi.weak.avg)}%예요.</p>` : ''}
+      </div>`;
+}
+
+function scoreSection(g: GrowthData, x: Goal, today: string, open: boolean, editing: string | null) {
   const sum = S.scoreSummary(x, today);
   const M = S.goalMax(x);
   const link = sum.n >= 7 ? S.studyScoreLink(g, x) : null;
@@ -928,6 +985,7 @@ function scoreSection(g: GrowthData, x: Goal, today: string, open: boolean) {
       </div>
       ${scoreChart(x, sum)}
       ${facts.length ? `<dl class="hl-facts gr-score-facts">${facts.join('')}</dl>` : ''}
+      ${partsView(x)}
       ${sum.n && !t ? `<p class="hl-hint">점수를 3번 이상 넣으면 추세를 예측해요.</p>` : ''}
       ${!sum.n ? `<p class="hl-hint">모의고사나 기출 점수를 넣으면 추세와 시험일 ${x.passScore != null ? '예상 점수, 합격 확률을' : '예상 점수를'} 알려 드려요.</p>` : ''}
       ${t && sum.atExam && x.passScore == null ? `<p class="hl-hint">목표를 수정해서 합격선을 넣으면 합격 확률도 알려 드려요.</p>` : ''}
@@ -935,20 +993,11 @@ function scoreSection(g: GrowthData, x: Goal, today: string, open: boolean) {
       ${t && sum.atExam ? `<p class="hl-hint">최근 점수에 무게를 더 둔 추세선으로 본 값이에요. 실력은 갈수록 천천히 오르니 마지막 점수 뒤로는 추세를 조금 줄여 이었어요. 범위는 10번 중 8번쯤 들어갈 구간이에요.</p>` : ''}
       ${link ? `<p class="hl-hint">${link.r > 0 ? '점수 사이에 공부를 많이 한 구간일수록 점수가 더 올랐어요' : '공부 시간과 점수 변화가 거꾸로 움직였어요'} (상관 ${link.r.toFixed(2)}, ${link.pairs}번 비교). 함께 움직였다는 뜻이지 원인이라고 단정할 순 없어요.</p>` : ''}
       ${(t && sum.atExam) || link ? '</details>' : ''}
-      <form class="gr-score-form" data-gform="score" data-goal="${x.id}">
-        <div class="row">
-          <input name="score" class="sc" type="number" inputmode="decimal" enterkeyhint="done" min="0" step="any" placeholder="점수" aria-label="점수" required>
-          <input name="max" class="mx" type="number" inputmode="decimal" min="1" step="any" placeholder="/${pts(M)}" aria-label="만점 (비우면 ${pts(M)})">
-          <button class="hl-btn sm primary">${icon('plus')}점수 넣기</button>
-        </div>
-        <div class="row">
-          <input name="date" class="dt" type="date" value="${today}" max="${today}" aria-label="본 날">
-          <input name="note" class="nt" maxlength="60" placeholder="메모 (예: 기출 1회)" aria-label="메모" autocomplete="off">
-        </div>
-      </form>
-      ${list.length ? `<ul class="gr-score-list">${shown.map((s) => `
-        <li><span class="d">${D.short(s.date)}</span><span class="tx">${s.note ? esc(s.note) : ''}</span>
+      ${scoreForm(x, today)}
+      ${list.length ? `<ul class="gr-score-list">${shown.map((s) => s.id === editing ? `<li class="gr-score-editing">${scoreForm(x, today, s)}</li>` : `
+        <li><span class="d">${D.short(s.date)}</span><span class="tx">${[s.note ? esc(s.note) : '', s.parts?.length ? esc(s.parts.map((p) => `${p.name} ${pts(p.score)}`).join(', ')) : ''].filter(Boolean).join(', ')}</span>
           <b>${pts(s.score)}${s.max && s.max !== M ? `<small>/${pts(s.max)}</small>` : ''}</b>
+          <button class="hl-icon-btn ghost sm" data-gact="score-edit" data-goal="${x.id}" data-id="${s.id}" aria-label="${D.label(s.date)} 점수 고치기">${icon('edit')}</button>
           <button class="hl-icon-btn ghost sm danger" data-gact="score-del" data-goal="${x.id}" data-id="${s.id}" aria-label="${D.label(s.date)} 점수 삭제">${icon('trash')}</button></li>`).join('')}</ul>
         ${list.length > 3 ? `<button class="hl-link" data-gact="scores-open" data-id="${x.id}">${open ? '접기' : `점수 기록 모두 보기 (${list.length})`}</button>` : ''}` : ''}
     </div>`;
@@ -1072,29 +1121,36 @@ export function cardList(g: GrowthData, ui: UIState, today: string) {
   }).join('')}</ul>${all.length > list.length ? `<button class="hl-btn block gr-more-btn" data-gact="more-cards">${Math.min(80, all.length - list.length)}장 더 보기 <span class="hl-muted">남은 ${all.length - list.length}장</span></button>` : ''}`;
 }
 
-/** 붙여 넣은 줄을 읽은 결과 미리 보기 */
-export function bulkPreview(g: GrowthData, text: string, today: string) {
-  if (!text.trim()) return '한 줄에 한 장씩, 앞과 뒤를 :: 로 나눠 주세요.';
-  const r = C.parseBulk(text, g.cards);
-  const skip = [r.bad ? `형식이 맞지 않는 ${r.bad}줄` : '', r.dup ? `이미 있는 ${r.dup}줄` : '', r.over ? `${C.BULK_MAX}장을 넘는 ${r.over}줄` : ''].filter(Boolean);
+/** 붙여 넣은 줄을 읽은 결과 미리 보기 (고른 과목에 이미 있는 카드와 겹치는지 본다) */
+export function bulkPreview(g: GrowthData, text: string, subjectId: string | null, today: string) {
+  if (!text.trim()) return '한 줄에 한 장씩 적어 주세요. 앞과 뒤는 탭이나 - : = 로 나눠요.';
+  const r = C.parseBulk(text, g.cards, subjectId);
+  const skip = [r.dup ? `겹치는 ${r.dup}장` : '', r.over ? `${C.BULK_MAX}장을 넘는 ${r.over}장` : '', r.bad ? `빈 줄 ${r.bad}개` : ''].filter(Boolean);
   const per = C.newPerDay(g);
   const waiting = C.waitingNew(g, today) + C.reviewQueue(g, today).filter(C.isNew).length;
   const spread = per > 0 ? Math.ceil((r.items.length + waiting) / per) : 0;
-  return `${r.items.length ? `<b>${r.items.length}장</b>을 만들어요.` : '만들 카드가 없어요.'}${skip.length ? ` ${skip.join(', ')}은 건너뛰어요.` : ''}${r.items.length && spread > 1 ? ` 새 카드는 하루 ${per}장씩이라 ${spread}일에 나눠 나와요.` : ''}`;
+  const onlyFront = r.items.filter((x) => !x.back).length;
+  return `${r.items.length ? `<b>${r.items.length}장</b> 넣을게요` : '넣을 카드가 없어요'}${skip.length ? `, ${skip.join(', ')}은 빼요` : ''}.`
+    + `${r.items.length && onlyFront ? ` 그중 ${onlyFront}장은 뒷면 없이 앞면만 있어요.` : ''}`
+    + `${r.items.length && spread > 1 ? ` 새 카드는 하루 ${per}장씩이라 ${spread}일에 나눠 나와요.` : ''}`;
 }
+
+/** 카드 만들기 과목: 지금 쓰는 과목이 아니면 과목 없음 */
+export const cardFormSubject = (g: GrowthData, ui: UIState): string | null =>
+  ui.cardFormSubject && activeSubjects(g).some((s) => s.id === ui.cardFormSubject) ? ui.cardFormSubject : null;
 
 function cardAddCard(g: GrowthData, ui: UIState, today: string) {
   const subjSel = `<select name="subject" aria-label="과목"><option value="">과목 없음</option>${activeSubjects(g).map((s) => `<option value="${s.id}" ${s.id === ui.cardFormSubject ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
-  const seg = `<div class="hl-seg gr-mini-seg" role="group" aria-label="만드는 방법">${([['one', '한 장씩'], ['bulk', '여러 장 붙여 넣기']] as const)
+  const seg = `<div class="hl-seg gr-mini-seg" role="group" aria-label="만드는 방법">${([['one', '한 장씩'], ['bulk', '한꺼번에 넣기']] as const)
     .map(([k, l]) => `<button type="button" class="hl-seg-btn ${ui.cardAdd === k ? 'on' : ''}" data-gact="card-add-mode" data-v="${k}" aria-pressed="${ui.cardAdd === k}">${l}</button>`).join('')}</div>`;
   const body = ui.cardAdd === 'bulk' ? `
       <form class="hl-form gr-card-form" data-gform="card-bulk">
         ${activeSubjects(g).length ? `<label>과목${subjSel}</label>` : ''}
-        <label>카드 목록<textarea name="lines" data-gact="bulk-text" rows="6" placeholder="2NF :: 부분 함수 종속 제거&#10;3NF :: 이행 함수 종속 제거&#10;BCNF :: 결정자가 모두 후보키">${esc(ui.bulkText)}</textarea></label>
-        <p class="hl-hint top0" id="gr-bulk-preview" aria-live="polite">${bulkPreview(g, ui.bulkText, today)}</p>
+        <label>카드 목록<textarea name="lines" data-gact="bulk-text" rows="8" placeholder="2NF - 부분 함수 종속 제거&#10;3NF - 이행 함수 종속 제거&#10;BCNF = 결정자가 모두 후보키&#10;정규화 하는 까닭">${esc(ui.bulkText)}</textarea></label>
+        <p class="hl-hint top0" id="gr-bulk-preview" aria-live="polite">${bulkPreview(g, ui.bulkText, cardFormSubject(g, ui), today)}</p>
         <label>틀린 까닭 (선택, 모든 카드에)${causeSelect(undefined)}</label>
-        <button class="hl-btn primary block">카드 만들기</button>
-        <p class="hl-hint top0">표에서 복사한 두 칸(탭으로 나뉜 줄)도 돼요. 빈 줄은 넘어가요.</p>
+        <button class="hl-btn primary block">카드 넣기</button>
+        <p class="hl-hint top0">한 줄이 한 장이에요. 앞과 뒤는 탭, -, :, = 순서로 찾아 나눠요 (기호 양옆은 띄어 써 주세요). 나눔표가 없으면 앞면만 만들어요. 줄 앞 번호와 글머리표는 지우고, 한 번에 ${C.BULK_MAX}장까지 넣어요. 표에서 복사한 두 칸도 돼요.</p>
       </form>` : `
       <form class="hl-form gr-card-form" data-gform="card">
         ${activeSubjects(g).length ? `<label>과목${subjSel}</label>` : ''}

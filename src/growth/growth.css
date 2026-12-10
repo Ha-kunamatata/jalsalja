@@ -502,3 +502,25 @@ body.space-growth.gr-focus #growth-nav { display: none !important; }
 .gr-quote-form .row { display: flex; gap: 6px; }
 #page-growth .gr-quote-form input { flex: 1 1 0; min-width: 0; min-height: 44px; }
 .gr-quote-form .hl-btn { flex: none; white-space: nowrap; }
+
+/* 모의고사 과목별 점수 */
+#page-growth .gr-score-form .pn { flex: 1 1 0; }
+#page-growth .gr-part-row .sc { flex: 0 0 76px; width: 76px; }
+.gr-part-rows { display: grid; gap: 6px; }
+.gr-part-rows:empty, .gr-part-rows:empty + .gr-part-hint { display: none; }
+.gr-part-acts { display: flex; gap: 16px; align-items: center; }
+.gr-part-acts .hl-link { margin: 0; }
+.gr-score-list li.gr-score-editing { display: block; padding-bottom: 10px; }
+.gr-score-editing .gr-score-form { margin-top: 8px; }
+.gr-parts { margin-top: 12px; }
+.gr-part-bars { list-style: none; display: grid; gap: 10px; margin: 4px 0 8px; }
+.gr-part-bars .top { display: flex; align-items: baseline; gap: 6px; font-size: var(--fs-body-sm); margin-bottom: 4px; }
+.gr-part-bars .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.gr-part-bars .v { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gr-part-bars .v small { color: var(--text3); font-weight: 600; }
+.gr-part-bars .ch { display: block; margin-top: 3px; color: var(--text2); font-size: var(--fs-label); }
+.gr-part-meter { position: relative; overflow: visible; }
+.gr-part-meter span { max-width: 100%; }
+.gr-part-meter i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--hl-danger); opacity: .6; }
+.gr-cut-tag { font-style: normal; font-size: var(--fs-label); font-weight: 700; color: var(--hl-danger); background: var(--hl-danger-soft); border-radius: 99px; padding: 1px 8px; }
+.gr-parts .hl-hint b { color: var(--text); }

@@ -44,6 +44,17 @@ export type GoalStatus = 'active' | 'passed' | 'failed' | 'done' | 'dropped';
 
 export interface Step { id: string; text: string; done: boolean }
 
+/** 모의고사 한 과목 점수 */
+export interface ScorePart {
+  /** 과목 이름 (20자까지) */
+  name: string;
+  score: number;
+  /** 이 과목 만점 */
+  max: number;
+}
+export const PART_NAME_MAX = 20;
+export const PARTS_MAX = 12;
+
 /** 모의고사, 연습 시험 점수 */
 export interface ScoreEntry {
   id: string;
@@ -52,6 +63,8 @@ export interface ScoreEntry {
   /** 이 시험의 만점 (없으면 목표의 만점) */
   max?: number;
   note?: string;
+  /** 과목별 점수 (넣은 경우만) */
+  parts?: ScorePart[];
 }
 
 export interface Goal {
@@ -73,6 +86,8 @@ export interface Goal {
   passScore?: number;
   /** 만점, 없으면 100 */
   maxScore?: number;
+  /** 과락 기준: 과목 점수가 만점의 이 % 아래면 과락 위험 (예: 40) */
+  cutPct?: number;
   scores?: ScoreEntry[];
   /** 주간 목표 공부 시간 (시간, 시험 목표만) */
   weeklyHours?: number;
@@ -231,19 +246,41 @@ function dayMap<T>(raw: unknown, item: (x: Record<string, unknown>) => T | null)
 
 const posNum = (v: unknown) => (v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
 
-/** 시험 목표의 합격선, 만점, 점수. 없거나 깨진 값은 빼서 예전 데이터가 그대로 읽힌다 */
-function scoreFields(g: Record<string, unknown>): Pick<Goal, 'passScore' | 'maxScore' | 'scores'> {
-  const out: Pick<Goal, 'passScore' | 'maxScore' | 'scores'> = {};
+/** 과목별 점수: 이름이 비었거나, 만점이 없거나, 점수가 0~만점 밖인 과목은 뺀다. 같은 이름은 처음 것만 */
+export function normalizeParts(raw: unknown): ScorePart[] {
+  const seen = new Set<string>();
+  const out: ScorePart[] = [];
+  for (const x of arr(raw)) {
+    const name = str(x.name).trim().replace(/\s+/g, ' ').slice(0, PART_NAME_MAX);
+    const max = posNum(x.max);
+    const score = numOr(x.score, null);
+    if (!name || max == null || score == null || score < 0 || score > max) continue;
+    const k = name.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ name, score, max: Math.min(100000, max) });
+    if (out.length >= PARTS_MAX) break;
+  }
+  return out;
+}
+
+/** 시험 목표의 합격선, 만점, 과락 기준, 점수. 없거나 깨진 값은 빼서 예전 데이터가 그대로 읽힌다 */
+function scoreFields(g: Record<string, unknown>): Pick<Goal, 'passScore' | 'maxScore' | 'cutPct' | 'scores'> {
+  const out: Pick<Goal, 'passScore' | 'maxScore' | 'cutPct' | 'scores'> = {};
+  const cut = posNum(g.cutPct);
+  if (cut != null && cut < 100) out.cutPct = cut;
   const max = posNum(g.maxScore);
   if (max != null && max !== 100) out.maxScore = Math.min(100000, max);
   const pass = numOr(g.passScore, null);
   if (pass != null && pass >= 0) out.passScore = pass;
   const scores = arr(g.scores).filter((x) => str(x.id) && dateOr(x.date) && numOr(x.score, null) != null && Number(x.score) >= 0).map((x) => {
     const m = posNum(x.max);
+    const parts = normalizeParts(x.parts);
     return {
       id: str(x.id), date: str(x.date), score: Number(x.score),
       ...(m != null ? { max: m } : {}),
       ...(str(x.note) ? { note: str(x.note).slice(0, 60) } : {}),
+      ...(parts.length ? { parts } : {}),
     };
   });
   if (scores.length) out.scores = scores.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
