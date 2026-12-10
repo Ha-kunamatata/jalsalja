@@ -225,9 +225,11 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
     if (rnd() < 0.12) continue; // 쉬는 날도 있다
     const list: Session[] = [];
     // 집중도는 시간대에 따라 조금씩 다르게 (오전이 가장 좋게)
-    list.push({ id: id('ss'), subjectId: 'demo-sj-cert', minutes: Math.round(between(weekend ? 60 : 35, weekend ? 150 : 80) / 5) * 5, at: weekend ? '10:30' : '21:10', focus: weekend ? 4 : 3 });
+    // 방해 요소: 저녁 공부는 가끔 휴대폰과 잡생각, 밤 독서는 졸림
+    const certDistr: Session['distractions'] = !weekend && off % 5 === 0 ? ['phone', 'thoughts'] : !weekend && off % 7 === 0 ? ['noise'] : undefined;
+    list.push({ id: id('ss'), subjectId: 'demo-sj-cert', minutes: Math.round(between(weekend ? 60 : 35, weekend ? 150 : 80) / 5) * 5, at: weekend ? '10:30' : '21:10', focus: weekend ? 4 : 3, ...(certDistr ? { distractions: certDistr } : {}) });
     if (rnd() < 0.6) list.push({ id: id('ss'), subjectId: 'demo-sj-eng', minutes: pick([15, 20, 25, 30]), at: '07:40', focus: off % 3 === 0 ? 4 : 5 });
-    if (rnd() < 0.35) list.push({ id: id('ss'), subjectId: 'demo-sj-read', minutes: pick([20, 30, 40]), at: '23:00', focus: off % 2 === 0 ? 2 : 3 });
+    if (rnd() < 0.35) list.push({ id: id('ss'), subjectId: 'demo-sj-read', minutes: pick([20, 30, 40]), at: '23:00', focus: off % 2 === 0 ? 2 : 3, distractions: off % 2 === 0 ? ['phone', 'sleepy'] : ['sleepy'] });
     sessions[dk] = list;
   }
   sessions[today] = [{ id: id('ss'), subjectId: 'demo-sj-eng', minutes: 20, at: '07:40' }];
@@ -303,6 +305,11 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
           { id: 'demo-st-3', text: '약점 단원 정리', done: false },
           { id: 'demo-st-4', text: '실전 모의고사 3회', done: false },
         ],
+        chapters: ([
+          ['요구사항 확인', 2], ['데이터 입출력 구현', 2], ['통합 구현', 1], ['서버 프로그램 구현', 1],
+          ['인터페이스 구현', 1], ['화면 설계', 2], ['애플리케이션 테스트 관리', 1], ['SQL 응용', 2, true],
+          ['소프트웨어 개발 보안 구축', 0, true], ['프로그래밍 언어 활용', 1, true], ['응용 SW 기초 기술 활용', 0], ['제품 소프트웨어 패키징', 0],
+        ] as [string, number, boolean?][]).map(([name, rounds, hard], i) => ({ id: `demo-ch-${i + 1}`, name, rounds, ...(hard ? { hard: true as const } : {}) })),
       },
       {
         id: 'demo-goal-eng', kind: 'hours', name: '영어 회화 50시간', subjectId: 'demo-sj-eng', date: day(120), targetHours: 50,

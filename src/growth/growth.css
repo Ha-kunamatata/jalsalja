@@ -502,3 +502,43 @@ body.space-growth.gr-focus #growth-nav { display: none !important; }
 .gr-quote-form .row { display: flex; gap: 6px; }
 #page-growth .gr-quote-form input { flex: 1 1 0; min-width: 0; min-height: 44px; }
 .gr-quote-form .hl-btn { flex: none; white-space: nowrap; }
+
+/* ── 공부 방해 요소 ── */
+.gr-distr { border: 0; padding: 0; margin: 0; min-width: 0; grid-column: 1 / -1; }
+.gr-distr legend { padding: 0; margin-bottom: 6px; font-size: var(--fs-label); font-weight: 700; color: var(--text2); }
+.gr-distr-chip { position: relative; user-select: none; }
+.gr-distr-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.gr-distr-chip:has(input:checked) { border-color: var(--gr); background: var(--gr-soft); }
+.gr-distr-chip:has(input:focus-visible) { outline: 2px solid var(--gr); outline-offset: 2px; }
+.gr-distr-ask { margin-bottom: 12px; }
+.gr-distr-ask .lbl { display: block; margin-bottom: 6px; font-size: var(--fs-label); font-weight: 700; color: var(--text2); }
+.gr-distr-tx { color: var(--text2); }
+.gr-distr-lbl { margin-top: 14px; margin-bottom: 6px; font-size: var(--fs-label); font-weight: 700; color: var(--text2); }
+
+/* ── 단원별 회독 ── */
+.gr-syl { margin-top: 14px; }
+.gr-syl > .lbl { font-size: var(--fs-label); font-weight: 700; color: var(--text2); margin-bottom: 6px; }
+.gr-syl-next { margin-top: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--fs-body-sm); word-break: keep-all; overflow-wrap: anywhere; }
+.gr-hard-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--hl-danger); background: var(--hl-danger-soft); border-radius: 99px; padding: 1px 8px; }
+.gr-ch-list { list-style: none; display: grid; gap: 2px; margin: 6px 0 10px; }
+.gr-ch-list li { display: flex; align-items: center; gap: 2px; min-height: 46px; }
+.gr-ch {
+  flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 10px; text-align: left; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); color: var(--text); font: inherit; font-size: var(--fs-body-sm);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
+  transition: transform .12s var(--hl-ease), background .15s;
+}
+.gr-ch:active { transform: scale(.98); }
+.gr-ch .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr-ch-list li.hard .gr-ch { border-color: color-mix(in srgb, var(--hl-danger) 45%, var(--border)); }
+.gr-ch-r { flex: none; font-size: var(--fs-caption); font-weight: 700; border-radius: 99px; padding: 2px 8px; font-variant-numeric: tabular-nums; color: var(--text2); background: var(--bg3); }
+.gr-ch-r.r1 { color: var(--gr-text); background: var(--gr-soft); }
+.gr-ch-r.r2 { color: var(--gr-text); background: color-mix(in srgb, var(--gr) 30%, transparent); }
+.gr-ch-r.r3 { color: #fff; background: var(--gr); }
+.gr-ch-minus { font-size: 20px; font-weight: 700; }
+.gr-ch-minus:disabled { opacity: .35; }
+.gr-ch-hard.on { color: var(--hl-danger); }
+.gr-ch-hard.on svg { fill: currentColor; }
+.gr-ch-form { display: grid; gap: 6px; margin-top: 8px; }
+#page-growth .gr-ch-form textarea { width: 100%; min-height: 76px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); color: var(--text); font: inherit; font-size: 16px; resize: vertical; }
+.gr-ch-form .hl-btn { justify-self: start; }
