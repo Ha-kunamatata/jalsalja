@@ -4,6 +4,7 @@
 // @ts-nocheck
 import { effectiveDay, fixedRowsForDate, ledgerFloorYm, thisStartMonth } from './fixedSync';
 import { settledNote } from './money/ledgerList';
+import { cardPerf } from './cardPerf';
 import { INCOME_CATS, EXPENSE_CATS, LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES, LEDGER_CAT_COLORS } from './config';
 import { uid, today, dateKey, keyDate, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
 import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehold, leaveHousehold, getCurrentHouseholdCode } from './cloud';
@@ -1026,10 +1027,17 @@ function _renderPaymentSheet() {
       ${color
         ? `<span class="pay-option-dot" style="background:${color}"></span>`
         : `<span class="pay-option-emoji">${emoji}</span>`}
-      <span class="pay-option-name">${name}</span>
+      <span class="pay-option-name">${name}${perfHint(id)}</span>
       ${sel ? `<span class="pay-option-check">${icon('check', 14, 2.4)}</span>` : ''}
     </button>`;
 
+  // 실적 조건을 적은 카드는 이번 달 남은 실적을 같이 보여 준다
+  const perfHint = (id: string) => {
+    const c = id ? cards.find((x) => x.id === id) : null;
+    const p = c ? cardPerf(c, state.entries, state.ledgerData, today()) : null;
+    if (!p) return '';
+    return `<small class="pay-perf${p.done ? ' done' : ''}">${p.done ? '실적 채움' : `실적까지 ${fmtShort(p.left)}`}</small>`;
+  };
   let html = opt('', icon('cash', 18), '현금', !_ledgerCardId);
   if (debitCards.length > 0) {
     html += `<div class="pay-section-label">체크카드</div>`;
