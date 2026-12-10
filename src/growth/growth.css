@@ -586,3 +586,33 @@ body.space-growth.gr-focus #growth-nav { display: none !important; }
 .gr-part-meter i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--hl-danger); opacity: .6; }
 .gr-cut-tag { font-style: normal; font-size: var(--fs-label); font-weight: 700; color: var(--hl-danger); background: var(--hl-danger-soft); border-radius: 99px; padding: 1px 8px; }
 .gr-parts .hl-hint b { color: var(--text); }
+
+/* ════ 감사 반영 ════ */
+/* 모의고사 점수 목록이 화면 밖으로 밀어내 페이지 전체가 옆으로 흔들리던 것 */
+.gr-score-list { grid-template-columns: minmax(0, 1fr); }
+.gr-score-list li { min-width: 0; }
+/* 입력칸 초점 색은 성장 색으로 (건강 규칙의 자금 초록이 이기던 것) */
+#page-growth :is(input, select, textarea):focus { border-color: var(--gr); box-shadow: 0 0 0 3px var(--gr-soft); }
+/* '새 카드 하루 [20] 장까지 [저장]' 한 줄 유지 */
+#page-growth form.gr-inline-set input { width: 76px; }
+/* 입력한 값과 예시를 구분: 입력은 보통 굵기, 예시는 가늘게 */
+#page-growth .hl-form :is(input, select, textarea) { font-weight: 500; }
+#page-growth :is(input, textarea)::placeholder { font-weight: 400; color: var(--c-text4, var(--text3)); opacity: 1; }
+/* 과목별 복습 버튼이 서로 붙지 않게 */
+.gr-due-subs li { padding: 4px 0; }
+/* 고른 날 기록으로 내려갈 때 위 탭에 가리지 않게, 고른 줄은 표시 */
+#gr-day-detail { scroll-margin-top: 80px; }
+#gr-day-detail:empty { display: none; }
+.gr-rec.sel { background: var(--gr-soft); }
+/* 집중 화면, 복습 중에는 검색 단추도 숨김 */
+body.space-growth.gr-focus .topbar-right { display: none !important; }
+/* 시간은 '5시간'과 '15분' 사이에서 줄이 갈리지 않게 */
+.gr-sum-facts dd { white-space: nowrap; }
+.nb { white-space: nowrap; }
+/* 책 쪽수 입력은 남는 폭을 채우고 단추는 제 크기 */
+#page-growth .gr-page-form input { flex: 1 1 auto; max-width: none; }
+#page-growth .gr-page-form .hl-btn { flex: none; }
+.gr-sess-lbl { display: flex; align-items: center; gap: 10px; font-size: var(--fs-body-sm); font-weight: 700; color: var(--text2); white-space: nowrap; }
+.gr-sess-lbl select { flex: 1; min-width: 0; }
+/* 목표 만들기: 시험이 아닐 때는 합격선, 만점, 과락 칸을 숨긴다 */
+form[data-gform="goal"]:has(select[name="kind"] option[value="exam"]:not(:checked)) .exam-only { display: none; }

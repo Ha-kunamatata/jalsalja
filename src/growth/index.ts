@@ -604,7 +604,7 @@ function onClick(e: Event) {
       ui.selDay = ui.selDay === t.dataset.date ? null : t.dataset.date!;
       ui.month = (ui.selDay || ui.month + '-01').slice(0, 7);
       render();
-      if (ui.selDay) requestAnimationFrame(() => document.querySelector('#growth-root .hl-card:nth-child(2)')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+      if (ui.selDay) requestAnimationFrame(() => document.getElementById('gr-day-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
       break;
     }
     case 'month': ui.month = D.shiftMonth(ui.month, Number(t.dataset.n)); ui.selDay = null; render(); break;
