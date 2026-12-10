@@ -96,4 +96,14 @@ describe('buildDemoLife', () => {
     ];
     expect(texts.join('|')).not.toContain('·');
   });
+
+  it('모의고사 과목별 점수는 총점과 맞고, 저장 형식 그대로 읽힌다', () => {
+    const l = buildDemoLife(NOW);
+    const exam = l.growth.goals.find((g) => g.kind === 'exam')!;
+    for (const s of exam.scores!) {
+      expect(s.parts!.reduce((a, p) => a + p.score, 0)).toBe(s.score);
+      expect(s.parts!.every((p) => p.score >= 0 && p.score <= p.max)).toBe(true);
+    }
+    expect(normalizeGrowth(JSON.parse(JSON.stringify(l.growth))).goals[0].scores).toEqual(exam.scores);
+  });
 });

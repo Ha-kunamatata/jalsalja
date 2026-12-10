@@ -188,7 +188,7 @@ export function renderHome() {
   }
 
   // ── 요약카드 서브라벨 ──────────────────────────────────
-  const incomeCount = state.entries.filter((e) => e.type === 'income' && e.repeat === '매월').length;
+  const incomeCount = state.entries.filter((e) => e.type === 'income' && e.repeat === '매월' && fixedActiveIn(e, todayYm, floorYm)).length;
   const siSub = document.getElementById('sum-income-sub');
   if (siSub) siSub.textContent = `${incomeCount}개 항목`;
 

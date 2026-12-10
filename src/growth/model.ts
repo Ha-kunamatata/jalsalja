@@ -16,7 +16,14 @@ export interface Session {
   note?: string;
   /** 집중도 1~5 (남긴 경우만) */
   focus?: number;
+  /** 공부를 방해한 것 (고른 경우만) */
+  distractions?: Distraction[];
 }
+
+/** 공부 방해 요소 */
+export type Distraction = 'phone' | 'sleepy' | 'noise' | 'thoughts' | 'people' | 'other';
+export const DISTRACTIONS: Distraction[] = ['phone', 'sleepy', 'noise', 'thoughts', 'people', 'other'];
+export const DISTRACTION_LABEL: Record<Distraction, string> = { phone: '휴대폰', sleepy: '졸림', noise: '소음', thoughts: '잡생각', people: '사람', other: '기타' };
 
 export interface PlanItem {
   id: string;
@@ -44,6 +51,17 @@ export type GoalStatus = 'active' | 'passed' | 'failed' | 'done' | 'dropped';
 
 export interface Step { id: string; text: string; done: boolean }
 
+/** 모의고사 한 과목 점수 */
+export interface ScorePart {
+  /** 과목 이름 (20자까지) */
+  name: string;
+  score: number;
+  /** 이 과목 만점 */
+  max: number;
+}
+export const PART_NAME_MAX = 20;
+export const PARTS_MAX = 12;
+
 /** 모의고사, 연습 시험 점수 */
 export interface ScoreEntry {
   id: string;
@@ -52,7 +70,22 @@ export interface ScoreEntry {
   /** 이 시험의 만점 (없으면 목표의 만점) */
   max?: number;
   note?: string;
+  /** 과목별 점수 (넣은 경우만) */
+  parts?: ScorePart[];
 }
+
+/** 시험 범위 단원: 몇 번 봤는지(회독) */
+export interface Chapter {
+  id: string;
+  name: string;
+  /** 회독 수 0~9 */
+  rounds: number;
+  /** 어려운 단원 */
+  hard?: true;
+}
+export const CHAPTER_MAX = 200;
+export const CHAPTER_NAME_MAX = 40;
+export const ROUNDS_MAX = 9;
 
 export interface Goal {
   id: string;
@@ -73,9 +106,13 @@ export interface Goal {
   passScore?: number;
   /** 만점, 없으면 100 */
   maxScore?: number;
+  /** 과락 기준: 과목 점수가 만점의 이 % 아래면 과락 위험 (예: 40) */
+  cutPct?: number;
   scores?: ScoreEntry[];
   /** 주간 목표 공부 시간 (시간, 시험 목표만) */
   weeklyHours?: number;
+  /** 시험 범위 단원과 회독 (시험 목표만) */
+  chapters?: Chapter[];
 }
 
 /** 복습 카드 한 번 넘긴 기록: a 다시, h 애매, g 알아 */
@@ -231,19 +268,41 @@ function dayMap<T>(raw: unknown, item: (x: Record<string, unknown>) => T | null)
 
 const posNum = (v: unknown) => (v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
 
-/** 시험 목표의 합격선, 만점, 점수. 없거나 깨진 값은 빼서 예전 데이터가 그대로 읽힌다 */
-function scoreFields(g: Record<string, unknown>): Pick<Goal, 'passScore' | 'maxScore' | 'scores'> {
-  const out: Pick<Goal, 'passScore' | 'maxScore' | 'scores'> = {};
+/** 과목별 점수: 이름이 비었거나, 만점이 없거나, 점수가 0~만점 밖인 과목은 뺀다. 같은 이름은 처음 것만 */
+export function normalizeParts(raw: unknown): ScorePart[] {
+  const seen = new Set<string>();
+  const out: ScorePart[] = [];
+  for (const x of arr(raw)) {
+    const name = str(x.name).trim().replace(/\s+/g, ' ').slice(0, PART_NAME_MAX);
+    const max = posNum(x.max);
+    const score = numOr(x.score, null);
+    if (!name || max == null || score == null || score < 0 || score > max) continue;
+    const k = name.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ name, score, max: Math.min(100000, max) });
+    if (out.length >= PARTS_MAX) break;
+  }
+  return out;
+}
+
+/** 시험 목표의 합격선, 만점, 과락 기준, 점수. 없거나 깨진 값은 빼서 예전 데이터가 그대로 읽힌다 */
+function scoreFields(g: Record<string, unknown>): Pick<Goal, 'passScore' | 'maxScore' | 'cutPct' | 'scores'> {
+  const out: Pick<Goal, 'passScore' | 'maxScore' | 'cutPct' | 'scores'> = {};
+  const cut = posNum(g.cutPct);
+  if (cut != null && cut < 100) out.cutPct = cut;
   const max = posNum(g.maxScore);
   if (max != null && max !== 100) out.maxScore = Math.min(100000, max);
   const pass = numOr(g.passScore, null);
   if (pass != null && pass >= 0) out.passScore = pass;
   const scores = arr(g.scores).filter((x) => str(x.id) && dateOr(x.date) && numOr(x.score, null) != null && Number(x.score) >= 0).map((x) => {
     const m = posNum(x.max);
+    const parts = normalizeParts(x.parts);
     return {
       id: str(x.id), date: str(x.date), score: Number(x.score),
       ...(m != null ? { max: m } : {}),
       ...(str(x.note) ? { note: str(x.note).slice(0, 60) } : {}),
+      ...(parts.length ? { parts } : {}),
     };
   });
   if (scores.length) out.scores = scores.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -331,6 +390,28 @@ function normalizeCourse(c: Record<string, unknown>): Course | null {
   };
 }
 
+/** 방해 요소: 아는 것만, 겹치지 않게, 정한 순서로 */
+export function distractionsOf(v: unknown): Distraction[] {
+  if (!Array.isArray(v)) return [];
+  return DISTRACTIONS.filter((d) => v.includes(d));
+}
+
+/** 단원: 이름 없는 것은 빼고, 회독은 0~9 정수로 맞춘다 */
+function normalizeChapters(raw: unknown): Chapter[] {
+  const seen = new Set<string>();
+  const out: Chapter[] = [];
+  for (const x of arr(raw)) {
+    const id = str(x.id);
+    const name = str(x.name).trim().slice(0, CHAPTER_NAME_MAX);
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    const r = Math.round(Number(x.rounds) || 0);
+    out.push({ id, name, rounds: Math.max(0, Math.min(ROUNDS_MAX, r)), ...(x.hard === true ? { hard: true as const } : {}) });
+    if (out.length >= CHAPTER_MAX) break;
+  }
+  return out;
+}
+
 const GOAL_KINDS: GoalKind[] = ['exam', 'hours', 'custom'];
 const GOAL_STATUS: GoalStatus[] = ['active', 'passed', 'failed', 'done', 'dropped'];
 const BOOK_STATUS: BookStatus[] = ['want', 'reading', 'done', 'dropped'];
@@ -357,7 +438,8 @@ export function normalizeGrowth(raw: unknown): GrowthData {
       const m = Number(s.minutes);
       if (!str(s.id) || !(m > 0)) return null;
       const f = focusOf(s.focus);
-      return { id: str(s.id), subjectId: str(s.subjectId) || null, minutes: Math.min(1440, Math.round(m)), at: /^\d{2}:\d{2}$/.test(str(s.at)) ? str(s.at) : null, ...(str(s.note) ? { note: str(s.note) } : {}), ...(f != null ? { focus: f } : {}) };
+      const ds = distractionsOf(s.distractions);
+      return { id: str(s.id), subjectId: str(s.subjectId) || null, minutes: Math.min(1440, Math.round(m)), at: /^\d{2}:\d{2}$/.test(str(s.at)) ? str(s.at) : null, ...(str(s.note) ? { note: str(s.note) } : {}), ...(f != null ? { focus: f } : {}), ...(ds.length ? { distractions: ds } : {}) };
     }),
     plans: dayMap(raw.plans, (x) => (str(x.id) && str(x.text) ? { id: str(x.id), text: str(x.text), done: !!x.done, subjectId: str(x.subjectId) || null, ...(str(x.rid) ? { rid: str(x.rid) } : {}), ...(x.skip && str(x.rid) ? { skip: true } : {}) } : null)),
     goals: arr(raw.goals).filter((g) => str(g.id) && str(g.name)).map((g) => ({
@@ -374,6 +456,7 @@ export function normalizeGrowth(raw: unknown): GrowthData {
       ...(str(g.memo) ? { memo: str(g.memo) } : {}),
       ...scoreFields(g),
       ...(posNum(g.weeklyHours) != null && Number(g.weeklyHours) <= 168 ? { weeklyHours: Math.max(0.5, Math.round(Number(g.weeklyHours) * 2) / 2) } : {}),
+      ...((() => { const ch = normalizeChapters(g.chapters); return ch.length ? { chapters: ch } : {}; })()),
     })),
     books: arr(raw.books).filter((b) => str(b.id) && str(b.title)).map((b) => {
       const total = numOr(b.totalPages, null);

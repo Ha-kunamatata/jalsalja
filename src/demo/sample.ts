@@ -5,8 +5,8 @@
 // ════════════════════════════════════════════════════════
 import * as D from '../health/date';
 import { badges } from '../health/analytics';
-import type { HealthData, LiftSet } from '../health/model';
-import type { GrowthData, Session, Card, ReviewLog, PlanItem } from '../growth/model';
+import type { HealthData, LiftSet, Meal } from '../health/model';
+import type { GrowthData, Session, Card, ReviewLog, PlanItem, ScorePart } from '../growth/model';
 import type { StateShape } from '../state';
 import type { Entry, LedgerData, LedgerItem, Goal, Asset } from '../types';
 
@@ -180,12 +180,54 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
     }
   }
   water[today] = 3;
+  // 최근 3주 식사와 단백질, 심박과 혈압 (다른 기록의 난수 순서를 흔들지 않게 씨앗을 따로 둔다)
+  const rm = seeded(seed + 23);
+  const meals: HealthData['meals'] = {};
+  const vitals: HealthData['vitals'] = {};
+  for (let off = -20; off <= 0; off++) {
+    const dk = day(off);
+    const k = off + 20;
+    if (off === 0) {
+      meals[dk] = { meals: ['아침'], protein: 25 };
+      vitals[dk] = { hr: 63, sys: 121, dia: 78 };
+      continue;
+    }
+    if (rm() < 0.85) {
+      const list: Meal[] = [];
+      if (k % 4 !== 1) list.push('아침'); // 나흘에 하루쯤 아침을 거른다
+      list.push('점심', '저녁');
+      if (rm() < 0.35) list.push('간식');
+      meals[dk] = { meals: list, protein: Math.round((55 + rm() * 45 + (list.includes('아침') ? 12 : 0)) / 5) * 5 };
+    }
+    if (rm() < 0.7) {
+      // 운동을 이어 가며 안정시 심박이 조금씩 내려가는 흐름
+      vitals[dk] = { hr: Math.round(70 - k * 0.3 + rm() * 4 - 2) };
+      if (rm() < 0.6) {
+        vitals[dk].sys = Math.round(118 + rm() * 14);
+        vitals[dk].dia = Math.round(74 + rm() * 9);
+      }
+    }
+  }
+  // 건강검진 두 번과 병원 진료 기록 (이것도 씨앗을 따로 둔다)
+  const rc = seeded(seed + 31);
+  const jit = (base: number, spread: number) => Math.round(base + (rc() * 2 - 1) * spread);
+  const checkups: HealthData['checkups'] = {
+    [day(-60 - 365)]: { glucose: jit(103, 2), tchol: jit(214, 4), ldl: jit(141, 3), hdl: jit(46, 2), tg: jit(172, 6), ast: jit(26, 3), alt: jit(44, 3), hb: 14.8 },
+    [day(-60)]: { glucose: jit(97, 2), tchol: jit(196, 4), ldl: jit(124, 3), hdl: jit(52, 2), tg: jit(138, 6), ast: jit(23, 3), alt: jit(33, 3), hb: 15.1 },
+  };
+  const fee = (base: number) => Math.round((base + rc() * base * 0.2) / 100) * 100;
+  const visits: HealthData['visits'] = [
+    { id: 'demo-visit-1', date: day(-150), name: '연세내과', dept: '내과', memo: '목감기, 약 3일치', cost: fee(7000) },
+    { id: 'demo-visit-2', date: day(-40), name: '미소치과', dept: '치과', memo: '스케일링', cost: fee(15000) },
+    { id: 'demo-visit-3', date: day(-12), name: '바른정형외과', dept: '정형외과', memo: '스쿼트하다 허리가 뻐근함, 물리치료', cost: fee(21000), next: day(-5) },
+    { id: 'demo-visit-4', date: day(-5), name: '바른정형외과', dept: '정형외과', memo: '많이 나아짐, 물리치료 한 번 더', cost: fee(12000), next: day(2) },
+  ];
   const health: HealthData = {
     version: 2,
     updatedAt: now.getTime(),
     profile: {
       height: 172, startWeight: startW, startDate: day(-DEMO_DAYS + 1), goalWeight: 69, goalDate: null,
-      waterGoal: 8, sleepGoal: 7, milestoneStep: 2,
+      waterGoal: 8, sleepGoal: 7, milestoneStep: 2, proteinGoal: null,
     },
     exercises,
     weights,
@@ -206,6 +248,10 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
     suppLog: {},
     cardio: {},
     condition: {},
+    meals,
+    vitals,
+    checkups,
+    visits,
     prefs: { onboardingDismissed: true, seenBadges: [] },
   };
   // 이미 받은 배지는 본 것으로 (둘러보다 처음 기록할 때 배지 알림이 몰려 나오지 않게)
@@ -225,9 +271,11 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
     if (rnd() < 0.12) continue; // 쉬는 날도 있다
     const list: Session[] = [];
     // 집중도는 시간대에 따라 조금씩 다르게 (오전이 가장 좋게)
-    list.push({ id: id('ss'), subjectId: 'demo-sj-cert', minutes: Math.round(between(weekend ? 60 : 35, weekend ? 150 : 80) / 5) * 5, at: weekend ? '10:30' : '21:10', focus: weekend ? 4 : 3 });
+    // 방해 요소: 저녁 공부는 가끔 휴대폰과 잡생각, 밤 독서는 졸림
+    const certDistr: Session['distractions'] = !weekend && off % 5 === 0 ? ['phone', 'thoughts'] : !weekend && off % 7 === 0 ? ['noise'] : undefined;
+    list.push({ id: id('ss'), subjectId: 'demo-sj-cert', minutes: Math.round(between(weekend ? 60 : 35, weekend ? 150 : 80) / 5) * 5, at: weekend ? '10:30' : '21:10', focus: weekend ? 4 : 3, ...(certDistr ? { distractions: certDistr } : {}) });
     if (rnd() < 0.6) list.push({ id: id('ss'), subjectId: 'demo-sj-eng', minutes: pick([15, 20, 25, 30]), at: '07:40', focus: off % 3 === 0 ? 4 : 5 });
-    if (rnd() < 0.35) list.push({ id: id('ss'), subjectId: 'demo-sj-read', minutes: pick([20, 30, 40]), at: '23:00', focus: off % 2 === 0 ? 2 : 3 });
+    if (rnd() < 0.35) list.push({ id: id('ss'), subjectId: 'demo-sj-read', minutes: pick([20, 30, 40]), at: '23:00', focus: off % 2 === 0 ? 2 : 3, distractions: off % 2 === 0 ? ['phone', 'sleepy'] : ['sleepy'] });
     sessions[dk] = list;
   }
   sessions[today] = [{ id: id('ss'), subjectId: 'demo-sj-eng', minutes: 20, at: '07:40' }];
@@ -282,6 +330,17 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
       { id: id('p'), text: 'SQL 오답 정리', done: false, subjectId: 'demo-sj-cert' },
     ],
   };
+  // 모의고사 과목별 점수: 따로 씨앗을 둬 다른 예시 기록은 그대로 둔다. 총점은 과목 합과 같고, SQL이 약하다
+  const rp = seeded(seed + 23);
+  const AREAS: [string, number, number][] = [['프로그래밍 언어', 40, 1.08], ['SQL', 30, 0.72], ['이론', 30, 1.15]];
+  const splitScore = (total: number): ScorePart[] => {
+    const w = AREAS.map(([, max, k]) => max * k * (0.94 + rp() * 0.12));
+    const sw = w.reduce((a, v) => a + v, 0);
+    const out = AREAS.map(([name, max], i) => ({ name, max, score: Math.min(max, Math.round((w[i] / sw) * total)) }));
+    out[0].score = Math.min(out[0].max, Math.max(0, total - out[1].score - out[2].score));
+    return out;
+  };
+
   const growth: GrowthData = {
     version: 1,
     updatedAt: now.getTime(),
@@ -294,8 +353,8 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
         id: 'demo-goal-exam', kind: 'exam', name: '정보처리기사 실기', subjectId: 'demo-sj-cert', date: day(38), targetHours: null,
         createdOn: day(-40), status: 'active', closedOn: null, weeklyHours: 8, passScore: 60,
         scores: [
-          { id: 'demo-sc-1', date: day(-21), score: 48, note: '첫 모의고사' },
-          { id: 'demo-sc-2', date: day(-7), score: 63 },
+          { id: 'demo-sc-1', date: day(-21), score: 48, note: '첫 모의고사', parts: splitScore(48) },
+          { id: 'demo-sc-2', date: day(-7), score: 63, parts: splitScore(63) },
         ],
         steps: [
           { id: 'demo-st-1', text: '필기 합격', done: true },
@@ -303,6 +362,11 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
           { id: 'demo-st-3', text: '약점 단원 정리', done: false },
           { id: 'demo-st-4', text: '실전 모의고사 3회', done: false },
         ],
+        chapters: ([
+          ['요구사항 확인', 2], ['데이터 입출력 구현', 2], ['통합 구현', 1], ['서버 프로그램 구현', 1],
+          ['인터페이스 구현', 1], ['화면 설계', 2], ['애플리케이션 테스트 관리', 1], ['SQL 응용', 2, true],
+          ['소프트웨어 개발 보안 구축', 0, true], ['프로그래밍 언어 활용', 1, true], ['응용 SW 기초 기술 활용', 0], ['제품 소프트웨어 패키징', 0],
+        ] as [string, number, boolean?][]).map(([name, rounds, hard], i) => ({ id: `demo-ch-${i + 1}`, name, rounds, ...(hard ? { hard: true as const } : {}) })),
       },
       {
         id: 'demo-goal-eng', kind: 'hours', name: '영어 회화 50시간', subjectId: 'demo-sj-eng', date: day(120), targetHours: 50,

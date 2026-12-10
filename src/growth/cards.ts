@@ -169,33 +169,50 @@ export function leeches(cards: Card[], limit = 5): Card[] {
 
 export interface BulkParse {
   items: { front: string; back: string }[];
-  /** 형식이 맞지 않아 건너뛴 줄 */
+  /** 글머리표만 있고 앞이 빈 줄 */
   bad: number;
-  /** 이미 있는 카드와 같거나, 붙여 넣은 안에서 겹친 줄 */
+  /** 같은 과목에 이미 있는 카드와 앞면이 같거나, 붙여 넣은 안에서 겹친 줄 */
   dup: number;
   /** 한 번에 넣을 수 있는 수를 넘어 뺀 줄 */
   over: number;
 }
 
-export const BULK_MAX = 500;
+/** 한 번에 넣을 수 있는 카드 수 */
+export const BULK_MAX = 300;
+/** 카드 한 장 앞면, 뒷면 글자 수 (한 장씩 만들 때와 같다) */
+export const FRONT_MAX = 500;
+export const BACK_MAX = 1000;
+
 const keyOf = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+/** 앞과 뒤를 나누는 표: 앞에 있는 것부터 본다. '::'는 예전 형식이라 맨 끝에 둔다 */
+const SEPS = ['\t', ' - ', ' : ', ' = ', '::'];
+/** 줄 앞 글머리표와 번호: '-', '*', '•', '\u00B7', '1.', '1)', '(1)', '①' */
+const BULLET = /^(?:[-*]\s+|[•\u00B7▪◦‣]\s*|\(?\d{1,3}[.)]\s+|[①-⑳]\s*)/;
+
+/** 한 줄을 앞, 뒤로 나눈다. 나눔표가 없으면 앞만 있는 카드 */
+export function splitLine(raw: string): { front: string; back: string } {
+  const line = raw.trim().replace(BULLET, '');
+  for (const sep of SEPS) {
+    const i = line.indexOf(sep);
+    if (i >= 0) return { front: line.slice(0, i).trim(), back: line.slice(i + sep.length).replace(/\t+/g, ' ').trim() };
+  }
+  return { front: line.trim(), back: '' };
+}
 
 /**
- * '앞 :: 뒤' 한 줄에 카드 한 장. 탭으로 나눈 줄(표에서 복사)도 받는다.
- * 빈 줄은 조용히 넘기고, 나눔표가 없거나 앞이 빈 줄은 bad로 센다.
+ * 한 줄에 카드 한 장. 앞과 뒤는 첫 탭, ' - ', ' : ', ' = ' 순서로 찾아 나눈다 (예전 '::'도 받는다).
+ * 나눔표가 없는 줄은 앞만 있는 카드가 된다. 줄 앞 글머리표, 번호는 지운다.
+ * 빈 줄은 조용히 넘기고, 같은 과목에 앞면이 같은 카드가 있으면 (대소문자, 띄어쓰기 무시) 뺀다.
  */
-export function parseBulk(text: string, existing: Card[] = []): BulkParse {
-  const seen = new Set(existing.map((c) => keyOf(c.front)));
+export function parseBulk(text: string, existing: Card[] = [], subjectId: string | null = null): BulkParse {
+  const seen = new Set(existing.filter((c) => c.subjectId === subjectId).map((c) => keyOf(c.front)));
   const items: BulkParse['items'] = [];
   let bad = 0, dup = 0, over = 0;
   for (const raw of text.split(/\r?\n/)) {
     if (!raw.trim()) continue;
-    const i = raw.indexOf('::');
-    const t = raw.indexOf('\t');
-    const cut = i >= 0 ? [i, 2] : t >= 0 ? [t, 1] : null;
-    if (!cut) { bad++; continue; }
-    const front = raw.slice(0, cut[0]).trim().slice(0, 500);
-    const back = raw.slice(cut[0] + cut[1]).trim().slice(0, 1000);
+    const { front: f, back: b } = splitLine(raw);
+    const front = f.slice(0, FRONT_MAX).trim();
+    const back = b.slice(0, BACK_MAX).trim();
     if (!front) { bad++; continue; }
     const k = keyOf(front);
     if (seen.has(k)) { dup++; continue; }

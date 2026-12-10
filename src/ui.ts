@@ -5,6 +5,7 @@
 import { effectiveDay, fixedRowsForDate, ledgerFloorYm, thisStartMonth } from './fixedSync';
 import { settledNote } from './money/ledgerList';
 import { cardPerf } from './cardPerf';
+import { savingsCalc } from './savings';
 import { INCOME_CATS, EXPENSE_CATS, LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES, LEDGER_CAT_COLORS } from './config';
 import { uid, today, dateKey, keyDate, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
 import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehold, leaveHousehold, getCurrentHouseholdCode } from './cloud';
@@ -1819,8 +1820,54 @@ export function openAssetForm(id) {
   const purposeEl = document.getElementById('asset-purpose');
   if (purposeEl) purposeEl.value = asset?.purpose || '자유';
 
+  // 적금/예금 만기 계산 칸
+  const sv = (id: string) => document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
+  const setV = (id: string, v: unknown) => { const el = sv(id); if (el) el.value = v == null ? '' : String(v); };
+  setV('sav-kind', asset?.savKind || '');
+  setV('sav-rate', asset?.rate ?? '');
+  setV('sav-start', asset?.start || '');
+  setV('sav-maturity', asset?.maturity || '');
+  setV('sav-monthly', asset?.monthly || '');
+  setV('sav-compound', asset?.compound ? '1' : '');
+  setV('sav-tax', asset?.taxKind || 'normal');
+  _syncSavingsUi();
+
   openSheet('asset-form-sheet');
   setTimeout(() => document.getElementById('asset-name')?.focus(), 80);
+}
+
+/** 적금/예금 칸: 유형이 적금/예금일 때만 보이고, 고를 때마다 만기 수령액을 미리 보여 준다 */
+function _readSavings(): { kind: '' | 'deposit' | 'installment'; rate: number; start: string; maturity: string; monthly: number; compound: boolean; tax: 'normal' | 'favored' | 'free' } {
+  const v = (id: string) => ((document.getElementById(id) as HTMLInputElement | null)?.value || '').trim();
+  const tax = v('sav-tax');
+  return {
+    kind: (v('sav-kind') === 'deposit' || v('sav-kind') === 'installment' ? v('sav-kind') : '') as '' | 'deposit' | 'installment',
+    rate: v('sav-rate') === '' ? NaN : Number(v('sav-rate')),
+    start: v('sav-start'),
+    maturity: v('sav-maturity'),
+    monthly: Math.round(Number(v('sav-monthly')) || 0),
+    compound: v('sav-compound') === '1',
+    tax: tax === 'favored' || tax === 'free' ? tax : 'normal',
+  };
+}
+
+export function _syncSavingsUi() {
+  const box = document.getElementById('asset-sav');
+  const isSav = (document.getElementById('asset-type') as HTMLSelectElement | null)?.value === 'savings';
+  if (box) box.hidden = !isSav;
+  const f = _readSavings();
+  const mw = document.getElementById('sav-monthly-wrap');
+  if (mw) mw.hidden = f.kind !== 'installment';
+  const amtLabel = document.getElementById('asset-amount')?.previousElementSibling;
+  if (amtLabel) amtLabel.textContent = isSav && f.kind === 'installment' ? '지금까지 모은 돈 (원)' : '금액 (원)';
+  const pv = document.getElementById('sav-preview');
+  if (!pv) return;
+  if (!isSav || !f.kind) { pv.textContent = ''; return; }
+  const amount = Number((document.getElementById('asset-amount') as HTMLInputElement | null)?.value) || 0;
+  const r = savingsCalc({ kind: f.kind, amount, monthly: f.monthly, rate: f.rate, start: f.start, maturity: f.maturity, compound: f.compound, tax: f.tax }, dateKey(today()));
+  pv.innerHTML = r
+    ? `만기에 세후 <b>${fmtFull(r.payout)}</b>을 받아요<small>원금 ${fmtFull(r.principal)}, 이자 ${fmtFull(r.interest)}, 세금 ${fmtFull(r.tax)}</small>`
+    : `<small>${f.kind === 'installment' ? '금리, 가입일, 만기일, 월 납입액' : '금액, 금리, 가입일, 만기일'}을 넣으면 만기에 받을 돈을 계산해요</small>`;
 }
 
 /** '가계부 잔고와 연결'을 켜면 금액은 잔고로 고정한다 */
@@ -1869,7 +1916,14 @@ export function saveAsset() {
   const memo    = document.getElementById('asset-memo')?.value.trim() || '';
 
   if (!name)   { toast('자산 이름을 적어 주세요'); return; }
-  if (!amount && !linkOn) { toast('금액을 적어 주세요'); return; }
+  const sav = type === 'savings' ? _readSavings() : null;
+  const savInst = sav?.kind === 'installment';
+  if (!amount && !linkOn && !savInst) { toast('금액을 적어 주세요'); return; }
+  if (sav?.kind) {
+    if (!(sav.rate >= 0 && sav.rate <= 30)) { toast('금리를 0~30% 사이로 적어 주세요'); return; }
+    if (!sav.start || !sav.maturity || sav.maturity <= sav.start) { toast('만기일은 가입일보다 뒤여야 해요'); return; }
+    if (savInst && !(sav.monthly > 0)) { toast('월 납입액을 적어 주세요'); return; }
+  }
 
   if (!state.assets) state.assets = [];
 
@@ -1877,6 +1931,12 @@ export function saveAsset() {
   const prev = _editAssetId ? state.assets.find(a => a.id === _editAssetId) : null;
   const asset = { ...(prev || {}), id: _editAssetId || uid(), name, amount, type, purpose, memo };
   delete asset.link;
+  for (const k of ['savKind', 'start', 'monthly', 'compound', 'taxKind'] as const) delete asset[k];
+  if (sav?.kind) {
+    Object.assign(asset, { savKind: sav.kind, rate: sav.rate, start: sav.start, maturity: sav.maturity, taxKind: sav.tax });
+    if (sav.compound) asset.compound = true;
+    if (savInst) asset.monthly = sav.monthly;
+  }
 
   if (_editAssetId) {
     state.assets = state.assets.map(a => a.id === _editAssetId ? asset : a);

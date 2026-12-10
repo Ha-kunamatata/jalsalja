@@ -79,6 +79,8 @@ export interface StateShape {
   ownerName?: string;
   /** cardData 중 가계부 카드 기록에서 자동으로 채운 칸 ('YYYYMM|카드id'). 없는 칸은 사람이 직접 적은 카드값 */
   cardAuto?: Record<string, 1>;
+  /** 연말정산 카드 공제 어림에 쓰는 올해 총급여 (원, 없으면 0) */
+  taxPay?: number;
 }
 
 /** 세후 예금 금리 기본값 (연 %) */
@@ -87,6 +89,12 @@ export const DEFAULT_DEPOSIT_RATE = 3;
 export function normalizeDepositRate(v: unknown): number {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
   return Number.isFinite(n) && n >= 0 && n <= 20 ? Math.round(n * 100) / 100 : DEFAULT_DEPOSIT_RATE;
+}
+
+/** 총급여: 0~100억 사이 정수 원, 아니면 0 */
+export function normalizeTaxPay(v: unknown): number {
+  const n = typeof v === 'number' ? v : NaN;
+  return Number.isFinite(n) && n > 0 && n <= 10_000_000_000 ? Math.round(n) : 0;
 }
 
 export const DEFAULT_CARDS: Card[] = [];
@@ -158,6 +166,9 @@ export function resetState(): void {
   state.forecastEstimate = true;
   state.depositRate = DEFAULT_DEPOSIT_RATE;
   state.noSpendDays = [];
+  state.taxPay = 0;
+  delete state.ownerName;
+  delete state.cardAuto;
 }
 
 // ── 저장 ──────────────────────────────────────────────
@@ -227,6 +238,7 @@ export function load(): void {
   state.cardBook = cleanCardBook(state.cardBook);
   if (typeof state.forecastEstimate !== 'boolean') state.forecastEstimate = true;
   state.noSpendDays = normalizeNoSpendDays(state.noSpendDays);
+  state.taxPay = normalizeTaxPay(state.taxPay);
   // 예전 분류 이름(가운데 점)을 고쳤으면 이 기기 저장본도 바로 고친다
   if (migrateCategoryNames(state)) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* 저장 불가 */ }

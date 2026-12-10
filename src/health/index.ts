@@ -9,9 +9,13 @@ import * as A from './analytics';
 import * as L from './lifts';
 import * as T from './training';
 import * as W from './wellness';
+import * as Ml from './meals';
+import * as Vt from './vitals';
+import * as Ck from './checkups';
+import * as Cl from './clinic';
 import {
   normalizeHealth, normalizeRoutine, emptyHealth, uid as newId, cleanMove, cleanTime, isMuscleGroup,
-  LIFT_LIMITS, ROUTINE_LIMITS, CARDIO_LIMITS, COND_LIMITS, PAIN_TAGS, SUPP_LIMITS, SUPP_TIMES, type LiftSet, type PainTag,
+  LIFT_LIMITS, ROUTINE_LIMITS, CARDIO_LIMITS, CLINIC_LIMITS, COND_LIMITS, PAIN_TAGS, SUPP_LIMITS, SUPP_TIMES, isMeal, type LiftSet, type PainTag,
 } from './model';
 import { getHealth, commitHealth, replaceHealth, startHealthSession, stopHealthSession, getSyncState } from './store';
 import { weightChart, completionChart, liftChart, volumeChart, type Bar } from './charts';
@@ -37,6 +41,8 @@ const ui: V.UIState = {
   liftFlash: null,
   run: null,
   routineDraft: null,
+  checkupEdit: null,
+  visitEdit: null,
 };
 
 // ---------- 기기별 상태 (루틴 진행, 휴식 타이머) ----------
@@ -221,6 +227,8 @@ function setTab(tab: V.Tab) {
   ui.editingEx = null;
   ui.draftEx = null;
   ui.routineDraft = null;
+  ui.checkupEdit = null;
+  ui.visitEdit = null;
   render();
   const root = $('health-root');
   if (root) { root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter'); }
@@ -511,6 +519,15 @@ function focusRoutineField(sel: string) {
   });
 }
 
+/** 열린 검진, 진료 기록 입력란으로 옮겨 첫 칸에 포커스 */
+function focusForm(form: string, sel: string) {
+  requestAnimationFrame(() => {
+    const f = document.querySelector<HTMLFormElement>(`[data-hform="${form}"]`);
+    f?.scrollIntoView({ block: 'start', behavior: motion() });
+    f?.querySelector<HTMLInputElement>(sel)?.focus({ preventScroll: true });
+  });
+}
+
 function goRunItem(idx: number) {
   const run = V.activeRun(h(), ui);
   if (!run || !ui.run) return;
@@ -660,6 +677,26 @@ function onClick(e: Event) {
       commit();
       break;
     }
+    case 'meal': {
+      const v = t.dataset.v;
+      if (!isMeal(v)) break;
+      const next = Ml.toggleMeal(data.meals[ui.date], v);
+      if (next) data.meals[ui.date] = next; else delete data.meals[ui.date];
+      vibrate(6);
+      commit();
+      break;
+    }
+    case 'protein-step': {
+      const goal = Ml.proteinGoal(data, ui.date).goal;
+      const before = data.meals[ui.date]?.protein;
+      const next = Ml.stepProtein(data.meals[ui.date], Number(t.dataset.n) < 0 ? -1 : 1);
+      if (next) data.meals[ui.date] = next; else delete data.meals[ui.date];
+      const after = data.meals[ui.date]?.protein;
+      vibrate(6);
+      if ((before == null || before < goal) && after != null && after >= goal) commit('단백질 목표를 채웠어요', { tone: 'good' });
+      else commit();
+      break;
+    }
     case 'supp-toggle': {
       const id = t.dataset.id || '';
       if (!data.supplements.some((x) => x.id === id)) break;
@@ -695,6 +732,50 @@ function onClick(e: Event) {
         list.splice(i, 1);
         if (!list.length) delete data.cardio[date];
       }, `${e.type} ${W.fmtMin(e.min)} 기록을 삭제했어요`);
+      break;
+    }
+    case 'ck-new':
+    case 'ck-edit': {
+      const d = t.dataset.date;
+      if (t.dataset.hact === 'ck-edit' && (!d || !data.checkups[d])) break;
+      ui.checkupEdit = t.dataset.hact === 'ck-edit' ? d! : 'new';
+      render();
+      focusForm('checkup', ui.checkupEdit === 'new' ? '[name="date"]' : '[name="glucose"]');
+      break;
+    }
+    case 'ck-cancel':
+      ui.checkupEdit = null;
+      render();
+      $('hl-c-checkup')?.scrollIntoView({ block: 'nearest', behavior: motion() });
+      break;
+    case 'ck-del': {
+      const d = t.dataset.date;
+      if (!d || !data.checkups[d]) break;
+      undoable(() => { delete data.checkups[d]; }, `${D.full(d)} 검진 결과를 삭제했어요`);
+      break;
+    }
+    case 'open-clinic':
+      setTab('records');
+      requestAnimationFrame(() => $('hl-c-clinic')?.scrollIntoView({ block: 'start', behavior: motion() }));
+      break;
+    case 'visit-new':
+    case 'visit-edit': {
+      if (t.dataset.hact === 'visit-edit' && !data.visits.some((v) => v.id === t.dataset.id)) break;
+      ui.visitEdit = t.dataset.hact === 'visit-edit' ? t.dataset.id! : 'new';
+      render();
+      focusForm('visit', '[name="name"]');
+      break;
+    }
+    case 'visit-cancel':
+      ui.visitEdit = null;
+      render();
+      $('hl-c-clinic')?.scrollIntoView({ block: 'nearest', behavior: motion() });
+      break;
+    case 'visit-del': {
+      const v = data.visits.find((x) => x.id === t.dataset.id);
+      if (!v) break;
+      if (ui.visitEdit === v.id) ui.visitEdit = null;
+      undoable(() => { data.visits = data.visits.filter((x) => x.id !== v.id); }, `${v.name} 진료 기록을 삭제했어요`);
       break;
     }
     case 'mood': {
@@ -927,6 +1008,19 @@ function onChange(e: Event) {
     if (!ex) return;
     const v = numOf(t.value);
     setExLog(ex.id, v == null ? null : { value: Math.max(0, v), done: v >= ex.target });
+  } else if (t.dataset.hact === 'protein-value') {
+    const r = Ml.parseProtein(t.value);
+    if ('error' in r) {
+      toast(r.error);
+      render();
+      return;
+    }
+    const goal = Ml.proteinGoal(data, ui.date).goal;
+    const before = data.meals[ui.date]?.protein;
+    const next = Ml.setProtein(data.meals[ui.date], r.protein);
+    if (next) data.meals[ui.date] = next; else delete data.meals[ui.date];
+    if (r.protein != null && r.protein >= goal && (before == null || before < goal)) commit('단백질 목표를 채웠어요', { tone: 'good' });
+    else commit(r.protein == null ? '단백질 기록을 지웠어요' : undefined);
   } else if (t.dataset.hact === 'note') {
     const note = t.value.trim();
     const j = (data.journal[ui.date] ||= {});
@@ -1112,6 +1206,60 @@ function onSubmit(e: Event) {
       commit(`${r.entry.type} ${W.fmtMin(r.entry.min)}을 기록했어요${rate ? ` (${rate})` : ''}`);
       break;
     }
+    case 'vitals': {
+      const r = Vt.makeVitals({ hr: fd.get('hr'), sys: fd.get('sys'), dia: fd.get('dia') });
+      if ('error' in r) return toast(r.error);
+      const date = ui.date;
+      const had = !!data.vitals[date];
+      if (r.vitals) data.vitals[date] = r.vitals; else delete data.vitals[date];
+      (document.activeElement as HTMLElement | null)?.blur();
+      vibrate();
+      const v = r.vitals;
+      if (!v) commit(had ? '심박과 혈압 기록을 지웠어요' : undefined);
+      else commit(v.sys != null && v.dia != null ? `혈압 ${v.sys}/${v.dia}, ${Vt.classifyBP(v.sys, v.dia).label} 구간이에요` : '심박을 저장했어요');
+      break;
+    }
+    case 'checkup': {
+      const dr = Ck.checkDate(fd.get('date'));
+      if ('error' in dr) return toast(dr.error);
+      const input: Record<string, unknown> = {};
+      for (const it of Ck.CHECKUP_ITEMS) input[it.key] = fd.get(it.key);
+      const r = Ck.makeCheckup(input);
+      if ('error' in r) return toast(r.error);
+      const orig = ui.checkupEdit && ui.checkupEdit !== 'new' ? ui.checkupEdit : null;
+      const date = dr.date;
+      if (data.checkups[date] && date !== orig) return toast(`${D.full(date)} 검진 결과가 이미 있어요. 목록에서 수정해 주세요`);
+      const caution = Ck.CHECKUP_ITEMS.filter((it) => r.checkup[it.key] != null && Ck.classify(it.key, r.checkup[it.key]!).level === 2).length;
+      ui.checkupEdit = null;
+      (document.activeElement as HTMLElement | null)?.blur();
+      vibrate();
+      undoable(() => {
+        if (orig && orig !== date) delete data.checkups[orig];
+        data.checkups[date] = r.checkup;
+      }, `${orig ? '검진 결과를 고쳤어요' : '검진 결과를 저장했어요'}${caution ? `. 주의 항목 ${caution}개는 의사와 상의해 보세요` : ''}`);
+      break;
+    }
+    case 'visit': {
+      const editId = ui.visitEdit && ui.visitEdit !== 'new' ? ui.visitEdit : null;
+      const old = editId ? data.visits.find((v) => v.id === editId) : undefined;
+      if (editId && !old) { ui.visitEdit = null; render(); return; }
+      if (!old && data.visits.length >= CLINIC_LIMITS.items) return toast('진료 기록이 꽉 찼어요. 오래된 기록을 지워 주세요');
+      const r = Cl.makeVisit({
+        date: fd.get('date'), name: fd.get('name'), dept: fd.get('dept'), memo: fd.get('memo'), cost: fd.get('cost'), next: fd.get('next'),
+      }, old?.id ?? newId());
+      if ('error' in r) return toast(r.error);
+      ui.visitEdit = null;
+      (document.activeElement as HTMLElement | null)?.blur();
+      vibrate();
+      const v = r.visit;
+      const nextMsg = v.date < Cl.oneYearBefore(D.today()) ? '. 1년 넘은 기록이라 목록에는 보이지 않아요'
+        : v.next && v.next >= D.today() ? `. 다음 방문일은 ${D.label(v.next).replace(/ \(.\)$/, '')}이에요` : '';
+      undoable(() => {
+        if (old) data.visits = data.visits.map((x) => (x.id === old.id ? v : x));
+        else data.visits.push(v);
+      }, `${old ? '진료 기록을 고쳤어요' : '진료 기록을 추가했어요'}${nextMsg}`);
+      break;
+    }
     case 'routine': {
       const d = ui.routineDraft;
       if (!d) return;
@@ -1143,6 +1291,8 @@ function onSubmit(e: Event) {
       if (water != null && water > 16) return toast('물 목표는 하루 16잔(4L)까지 넣을 수 있어요');
       const gd = (fd.get('goalDate') as string) || '';
       if (gd && gd < D.today()) return toast('목표 날짜는 오늘 이후로 넣어 주세요');
+      const pgoal = Ml.parseProteinGoal(fd.get('proteinGoal'));
+      if ('error' in pgoal) return toast(pgoal.error);
       const lowBmi = g != null && hgt != null && g / ((hgt / 100) ** 2) < 18.5;
       Object.assign(data.profile, {
         goalWeight: g, height: hgt, startWeight: s,
@@ -1151,6 +1301,7 @@ function onSubmit(e: Event) {
         waterGoal: water && water >= 1 ? Math.round(water) : 8,
         sleepGoal: sleepG && sleepG >= 4 && sleepG <= 12 ? Math.round(sleepG * 2) / 2 : 7,
         milestoneStep: step && step >= 0.5 ? step : 2,
+        proteinGoal: pgoal.goal,
       });
       commit(lowBmi ? '저장했어요. 이 목표는 BMI 18.5 미만(저체중)이라 무리가 없는지 살펴보세요' : '목표를 저장했어요');
       break;
