@@ -9,7 +9,9 @@ import * as V from './view';
 import * as S from './scores';
 import * as C from './cards';
 import * as T from './timer';
-import { emptyGrowth, normalizeGrowth, hasContent, uid as newId, type Book, type Grade, type GrowthData } from './model';
+import * as CR from './courses';
+import * as Q from './quotes';
+import { emptyGrowth, normalizeGrowth, hasContent, focusOf, uid as newId, CAUSES, type Book, type Cause, type Course, type Grade, type GrowthData } from './model';
 import { createDocStore } from '../docStore';
 import { registerSpace, setSpace } from '../space';
 import { getHealth } from '../health/store';
@@ -68,7 +70,13 @@ const ui: V.UIState = {
   bulkText: '',
   focus: false,
   cardLimit: 80,
+  courseForm: false,
+  editingCourse: null,
+  askFocus: null,
+  causeByLapses: false,
 };
+const causeOf = (v: string): Cause | null => (CAUSES.includes(v as Cause) ? (v as Cause) : null);
+const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 /** 타이머 과목을 최근 과목으로 한 번만 맞춘다 (사용자가 고른 뒤에는 건드리지 않는다) */
 let subjectInit = false;
 
@@ -167,11 +175,11 @@ function undoable(mutate: () => void, msg: string) {
 }
 
 /** 공부를 더했을 때 오늘 목표를 처음 넘으면 축하 */
-function addSession(date: string, minutes: number, subjectId: string | null, at: string | null, note?: string) {
+function addSession(date: string, minutes: number, subjectId: string | null, at: string | null, note?: string, focus?: number | null): string {
   const data = g();
   const goal = data.profile.dailyMin;
   const before = A.minutesOn(data, date);
-  const s = { id: newId(), subjectId, minutes, at, ...(note ? { note } : {}) };
+  const s = { id: newId(), subjectId, minutes, at, ...(note ? { note } : {}), ...(focus != null ? { focus } : {}) };
   (data.sessions[date] ||= []).push(s);
   const after = before + minutes;
   const today = date === D.today();
@@ -185,6 +193,13 @@ function addSession(date: string, minutes: number, subjectId: string | null, at:
       commit('되돌렸어요');
     },
   });
+  return s.id;
+}
+
+/** 타이머로 적은 공부: 집중도를 묻는 칸을 띄운다 */
+function askFocus(list: { date: string; id: string }[]) {
+  ui.askFocus = list;
+  render();
 }
 
 /**
@@ -325,6 +340,9 @@ function setTab(tab: V.Tab) {
   ui.review = null;
   ui.focus = false;
   ui.editingCard = null;
+  ui.courseForm = false;
+  ui.editingCourse = null;
+  if (tab !== 'today') ui.askFocus = null;
   render();
   const root = $('growth-root');
   if (root) { root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter'); }
@@ -396,10 +414,10 @@ async function stopTimer() {
     const sinceMidnight = Math.floor((now.getHours() * 60 + now.getMinutes()));
     const todayMin = Math.min(min, sinceMidnight);
     const prevMin = min - todayMin;
-    if (todayMin >= 1 && prevMin >= 1) { addSplitSession(t.date, prevMin, today, todayMin, t.subjectId, t.clock); return; }
-    if (todayMin >= 1) { addSession(today, todayMin, t.subjectId, '00:00'); return; }
+    if (todayMin >= 1 && prevMin >= 1) { askFocus(addSplitSession(t.date, prevMin, today, todayMin, t.subjectId, t.clock)); return; }
+    if (todayMin >= 1) { askFocus([{ date: today, id: addSession(today, todayMin, t.subjectId, '00:00') }]); return; }
   }
-  addSession(t.date, min, t.subjectId, t.clock);
+  askFocus([{ date: t.date, id: addSession(t.date, min, t.subjectId, t.clock) }]);
 }
 
 function addSplitSession(d1: string, m1: number, d2: string, m2: number, subjectId: string | null, at: string | null) {
@@ -418,6 +436,7 @@ function addSplitSession(d1: string, m1: number, d2: string, m2: number, subject
       commit('되돌렸어요');
     },
   });
+  return [{ date: d1, id: a.id }, { date: d2, id: b.id }];
 }
 
 function setBookPage(b: Book, page: number) {
@@ -755,11 +774,71 @@ function onClick(e: Event) {
     case 'review-flip': if (ui.review && !ui.review.shown) { ui.review.shown = true; render(); } break;
     case 'review-grade': gradeCurrent(t.dataset.v as Grade); break;
     case 'review-end': ui.review = null; render(); window.scrollTo({ top: 0 }); break;
+    case 'focus-rate': {
+      const v = focusOf(t.dataset.v);
+      const ask = ui.askFocus;
+      ui.askFocus = null;
+      if (!ask || v == null) { render(); break; }
+      let n = 0;
+      for (const a of ask) {
+        const s = (data.sessions[a.date] || []).find((x) => x.id === a.id);
+        if (s) { s.focus = v; n++; }
+      }
+      vibrate(6);
+      commit(n ? '집중도를 남겼어요' : undefined);
+      break;
+    }
+    case 'focus-skip': ui.askFocus = null; render(); break;
+    case 'course-new':
+      ui.courseForm = true; ui.editingCourse = null; render();
+      (document.querySelector('[data-gform="course"] [name="name"]') as HTMLInputElement | null)?.focus();
+      break;
+    case 'course-cancel': ui.courseForm = false; ui.editingCourse = null; render(); break;
+    case 'course-edit': {
+      ui.editingCourse = id; ui.courseForm = false; render();
+      const f = $('gr-course-form');
+      f?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      f?.querySelector<HTMLInputElement>('[name="name"]')?.focus({ preventScroll: true });
+      break;
+    }
+    case 'course-del': {
+      const c = data.courses.find((y) => y.id === id);
+      if (!c) break;
+      if (ui.editingCourse === id) ui.editingCourse = null;
+      undoable(() => { data.courses = data.courses.filter((y) => y.id !== id); }, `${q(c.name)} 지웠어요`);
+      break;
+    }
+    case 'course-plus': {
+      const k = data.courses.findIndex((y) => y.id === id);
+      if (k < 0) break;
+      const c = data.courses[k];
+      if (c.done >= c.total) break;
+      const before = JSON.stringify(g());
+      const next = CR.setDone(c, c.done + 1, D.today());
+      data.courses[k] = next;
+      const finished = next.done >= next.total;
+      vibrate(finished ? [20, 40, 20] : 6);
+      commit(finished ? `'${next.name}' 다 들었어요` : `${next.done} / ${next.total}강 들었어요`, {
+        tone: finished ? 'good' : undefined,
+        undo: () => { store.replace(normalizeGrowth(JSON.parse(before))); render(); },
+      });
+      break;
+    }
+    case 'quote-del': {
+      const b = data.books.find((y) => y.id === t.dataset.book);
+      if (!b?.quotes) break;
+      undoable(() => {
+        b.quotes = (b.quotes || []).filter((x) => x.id !== id);
+        if (!b.quotes.length) delete b.quotes;
+      }, '밑줄을 지웠어요');
+      break;
+    }
+    case 'cause-weight': ui.causeByLapses = t.dataset.v === '1'; render(); break;
     case 'export': exportData(); break;
     case 'reset':
       void confirmDialog({
         title: '성장 기록을 모두 지울까요?',
-        body: '공부, 할 일, 목표, 점수, 복습 카드, 책, 회고가 지워져요. 자금, 건강 데이터는 그대로예요.',
+        body: '공부, 할 일, 목표, 점수, 복습 카드, 강의, 책, 회고가 지워져요. 자금, 건강 데이터는 그대로예요.',
         ok: '모두 지우기', danger: true,
       }).then((ok) => { if (ok) undoable(() => { store.replace(emptyGrowth()); }, '성장 기록을 모두 지웠어요'); });
       break;
@@ -909,6 +988,8 @@ function onSubmit(e: Event) {
         s.subjectId = text('subject') || null;
         const note = text('note').slice(0, 60);
         if (note) s.note = note; else delete s.note;
+        const f = focusOf(text('focus'));
+        if (f != null) s.focus = f; else delete s.focus;
       }, '공부 기록을 고쳤어요');
       break;
     }
@@ -917,8 +998,9 @@ function onSubmit(e: Event) {
       if (!min || min < 1 || min > 1440) return toast('1~1440분 사이로 입력해 주세요');
       const date = text('date') || D.today();
       if (date > D.today()) return toast('오늘 이후 날짜는 기록할 수 없어요');
+      const at = /^\d{2}:\d{2}$/.test(text('at')) ? text('at') : null;
       (document.activeElement as HTMLElement | null)?.blur();
-      addSession(date, Math.round(min), text('subject') || null, null, text('note').slice(0, 60) || undefined);
+      addSession(date, Math.round(min), text('subject') || null, at, text('note').slice(0, 60) || undefined, focusOf(text('focus')));
       break;
     }
     case 'plan': {
@@ -1006,6 +1088,8 @@ function onSubmit(e: Event) {
       if (!front) return toast('문제나 개념을 입력해 주세요');
       const subjectId = text('subject') || null;
       const card = C.newCard(newId(), front, text('back').slice(0, 1000), subjectId, D.today());
+      const cause = causeOf(text('cause'));
+      if (cause) card.cause = cause;
       data.cards.push(card);
       ui.cardFormSubject = subjectId;
       commit(C.reviewQueue(data, D.today()).some((c) => c.id === card.id) ? '카드를 만들었어요. 오늘 복습에 들어가요' : '카드를 만들었어요. 새 카드 한도가 차서 차례가 되면 나와요');
@@ -1017,8 +1101,9 @@ function onSubmit(e: Event) {
       if (!r.items.length) return toast(r.dup ? '모두 이미 있는 카드예요' : '앞 :: 뒤 형식인 줄이 없어요');
       const subjectId = text('subject') || null;
       const day = D.today();
+      const cause = causeOf(text('cause'));
       undoable(() => {
-        for (const it of r.items) data.cards.push(C.newCard(newId(), it.front, it.back, subjectId, day));
+        for (const it of r.items) data.cards.push({ ...C.newCard(newId(), it.front, it.back, subjectId, day), ...(cause ? { cause } : {}) });
         ui.bulkText = '';
         ui.cardFormSubject = subjectId;
       }, `${r.items.length}장을 만들었어요${r.bad + r.dup + r.over ? `. ${r.bad + r.dup + r.over}줄은 건너뛰었어요` : ''}`);
@@ -1033,8 +1118,48 @@ function onSubmit(e: Event) {
       c.front = front;
       if (back) c.back = back; else delete c.back;
       if (fd.has('subject')) c.subjectId = text('subject') || null;
+      const cause = causeOf(text('cause'));
+      if (cause) c.cause = cause; else delete c.cause;
       ui.editingCard = null;
       commit('카드를 고쳤어요');
+      break;
+    }
+    case 'quote': {
+      const b = data.books.find((y) => y.id === form.dataset.id);
+      if (!b) return;
+      const v = text('text').slice(0, 500);
+      if (!v) return toast('남길 글을 입력해 주세요');
+      const page = text('page') ? numOf(text('page')) : null;
+      const err = Q.quotePageError(page, b.totalPages);
+      if (err) return toast(err);
+      (b.quotes ||= []).push({ id: newId(), text: v, ...(page != null ? { page } : {}), addedOn: D.today() });
+      commit(`밑줄을 남겼어요. 모두 ${b.quotes.length}개예요`);
+      requestAnimationFrame(() => (document.querySelector(`[data-gform="quote"][data-id="${b.id}"] [name="text"]`) as HTMLTextAreaElement | null)?.focus());
+      break;
+    }
+    case 'course': {
+      const name = text('name').slice(0, 60);
+      if (!name) return toast('강의 이름을 입력해 주세요');
+      const total = numOf(fd.get('total'));
+      if (total == null || total < 1 || total > 10000) return toast('전체 강의 수를 1~10000 사이로 입력해 주세요');
+      const doneIn = numOf(fd.get('done')) ?? 0;
+      if (doneIn < 0) return toast('들은 강의 수는 0 이상이에요');
+      const today = D.today();
+      const start = isDay(text('start')) ? text('start') : today;
+      if (start > today) return toast('시작한 날은 오늘 이후일 수 없어요');
+      const deadline = isDay(text('deadline')) ? text('deadline') : null;
+      if (deadline && deadline < start) return toast('마감일이 시작한 날보다 빨라요');
+      const editing = ui.editingCourse ? data.courses.find((y) => y.id === ui.editingCourse) || null : null;
+      const subjectId = fd.has('subject') ? text('subject') || null : editing?.subjectId ?? null;
+      const base: Course = editing
+        ? { ...editing, name, subjectId, total: Math.round(total), startedOn: start, deadline }
+        : { id: newId(), name, subjectId, total: Math.round(total), done: 0, deadline, startedOn: start, finishedOn: null };
+      const next = CR.setDone(base, doneIn, today);
+      if (editing) data.courses[data.courses.indexOf(editing)] = next; else data.courses.push(next);
+      ui.courseForm = false;
+      ui.editingCourse = null;
+      const finished = next.done >= next.total;
+      commit(finished ? `${q(name)} 다 들은 강의로 옮겼어요` : editing ? '강의를 고쳤어요' : `${q(name)} 추가했어요`);
       break;
     }
     case 'new-per-day': {

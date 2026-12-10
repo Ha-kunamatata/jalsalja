@@ -224,9 +224,10 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
     const weekend = dow === 0 || dow === 6;
     if (rnd() < 0.12) continue; // 쉬는 날도 있다
     const list: Session[] = [];
-    list.push({ id: id('ss'), subjectId: 'demo-sj-cert', minutes: Math.round(between(weekend ? 60 : 35, weekend ? 150 : 80) / 5) * 5, at: weekend ? '10:30' : '21:10' });
-    if (rnd() < 0.6) list.push({ id: id('ss'), subjectId: 'demo-sj-eng', minutes: pick([15, 20, 25, 30]), at: '07:40' });
-    if (rnd() < 0.35) list.push({ id: id('ss'), subjectId: 'demo-sj-read', minutes: pick([20, 30, 40]), at: '23:00' });
+    // 집중도는 시간대에 따라 조금씩 다르게 (오전이 가장 좋게)
+    list.push({ id: id('ss'), subjectId: 'demo-sj-cert', minutes: Math.round(between(weekend ? 60 : 35, weekend ? 150 : 80) / 5) * 5, at: weekend ? '10:30' : '21:10', focus: weekend ? 4 : 3 });
+    if (rnd() < 0.6) list.push({ id: id('ss'), subjectId: 'demo-sj-eng', minutes: pick([15, 20, 25, 30]), at: '07:40', focus: off % 3 === 0 ? 4 : 5 });
+    if (rnd() < 0.35) list.push({ id: id('ss'), subjectId: 'demo-sj-read', minutes: pick([20, 30, 40]), at: '23:00', focus: off % 2 === 0 ? 2 : 3 });
     sessions[dk] = list;
   }
   sessions[today] = [{ id: id('ss'), subjectId: 'demo-sj-eng', minutes: 20, at: '07:40' }];
@@ -269,6 +270,7 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
       id: `demo-card-${i}`, subjectId: sj, front, back, createdOn: created,
       due: i % 4 === 0 ? today : cursor, interval, ease: 2.5, reps, lapses,
       ...(history.length ? { history: history.slice(-30) } : {}),
+      ...(sj === 'demo-sj-cert' ? { cause: (['concept', 'memory', 'mistake', 'concept', 'time'] as const)[i % 5] } : {}),
     });
   });
   reviewLog.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
@@ -316,6 +318,10 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
     routines: [
       { id: 'demo-rt-words', text: '영단어 30개', subjectId: 'demo-sj-eng', days: [1, 2, 3, 4, 5], createdOn: day(-DEMO_DAYS) },
       { id: 'demo-rt-past', text: '기출 1회분', subjectId: 'demo-sj-cert', days: [0, 6], createdOn: day(-DEMO_DAYS) },
+    ],
+    courses: [
+      { id: 'demo-crs-1', name: '정보처리기사 실기 인강', subjectId: 'demo-sj-cert', total: 60, done: 34, deadline: day(30), startedOn: day(-40), finishedOn: null },
+      { id: 'demo-crs-2', name: '비즈니스 영어 회화', subjectId: 'demo-sj-eng', total: 24, done: 24, deadline: null, startedOn: day(-80), finishedOn: day(-15) },
     ],
     reviews: {},
     prefs: { onboardingDismissed: true },
