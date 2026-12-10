@@ -3,7 +3,7 @@
 //  고르기 → 확인(분류 고치기, 고정 항목, 잔고 맞추기) → 완료(되돌리기)
 // 모든 처리는 기기 안에서만 한다. 파일은 어디에도 보내지 않는다.
 // ════════════════════════════════════════════════════════
-import { state, save, syncLedgerToBalance } from '../state';
+import { state, save, syncLedgerToBalance, cardPrepaidNow, ledgerDayRaw } from '../state';
 import { thisStartMonth } from '../fixedSync';
 import { uid, escapeHtml as esc, fmtFull, fmtShort, openSheet, closeSheet, showBadge, isPastOrToday } from '../utils';
 import { LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES } from '../config';
@@ -584,10 +584,10 @@ function apply() {
     // 카드 명세서: 잔고는 그대로 (카드값은 통장의 카드 대금 줄로 빠진다)
   } else if (ui.syncBalance && ui.plan.latestBalance != null) {
     // 은행 잔액에는 이 거래들이 이미 들어 있으니, 잔고를 은행 잔액으로 두고 다시 빼지 않게 표시만 한다
-    for (const dk of days) {
-      // 다른 통장(acct) 줄은 가계부 잔고에 안 들어가니 빼고 센다 (syncLedgerToBalance 와 같은 기준)
-      const items = ledgerOnly(state.ledgerData[dk] || []);
-      const raw = items.reduce((s, i) => s + (i.type === 'expense' ? i.amount : -i.amount), 0);
+    // 은행 잔액이 기준이 되니 모든 날의 반영 표시를 지금 기준으로 맞춘다 (카드대금 짝이 바뀐 날까지)
+    const prepaid = cardPrepaidNow();
+    for (const dk of new Set([...days, ...Object.keys(state.ledgerData || {}), ...Object.keys(state.appliedCheckData)])) {
+      const raw = ledgerDayRaw(dk, prepaid);
       const target = isPastOrToday(dk) ? raw : 0;
       if (target) state.appliedCheckData[dk] = target; else delete state.appliedCheckData[dk];
     }

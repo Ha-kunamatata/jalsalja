@@ -1177,6 +1177,8 @@ body[data-theme] .ar-open { width: 100%; margin-top: 10px; min-height: 46px; fon
 .rw-scale span { position: absolute; top: 0; transform: translateX(-50%); }
 .rw-scale span:first-child { left: 0; transform: none; }
 .rw-scale span:last-child { transform: none; }
+.bs-day-note { margin: 8px 2px 0; font-size: var(--fs-caption); line-height: 1.5; color: var(--c-text3); }
+
 /* 통장 쪼개기 */
 .split-card { margin-bottom: 12px; }
 .sp-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }

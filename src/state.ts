@@ -4,12 +4,13 @@
 import { cleanProfile } from './profileClean';
 import { cleanCard, cleanCardBook, emptyCard, type CardData, type SavedCard } from './card/model';
 import { STORAGE_KEY } from './config';
-import { uid, isPastOrToday, showBadge } from './utils';
+import { uid, isPastOrToday, showBadge, dateKey, today } from './utils';
 import type { Entry, Card, LedgerData, LedgerItem, Goal, Asset, BudgetMap, WishItem, WatchlistItem, LedgerTemplate } from './types';
 import { normalizeLoans, type Loan } from './loans';
 import { normalizeNoSpendDays } from './rings';
 import { migrateCategoryNames } from './categoryNames';
 import { syncLinkedAsset, ledgerOnly } from './assets';
+import { cardPrepaidByDay } from './cardPrepaid';
 
 declare global {
   interface Window {
@@ -302,6 +303,20 @@ export function syncCardAuto(s: Pick<StateShape, 'cardData' | 'ledgerData' | 'ca
 }
 
 // ── 가계부 → 잔고 반영 ────────────────────────────────
+/** 카드 쓸 때 이미 뺀 돈은 은행 카드대금 줄에서 다시 빼지 않는다 (날짜별 금액) */
+export function cardPrepaidNow(): Map<string, number> {
+  return cardPrepaidByDay(state.ledgerData || {}, (state.cards && state.cards.length ? state.cards : DEFAULT_CARDS) as Card[], dateKey(today()));
+}
+
+/** 그날 가계부 기록이 잔고에서 뺄 돈 (수입은 마이너스). 다른 통장 줄은 빼고, 카드 쓸 때 이미 뺀 대금도 뺀다 */
+export function ledgerDayRaw(dk: string, prepaid: Map<string, number>): number {
+  // 다른 통장 내역(acct)은 그 통장 잔액에만 들어 있다. 가계부 잔고는 가계부 통장 내역만 반영한다
+  const items = ledgerOnly(state.ledgerData?.[dk] || []);
+  const expense = items.filter(i => i.type === 'expense').reduce((s, i) => s + i.amount, 0);
+  const income  = items.filter(i => i.type === 'income' ).reduce((s, i) => s + i.amount, 0);
+  return expense - income - (prepaid.get(dk) || 0);
+}
+
 export function syncLedgerToBalance(): void {
   if (!state.appliedCheckData) state.appliedCheckData = {};
   if (!state.ledgerData)       state.ledgerData       = {};
@@ -311,13 +326,9 @@ export function syncLedgerToBalance(): void {
     ...Object.keys(state.appliedCheckData),
   ]);
 
+  const prepaid = cardPrepaidNow();
   for (const dk of allKeys) {
-    // 다른 통장 내역(acct)은 그 통장 잔액에만 들어 있다. 가계부 잔고는 가계부 통장 내역만 반영한다
-    const items   = ledgerOnly(state.ledgerData[dk] || []);
-    const expense = items.filter(i => i.type === 'expense').reduce((s, i) => s + i.amount, 0);
-    const income  = items.filter(i => i.type === 'income' ).reduce((s, i) => s + i.amount, 0);
-    const raw     = expense - income;
-
+    const raw     = ledgerDayRaw(dk, prepaid);
     const applied = Number(state.appliedCheckData[dk] || 0);
     const target  = isPastOrToday(dk) ? raw : 0;
     const delta   = target - applied;

@@ -7,7 +7,7 @@ import { settledNote } from './money/ledgerList';
 import { INCOME_CATS, EXPENSE_CATS, LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES, LEDGER_CAT_COLORS } from './config';
 import { uid, today, dateKey, keyDate, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
 import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehold, leaveHousehold, getCurrentHouseholdCode } from './cloud';
-import { state, save, syncLedgerToBalance, syncCardAuto, DEFAULT_CARDS, normalizeTheme, THEMES, type ThemeName } from './state';
+import { state, save, syncLedgerToBalance, syncCardAuto, cardPrepaidNow, DEFAULT_CARDS, normalizeTheme, THEMES, type ThemeName } from './state';
 import * as renderModule from './render';
 import { getGeminiKey, setGeminiKey, hasGeminiKey, getHomeInsight, getLedgerAnalysis, chatWithAI, renderMarkdown } from './ai';
 import { ASSET_TYPES, ASSET_PURPOSES, PURPOSE_COLORS, setLedgerLink } from './assets';
@@ -636,7 +636,13 @@ function _renderDaySheet() {
   }).join('');
   list.innerHTML =
     (fixedRows.length ? sec(_fixedSecTitle(fixedRows.map((r) => r.e)), fixedTotal || '기록으로 들어옴', fixedHtml) : '') +
-    sec('가계부 기록', ledTotal || '없음', items.length ? itemsHtml : '<div class="bs-day-sec-empty">아래 버튼으로 추가해 보세요</div>');
+    sec('가계부 기록', ledTotal || '없음', items.length ? itemsHtml + _prepaidNote(dateStr) : '<div class="bs-day-sec-empty">아래 버튼으로 추가해 보세요</div>');
+}
+
+/** 카드대금 줄 중 카드 쓸 때 이미 잔고에서 뺀 몫 안내 */
+function _prepaidNote(dk: string): string {
+  const v = cardPrepaidNow().get(dk) || 0;
+  return v > 0 ? `<div class="bs-day-note">카드대금 중 ${fmtShort(v)}은 카드를 쓴 날 이미 잔고에서 뺐어요. 그만큼은 다시 빼지 않았어요.</div>` : '';
 }
 
 // 항목 추가/수정 폼 열기
