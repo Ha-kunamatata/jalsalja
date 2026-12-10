@@ -11,7 +11,9 @@ import * as C from './cards';
 import * as T from './timer';
 import * as CR from './courses';
 import * as Q from './quotes';
-import { emptyGrowth, normalizeGrowth, hasContent, focusOf, uid as newId, CAUSES, type Book, type Cause, type Course, type Grade, type GrowthData } from './model';
+import * as SY from './syllabus';
+import * as DS from './distractions';
+import { emptyGrowth, normalizeGrowth, hasContent, focusOf, distractionsOf, uid as newId, CAUSES, CHAPTER_MAX, DISTRACTIONS, ROUNDS_MAX, type Book, type Cause, type Course, type Distraction, type Grade, type GrowthData } from './model';
 import { createDocStore } from '../docStore';
 import { registerSpace, setSpace } from '../space';
 import { getHealth } from '../health/store';
@@ -175,11 +177,11 @@ function undoable(mutate: () => void, msg: string) {
 }
 
 /** 공부를 더했을 때 오늘 목표를 처음 넘으면 축하 */
-function addSession(date: string, minutes: number, subjectId: string | null, at: string | null, note?: string, focus?: number | null): string {
+function addSession(date: string, minutes: number, subjectId: string | null, at: string | null, note?: string, focus?: number | null, distractions: Distraction[] = []): string {
   const data = g();
   const goal = data.profile.dailyMin;
   const before = A.minutesOn(data, date);
-  const s = { id: newId(), subjectId, minutes, at, ...(note ? { note } : {}), ...(focus != null ? { focus } : {}) };
+  const s = { id: newId(), subjectId, minutes, at, ...(note ? { note } : {}), ...(focus != null ? { focus } : {}), ...(distractions.length ? { distractions } : {}) };
   (data.sessions[date] ||= []).push(s);
   const after = before + minutes;
   const today = date === D.today();
@@ -789,6 +791,42 @@ function onClick(e: Event) {
       break;
     }
     case 'focus-skip': ui.askFocus = null; render(); break;
+    case 'distr-toggle': {
+      const d = t.dataset.v as Distraction;
+      const ask = ui.askFocus;
+      if (!ask || !DISTRACTIONS.includes(d)) break;
+      const list = ask.map((a) => (data.sessions[a.date] || []).find((x) => x.id === a.id)).filter((x) => x != null);
+      if (!list.length) break;
+      const next = DS.toggleDistraction(list[0].distractions, d);
+      for (const s of list) { if (next.length) s.distractions = next; else delete s.distractions; }
+      vibrate(6);
+      commit();
+      break;
+    }
+    case 'ch-plus':
+      // 길게 눌러 하나 뺀 뒤 따라오는 클릭은 무시한다
+      if (pressFired) { pressFired = false; break; }
+      chapterStep(t.dataset.goal!, id, 1);
+      break;
+    case 'ch-minus': chapterStep(t.dataset.goal!, id, -1); break;
+    case 'ch-hard': {
+      const c = data.goals.find((x) => x.id === t.dataset.goal)?.chapters?.find((y) => y.id === id);
+      if (!c) break;
+      if (c.hard) delete c.hard; else c.hard = true;
+      vibrate(6);
+      commit(c.hard ? `${q(c.name)} 어려운 단원으로 표시했어요` : undefined);
+      break;
+    }
+    case 'ch-del': {
+      const x = data.goals.find((y) => y.id === t.dataset.goal);
+      const c = x?.chapters?.find((y) => y.id === id);
+      if (!x || !c) break;
+      undoable(() => {
+        x.chapters = (x.chapters || []).filter((y) => y.id !== id);
+        if (!x.chapters.length) delete x.chapters;
+      }, `${q(c.name)} 지웠어요`);
+      break;
+    }
     case 'course-new':
       ui.courseForm = true; ui.editingCourse = null; render();
       (document.querySelector('[data-gform="course"] [name="name"]') as HTMLInputElement | null)?.focus();
@@ -990,6 +1028,8 @@ function onSubmit(e: Event) {
         if (note) s.note = note; else delete s.note;
         const f = focusOf(text('focus'));
         if (f != null) s.focus = f; else delete s.focus;
+        const ds = distractionsOf(fd.getAll('distr'));
+        if (ds.length) s.distractions = ds; else delete s.distractions;
       }, '공부 기록을 고쳤어요');
       break;
     }
@@ -1000,7 +1040,7 @@ function onSubmit(e: Event) {
       if (date > D.today()) return toast('오늘 이후 날짜는 기록할 수 없어요');
       const at = /^\d{2}:\d{2}$/.test(text('at')) ? text('at') : null;
       (document.activeElement as HTMLElement | null)?.blur();
-      addSession(date, Math.round(min), text('subject') || null, at, text('note').slice(0, 60) || undefined, focusOf(text('focus')));
+      addSession(date, Math.round(min), text('subject') || null, at, text('note').slice(0, 60) || undefined, focusOf(text('focus')), distractionsOf(fd.getAll('distr')));
       break;
     }
     case 'plan': {
@@ -1137,6 +1177,21 @@ function onSubmit(e: Event) {
       requestAnimationFrame(() => (document.querySelector(`[data-gform="quote"][data-id="${b.id}"] [name="text"]`) as HTMLTextAreaElement | null)?.focus());
       break;
     }
+    case 'chapters': {
+      const x = data.goals.find((y) => y.id === form.dataset.goal);
+      if (!x) break;
+      const have = x.chapters || [];
+      const r = SY.parseChapterLines(String(fd.get('names') || ''), have.map((c) => c.name), CHAPTER_MAX - have.length);
+      if (!r.names.length) {
+        if (r.over) return toast(`단원은 ${CHAPTER_MAX}개까지 넣을 수 있어요`);
+        if (r.dup) return toast('이미 있는 단원이에요');
+        return toast('단원 이름을 한 줄에 하나씩 입력해 주세요');
+      }
+      x.chapters = [...have, ...r.names.map((name) => ({ id: newId(), name, rounds: 0 }))];
+      const extra = r.over ? ` ${CHAPTER_MAX}개를 넘는 ${r.over}개는 뺐어요.` : r.dup ? ` 겹친 ${r.dup}개는 뺐어요.` : '';
+      commit(`단원 ${r.names.length}개를 넣었어요.${extra}`);
+      break;
+    }
     case 'course': {
       const name = text('name').slice(0, 60);
       if (!name) return toast('강의 이름을 입력해 주세요');
@@ -1243,6 +1298,40 @@ async function importData(file?: File) {
   }
 }
 
+// ---------- 단원 회독 ----------
+/** 회독을 하나 더하거나 뺀다 */
+function chapterStep(goalId: string, id: string, delta: number) {
+  const c = g().goals.find((x) => x.id === goalId)?.chapters?.find((y) => y.id === id);
+  if (!c) return;
+  const next = SY.clampRounds(c.rounds + delta);
+  if (next === c.rounds) {
+    if (delta > 0) toast(`${ROUNDS_MAX}회독까지 셀 수 있어요`);
+    return;
+  }
+  const before = c.rounds;
+  c.rounds = next;
+  vibrate(delta > 0 ? 6 : [6, 30, 6]);
+  commit(`'${c.name}' ${next}회독`, {
+    undo: () => {
+      const y = g().goals.find((x) => x.id === goalId)?.chapters?.find((z) => z.id === id);
+      if (y) { y.rounds = before; commit(); }
+    },
+  });
+}
+
+/** 단원을 길게 누르면 1회독 뺀다 */
+let pressTimer = 0;
+let pressFired = false;
+function onPointerDown(e: PointerEvent) {
+  pressFired = false;
+  clearTimeout(pressTimer);
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-gact="ch-plus"]');
+  if (!b || e.button > 0) return;
+  const goalId = b.dataset.goal!, id = b.dataset.id!;
+  pressTimer = window.setTimeout(() => { pressFired = true; chapterStep(goalId, id, -1); }, 550);
+}
+const cancelPress = () => clearTimeout(pressTimer);
+
 // ---------- init ----------
 export function initGrowth() {
   registerSpace('growth', { page: 'page-growth', nav: 'growth-nav', enter: () => setTab(ui.tab) });
@@ -1254,6 +1343,9 @@ export function initGrowth() {
   page?.addEventListener('change', onChange);
   page?.addEventListener('submit', onSubmit);
   page?.addEventListener('input', onInput);
+  page?.addEventListener('pointerdown', onPointerDown);
+  for (const ev of ['pointerup', 'pointercancel', 'scroll']) page?.addEventListener(ev, cancelPress, true);
+  page?.addEventListener('contextmenu', (e) => { if ((e.target as HTMLElement).closest('[data-gact="ch-plus"]')) e.preventDefault(); });
   document.addEventListener('keydown', onKey);
   // 동기화 상태 문구만 바꾼다 (화면 전체를 다시 그리면 입력 중인 폼이 지워진다)
   document.addEventListener('growth:sync', () => { const el = $('gr-sync'); if (el) el.textContent = syncText(); });
