@@ -2152,6 +2152,9 @@ document.getElementById('watchlist-form-overlay')?.addEventListener('click', (e)
   btn.classList.add('active');
   const fields = document.getElementById('fin-form-holding-fields');
   if (fields) fields.classList.toggle('open', btn.dataset.wltype === 'holding');
+  // 새로 추가할 때는 제목도 고른 종류를 따라간다 (수정 중이면 '종목 수정' 그대로)
+  const title = document.getElementById('fin-form-title');
+  if (title && title.textContent !== '종목 수정') title.textContent = btn.dataset.wltype === 'holding' ? '보유종목 추가' : '관심종목 추가';
 });
 
 // 카드 클릭 위임 (fin-main-container)

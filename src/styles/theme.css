@@ -1144,6 +1144,8 @@ body[data-theme] .budget-suggest-card .btn { flex: none; background: var(--c-acc
 .ar-grid > div { padding: 12px 14px; border-radius: 14px; background: var(--c-surface2); display: grid; gap: 2px; min-width: 0; }
 .ar-grid span { font-size: var(--fs-caption); color: var(--c-text3); }
 .ar-grid b { font-size: var(--fs-heading); font-weight: 800; color: var(--c-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ar-grid > div { container-type: inline-size; }
+.ar-grid b { font-size: min(var(--fs-heading), 16cqi); }
 body[data-theme] .ar-open { width: 100%; margin-top: 10px; min-height: 46px; font-weight: 700; }
 
 /* ── 27. 잔고 예측: 생활비 추정과 범위 ── */
@@ -2043,3 +2045,7 @@ body[data-theme] .hero-month-stats { container-type: inline-size; }
 /* 잔고 숫자는 카드 폭에 맞춰 줄어든다 (천만 원 넘으면 '만원' 표기라 최대 11글자) */
 body[data-theme] .balance-display-wrap { container-type: inline-size; }
 body[data-theme] .balance-display-wrap .balance-amount { font-size: min(var(--fs-hero), 15.5cqi); white-space: nowrap; }
+/* 보유종목 칸 펼침: 높이 상한(200px) 없이 내용만큼 열리고, 닫혔을 때는 화면에서 완전히 빠진다 */
+.fin-form-holding-fields { max-height: none; display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s cubic-bezier(.4,0,.2,1), visibility .28s; visibility: hidden; }
+.fin-form-holding-fields.open { max-height: none; grid-template-rows: 1fr; visibility: visible; }
+.fin-form-holding-fields > .fin-hold-inner { min-height: 0; overflow: hidden; }
