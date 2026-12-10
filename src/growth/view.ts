@@ -451,7 +451,7 @@ function viewStudy(g: GrowthData, ui: UIState, t: string) {
       ${recent.length ? `<ul class="hl-rec-list">${recent.map((d) => `
         <li><button class="hl-rec gr-rec" data-gact="sel-day" data-date="${d}">
           <span class="d">${D.full(d)}</span>
-          <span class="subs">${[...new Set(g.sessions[d].map((s) => s.subjectId))].map((id) => `${dot(g, id)}${esc(subjName(g, id))}`).join(' ')}</span>
+          <span class="subs">${[...new Set(g.sessions[d].map((s) => s.subjectId))].map((id) => `<span class="sj">${dot(g, id)}${esc(subjName(g, id))}</span>`).join(' ')}</span>
           <span class="w">${fm(A.minutesOn(g, d))}</span></button></li>`).join('')}</ul>
         ${Object.keys(g.sessions).length > recent.length ? `<button class="hl-btn block" data-gact="more-records">더 보기</button>` : ''}`
         : emptyState({ compact: true, icon: icon('list'), title: '아직 기록이 없어요', body: '오늘 탭의 타이머로 시작해 보세요.' })}
@@ -913,11 +913,11 @@ function quotesBlock(b: Book) {
 function bookRow(b: Book, today: string) {
   if (b.status === 'reading') {
     return `<li class="gr-book">${pageForm(b, today, true)}${quotesBlock(b)}
-      <div class="gr-book-acts"><button class="hl-btn sm" data-gact="book-finish" data-id="${b.id}">${icon('check')}다 읽음</button><button class="hl-btn sm" data-gact="book-drop" data-id="${b.id}">그만 읽기</button><button class="hl-icon-btn ghost sm" data-gact="book-edit" data-id="${b.id}" aria-label="책 정보 고치기">${icon('edit')}</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
+      <div class="gr-book-acts"><button class="hl-btn sm" data-gact="book-finish" data-id="${b.id}">${icon('check')}다 읽음</button><button class="hl-btn sm" data-gact="book-drop" data-id="${b.id}">그만 읽기</button><span class="gr-book-ic"><button class="hl-icon-btn ghost sm" data-gact="book-edit" data-id="${b.id}" aria-label="책 정보 고치기">${icon('edit')}</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></span></div></li>`;
   }
   if (b.status === 'want') {
     return `<li class="gr-book"><div class="gr-book-title"><b>${esc(b.title)}</b>${b.author ? ` <span class="hl-muted">${esc(b.author)}</span>` : ''}</div>
-      <div class="gr-book-acts"><button class="hl-btn sm primary" data-gact="book-start" data-id="${b.id}">${icon('play')}읽기 시작</button><button class="hl-icon-btn ghost sm" data-gact="book-edit" data-id="${b.id}" aria-label="책 정보 고치기">${icon('edit')}</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
+      <div class="gr-book-acts"><button class="hl-btn sm primary" data-gact="book-start" data-id="${b.id}">${icon('play')}읽기 시작</button><span class="gr-book-ic"><button class="hl-icon-btn ghost sm" data-gact="book-edit" data-id="${b.id}" aria-label="책 정보 고치기">${icon('edit')}</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></span></div></li>`;
   }
   const took = b.startedOn && b.finishedOn && !(b.startedOn === b.addedOn && b.finishedOn === b.addedOn && !Object.keys(b.pageLog).length) ? D.diff(b.startedOn, b.finishedOn) + 1 : null;
   return `<li class="gr-book done"><div class="gr-book-title"><b>${esc(b.title)}</b>${b.author ? ` <span class="hl-muted">${esc(b.author)}</span>` : ''}</div>
@@ -925,7 +925,7 @@ function bookRow(b: Book, today: string) {
     ${b.status === 'done' ? stars(b) : ''}
     <textarea class="hl-note" data-gact="book-note" data-id="${b.id}" maxlength="500" placeholder="기억하고 싶은 한 줄">${esc(b.note || '')}</textarea>
     ${quotesBlock(b)}
-    <div class="gr-book-acts"><button class="hl-link" data-gact="book-reread" data-id="${b.id}">다시 읽기</button><button class="hl-icon-btn ghost sm" data-gact="book-edit" data-id="${b.id}" aria-label="책 정보 고치기">${icon('edit')}</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></div></li>`;
+    <div class="gr-book-acts"><button class="hl-link" data-gact="book-reread" data-id="${b.id}">다시 읽기</button><span class="gr-book-ic"><button class="hl-icon-btn ghost sm" data-gact="book-edit" data-id="${b.id}" aria-label="책 정보 고치기">${icon('edit')}</button><button class="hl-icon-btn ghost sm danger" data-gact="book-del" data-id="${b.id}" aria-label="삭제">${icon('trash')}</button></span></div></li>`;
 }
 
 export function viewBooks(g: GrowthData, ui: UIState) {

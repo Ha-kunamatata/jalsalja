@@ -52,7 +52,7 @@ body[data-theme] #page-ledger :is(.ledger-day-expense, .ledger-day-income) { fon
 /* ── 통계: 이번 달 어디에 썼나요 ── */
 .rpt-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .rpt-more { font-size: var(--fs-caption); font-weight: 600; color: var(--c-text2); white-space: nowrap; }
-.rcl-list { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 4px; }
+.rcl-list { flex: 1; min-width: min(100%, 13rem); display: flex; flex-direction: column; gap: 4px; }
 #report-cat-donut .report-cat-legend-row { gap: 8px; padding: 3px 0; font-size: var(--fs-label); }
 .rcl-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 .rcl-name { flex: 1; min-width: 0; color: var(--c-text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

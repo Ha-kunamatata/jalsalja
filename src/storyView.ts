@@ -148,6 +148,9 @@ export function openYearStory(onDetail?: (year: number) => void) {
   openSheet(ID);
   onSheetClose(ID, () => { story = null; document.removeEventListener('visibilitychange', onVis); });
   document.addEventListener('visibilitychange', onVis);
+  // 초점 테두리는 키보드를 쓸 때만 (손가락으로 열었는데 화면 위에 상자가 떠 보이지 않게)
+  $('.ys-panel')!.classList.remove('kb');
+  el.addEventListener('keydown', () => $('.ys-panel')?.classList.add('kb'), { once: true });
   // 초점은 "다음 카드"에: 엔터만 눌러도 넘길 수 있게
   setTimeout(() => $<HTMLButtonElement>('.ys-next')?.focus({ preventScroll: true }), 300);
 }

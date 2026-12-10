@@ -606,7 +606,7 @@ function _renderMonthlyStats() {
   const weekLabels = ['1주', '2주', '3주', '4주'];
   const weekBars = weeks.map((amt, i) => `
     <div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:1">
-      <div style="font-size:var(--fs-micro);color:${amt === Math.max(...weeks) && amt > 0 ? 'var(--red2)' : 'var(--text3)'};font-weight:700">${amt > 0 ? fmtShort(amt) : '-'}</div>
+      <div style="font-size:var(--fs-micro);color:${amt === Math.max(...weeks) && amt > 0 ? 'var(--red2)' : 'var(--text3)'};font-weight:700;white-space:nowrap;letter-spacing:-0.02em">${amt > 0 ? _cellAmt(amt) : '-'}</div>
       <div style="width:100%;background:var(--bg3);border-radius:6px;height:60px;display:flex;align-items:flex-end">
         <div style="width:100%;height:${((amt / maxWeek) * 100).toFixed(0)}%;background:${amt === Math.max(...weeks) && amt > 0 ? 'color-mix(in srgb, var(--red2) 70%, transparent)' : 'color-mix(in srgb, var(--accent) 50%, transparent)'};border-radius:6px;transition:height 0.4s ease"></div>
       </div>

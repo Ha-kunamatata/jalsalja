@@ -304,10 +304,13 @@ export function renderForecastChart() {
     dangerHtml = `
       <rect x="${pL}" y="${dangerY.toFixed(1)}" width="${cW}" height="${Math.max(0, zeroY - dangerY).toFixed(1)}" fill="color-mix(in srgb, var(--yellow) 6%, transparent)"/>
       <line x1="${pL}" y1="${dangerY.toFixed(1)}" x2="${W - pR}" y2="${dangerY.toFixed(1)}" stroke="var(--c-warn)" stroke-width="1.2" stroke-dasharray="4 3"/>
-      <text x="${pL + 4}" y="${(dangerY - 4).toFixed(1)}" fill="var(--c-warn)" font-size="10" font-family="Pretendard Variable,Pretendard,sans-serif">위험</text>`;
+      <text x="${pL + 4}" y="${(dangerY - 4).toFixed(1)}" fill="var(--c-warn)" stroke="var(--c-surface, #fff)" stroke-width="3" paint-order="stroke" font-size="10" font-family="Pretendard Variable,Pretendard,sans-serif">위험</text>`;
   }
 
-  const step = _chartPeriod <= 30 ? 7 : _chartPeriod <= 90 ? 14 : 30;
+  // 날짜 글자(약 34칸 폭)가 서로 겹치지 않게: 기간이 길면 눈금 간격을 넓힌다
+  const baseStep = _chartPeriod <= 30 ? 7 : _chartPeriod <= 90 ? 14 : 30;
+  const maxLabels = Math.max(2, Math.floor(cW / 38));
+  const step = Math.max(baseStep, Math.ceil((fc.length - 1) / maxLabels / baseStep) * baseStep);
   let dateLabels = '';
   fc.forEach((f, i) => {
     const last = i === fc.length - 1;

@@ -803,6 +803,8 @@ function _updateCalcDisplay() {
 
   const num = parseInt(_calcAmountStr || '0', 10) || 0;
   valEl.textContent = num.toLocaleString('ko-KR');
+  // 큰 금액은 한 줄에 들어오게 글씨를 줄인다 (theme.css 의 --len)
+  (valEl as HTMLElement).style.setProperty('--len', String(valEl.textContent.length));
   const wordsEl = document.getElementById('calc-amount-words');
   if (wordsEl) {
     const shown = _calcOp !== null ? _calcApplyOp(_calcLeft, _calcOp, num) : num;
@@ -945,6 +947,7 @@ function _renderQuickCats() {
   if (!el) return;
   el.innerHTML = _quickCats().map((c) => `<button type="button" class="bs-qcat${c === _ledgerCategory ? ' on' : ''}" data-qcat="${escapeHtml(c)}" aria-pressed="${c === _ledgerCategory}">${subIcon(c, 16)}<span>${escapeHtml(c)}</span></button>`).join('')
     + `<button type="button" class="bs-qcat bs-qcat-all" data-qcat-all>전체</button>`;
+  el.scrollLeft = 0; // 고른 분류는 맨 앞에 오므로, 옆으로 밀어 둔 줄을 처음으로 되돌려 보이게 한다
 }
 /** 칩에서 분류를 바로 고른다 */
 export function pickQuickCat(cat: string) {
@@ -2174,7 +2177,15 @@ export function openCardForm(id) {
   document.getElementById('card-form-title').textContent = card ? '카드 수정' : '카드 추가';
   document.getElementById('cf-name').value = card?.name || '';
   (document.getElementById('cf-type') as HTMLSelectElement).value = card?.type || 'debit';
-  document.getElementById('cf-color').value = card?.color || 'var(--c-accent)';
+  const colorSel = document.getElementById('cf-color') as HTMLSelectElement;
+  colorSel.querySelector('option[data-keep]')?.remove();
+  if (card?.color && ![...colorSel.options].some((o) => o.value === card.color)) {
+    // 목록에 없는 색(옛 기본값)으로 만든 카드는 그 색을 '지금 색'으로 보여 주고 그대로 둔다
+    colorSel.add(new Option('지금 색', card.color), 0);
+    colorSel.options[0].dataset.keep = '1';
+  }
+  colorSel.value = card?.color || '';
+  if (colorSel.selectedIndex < 0) colorSel.selectedIndex = 0; // 새 카드는 첫 색
   document.getElementById('cf-payday').value = card?.payDay || 1;
   (document.getElementById('cf-perf') as HTMLInputElement).value = card?.perfGoal ? String(card.perfGoal) : '';
   openSheet('card-form-overlay');

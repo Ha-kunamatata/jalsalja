@@ -1030,18 +1030,11 @@ document.getElementById('btn-toggle-balance')?.addEventListener('click', (e) => 
 // 리포트 카테고리 팝업 모달
 document.getElementById('report-cat-card')?.addEventListener('click', () => {
   if (!window._reportCatData?.total) return;
-  const modal = document.getElementById('report-cat-modal');
   renderReportCatModal();
-  if (modal) modal.classList.add('open');
+  openSheet('report-cat-modal');
 });
-document.getElementById('report-cat-modal')?.addEventListener('click', (e) => {
-  if (e.target === e.currentTarget) {
-    e.currentTarget.classList.remove('open');
-  }
-});
-document.getElementById('btn-report-cat-modal-close')?.addEventListener('click', () => {
-  document.getElementById('report-cat-modal')?.classList.remove('open');
-});
+document.getElementById('report-cat-modal')?.addEventListener('click', (e) => closeSheetOutside(e, 'report-cat-modal'));
+document.getElementById('btn-report-cat-modal-close')?.addEventListener('click', () => closeSheet('report-cat-modal'));
 
 // 바텀 탭
 document.querySelectorAll('.nav-btn[data-page]').forEach((btn) => {
