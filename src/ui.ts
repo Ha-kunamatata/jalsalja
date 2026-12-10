@@ -678,7 +678,7 @@ export function openLedgerItemForm(dateStr, itemId) {
 
   const titleEl = document.getElementById('ledger-item-sheet-title');
   if (titleEl) {
-    const d = new Date(_ledgerItemDate);
+    const d = keyDate(_ledgerItemDate);
     titleEl.textContent = `${d.getMonth() + 1}월 ${d.getDate()}일${existing ? ' 기록 고치기' : ''}`;
   }
   const delBtn = document.getElementById('btn-ledger-item-delete');

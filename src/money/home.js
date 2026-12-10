@@ -557,7 +557,7 @@ export function renderHomeBudgetBars() {
 
   const totalBgt = cats.reduce((s, c) => s + budget[c], 0);
   const totalAct = cats.reduce((s, c) => s + (actual[c] || 0), 0);
-  const totalPct = totalBgt > 0 ? Math.min(150, Math.round((totalAct / totalBgt) * 100)) : 0;
+  const totalPct = totalBgt > 0 ? Math.round((totalAct / totalBgt) * 100) : 0;
   const totalColor = totalPct >= 100 ? 'var(--red2)' : totalPct >= 80 ? 'var(--orange)' : 'var(--green2)';
 
   const topCats = [...cats].sort((a, b) => (budget[b] || 0) - (budget[a] || 0)).slice(0, 4);

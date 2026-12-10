@@ -1194,7 +1194,8 @@ function _renderInlinePanel(dk) {
   // 카테고리 미니 요약
   const catAmts = {};
   items.forEach(item => {
-    if (item.type === 'expense') catAmts[item.category] = (catAmts[item.category] || 0) + item.amount;
+    // 비율의 분모(expense)와 같은 기준: 이체, 카드대금, 저축은 뺀다
+    if (isSpendItem(item)) catAmts[item.category] = (catAmts[item.category] || 0) + item.amount;
   });
   const topCats = Object.entries(catAmts).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const catSummaryHtml = expense > 0 && topCats.length > 1 ? `

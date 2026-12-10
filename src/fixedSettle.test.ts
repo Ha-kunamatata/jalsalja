@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { settledInMonth, fixedToCount, fixedRowsForDate, fixedCountForDate } from './fixedSync';
+import { settledInMonth, fixedToCount, fixedRowsForDate, fixedCountForDate, biweeklySettled } from './fixedSync';
 import { buildMonthList, settledNote } from './money/ledgerList';
 import { monthSpendLines } from './monthSpend';
 import type { Entry, LedgerData, LedgerItem } from './types';
@@ -56,5 +56,24 @@ describe('고정 항목과 실제 기록이 겹치면 한 번만 센다', () => 
   });
   it('설명 문구', () => {
     expect(settledNote({ dk: '2026-12-10', name: 'DKT11월수당', amount: 306000 }, 'income')).toBe("12월 10일 'DKT11월수당' 30.6만원으로 들어와서 따로 세지 않아요");
+  });
+});
+
+describe('격주 항목도 회차마다 실제 기록과 짝지어 두 번 세지 않는다', () => {
+  const e = { id: 'b', type: 'income', category: '월급', name: '격주급', amount: 1000000, repeat: '격주', date: '2026-11-06' } as Entry;
+  it('기록이 있는 회차만 빠진다', () => {
+    const L: LedgerData = {
+      '2026-11-06': [{ id: '1', type: 'income', category: '월급', amount: 1000000, memo: '격주급' }],
+      '2026-11-19': [{ id: '2', type: 'income', category: '월급', amount: 990000 }],
+    };
+    expect(fixedToCount([e], L, 202611)).toHaveLength(0);
+    // 12월: 4일, 18일 회차 중 기록 없음
+    expect(fixedToCount([e], L, 202612)).toHaveLength(2);
+  });
+  it('한 기록은 한 회차에만 쓴다', () => {
+    const L: LedgerData = { '2026-11-13': [{ id: '1', type: 'income', category: '월급', amount: 1000000, memo: '격주급' }] };
+    // 6일과 20일 둘 다 ±5일 밖이라 짝 없음
+    expect(fixedToCount([e], L, 202611)).toHaveLength(2);
+    expect(biweeklySettled(L, e, '2026-11-20')).toBeNull();
   });
 });

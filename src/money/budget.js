@@ -58,7 +58,8 @@ export function renderBudget() {
   // 예산을 잡은 카테고리만 합친다 (예산 없는 지출까지 넣으면 예산과 견줄 수 없다)
   const budgeted = (c) => (budget[c] || 0) > 0;
   const totalActual = Object.entries(actual).filter(([c]) => budgeted(c)).reduce((s, [, v]) => s + v, 0);
-  const totalPct = totalBudget > 0 ? Math.min(100, Math.round((totalActual / totalBudget) * 100)) : 0;
+  // 글자는 실제 비율(넘으면 100% 넘게), 게이지만 100에서 멈춘다 (홈과 같은 숫자)
+  const totalPct = totalBudget > 0 ? Math.round((totalActual / totalBudget) * 100) : 0;
 
   // 날짜 기반 계산
   const now = today();
@@ -83,7 +84,7 @@ export function renderBudget() {
   // 원형 게이지 (116px)
   const gaugeR = 48, gaugeCX = 58, gaugeCY = 58;
   const circumference = 2 * Math.PI * gaugeR;
-  const dashOffset = circumference * (1 - totalPct / 100);
+  const dashOffset = circumference * (1 - Math.min(100, totalPct) / 100);
   const gaugeColor = totalPct >= 100 ? 'var(--c-neg)' : totalPct >= 80 ? 'var(--c-warn)' : 'var(--c-pos)';
   const gaugeSvg = `
     <svg width="116" height="116" viewBox="0 0 116 116" style="flex-shrink:0">

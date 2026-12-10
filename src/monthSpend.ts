@@ -31,13 +31,19 @@ export function cardExtra(cardData: Record<string, Record<string, number>> | nul
   const cd = cardData?.[String(ym)] || {};
   const prefix = `${Math.floor(ym / 100)}-${pad(ym % 100)}-`;
   const onLedger: Record<string, number> = {};
+  // 불러온 카드 명세서(acct = 'card')는 어느 카드인지 모르니 전체 카드값에서 뺀다
+  let statement = 0;
   for (const [dk, items] of Object.entries(ledgerData || {})) {
     if (!dk.startsWith(prefix)) continue;
-    for (const it of items || []) if (it.type === 'expense' && it.cardId) onLedger[it.cardId] = (onLedger[it.cardId] || 0) + (Number(it.amount) || 0);
+    for (const it of items || []) {
+      if (it.type !== 'expense') continue;
+      if (it.cardId) onLedger[it.cardId] = (onLedger[it.cardId] || 0) + (Number(it.amount) || 0);
+      else if (it.acct === 'card') statement += Number(it.amount) || 0;
+    }
   }
   let sum = 0;
   for (const [id, v] of Object.entries(cd)) sum += Math.max(0, (Number(v) || 0) - (onLedger[id] || 0));
-  return sum;
+  return Math.max(0, sum - statement);
 }
 
 /** 그 달에 돈이 나간 줄 전부 (큰 순서) */

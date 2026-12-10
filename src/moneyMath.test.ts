@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { syncCardAuto, guessCardAuto, ledgerCardTotal } from './state';
 import { fixedForDate, fixedToCount } from './fixedSync';
 import { fixedMatcher } from './spendModel';
+import { cardExtra } from './monthSpend';
 import { isSpendItem, isEarnItem } from './insights';
 import type { Entry, LedgerData, LedgerItem } from './types';
 
@@ -68,5 +69,14 @@ describe('쓴 돈, 번 돈 기준', () => {
     expect(isSpendItem({ type: 'expense', category: '식비' })).toBe(true);
     expect(isEarnItem({ type: 'income', category: '이체' })).toBe(false);
     expect(isEarnItem({ type: 'income', category: '월급' })).toBe(true);
+  });
+});
+
+describe('카드값과 불러온 카드 명세서', () => {
+  it('명세서 줄만큼 직접 적은 카드값에서 빼서 두 번 세지 않는다', () => {
+    const led: LedgerData = { '2026-11-05': [L({ amount: 500000, acct: 'card' }), L({ amount: 300000, acct: 'card' })] };
+    expect(cardExtra({ '202611': { a: 800000 } }, led, 202611)).toBe(0);
+    expect(cardExtra({ '202611': { a: 1000000 } }, led, 202611)).toBe(200000);
+    expect(cardExtra({ '202611': { a: 500000 } }, led, 202611)).toBe(0);
   });
 });

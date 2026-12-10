@@ -403,7 +403,38 @@ export function fixedRowsForDate(entries: Entry[] | null | undefined, ledger: Le
   if (!list.length) return [];
   const ym = Number(dk.slice(0, 4)) * 100 + Number(dk.slice(5, 7));
   const settled = settledInMonth(ledger, entries, ym);
-  return list.map((e) => ({ e, settled: settled.get(e.id) || null }));
+  // 매월 항목과 짝지어진 기록은 격주 짝으로 다시 쓰지 않는다
+  const used = new Set<LedgerItem>([...settled.values()].map((o) => o.item));
+  return list.map((e) => ({ e, settled: e.repeat === '격주' ? biweeklySettled(ledger, e, dk, used) : settled.get(e.id) || null }));
+}
+
+/**
+ * 격주 항목의 한 번(dk)이 실제 기록으로 들어왔나. 격주는 달마다 두세 번이라 회차마다 따로 짝짓는다.
+ * 수입은 ±5일, 지출은 ±3일 안에서 매월 짝짓기와 같은 금액, 이름, 분류 규칙. 짝이 된 기록은 used 에 넣는다.
+ */
+export function biweeklySettled(ledger: LedgerData | null | undefined, e: Entry, dk: string, used: Set<LedgerItem> = new Set()): Occ | null {
+  const win = e.type === 'income' ? 5 : 3;
+  const base = parse(dk).getTime();
+  const flat = flatten(ledger || {}, key(new Date(base - win * DAY)), key(new Date(base + win * DAY)));
+  const ek = merchantKey(e.name || '');
+  const amt = Number(e.amount) || 0;
+  let best: Flat | null = null, bestScore = Infinity;
+  for (const f of flat) {
+    if (f.it.type !== e.type || used.has(f.it)) continue;
+    const gap = Math.round((parse(f.dk).getTime() - base) / DAY);
+    const rel = Math.abs(f.amount - amt) / Math.max(amt, 1);
+    const byName = nameMatch(ek, f.key);
+    let ok: boolean;
+    if (byName) ok = rel <= (e.type === 'income' ? 0.4 : 0.5);
+    else if (e.type === 'income') ok = rel <= 0.3 && catFits(e, f.it);
+    else ok = rel <= 0.08 && catFits(e, f.it) && !f.it.cardId;
+    if (!ok) continue;
+    const score = (byName ? 0 : 1) + rel + Math.abs(gap) / 30;
+    if (score < bestScore) { bestScore = score; best = f; }
+  }
+  if (!best) return null;
+  used.add(best.it);
+  return { dk: best.dk, month: best.dk.slice(0, 7), day: best.day, amount: best.amount, item: best.it };
 }
 
 /** 그 날짜에 합계로 셀 고정 항목 */

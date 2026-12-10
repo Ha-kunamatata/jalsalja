@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════
 import { today, addDays, dateKey, keyDate, yyyymm } from './utils';
 import { buildSpendModel, type SpendModel } from './spendModel';
-import { effectiveDay, settledInMonth } from './fixedSync';
+import { effectiveDay, settledInMonth, biweeklySettled } from './fixedSync';
 import { ledgerOnly } from './assets';
 import { state, DEFAULT_CARDS } from './state';
 import { loanPaymentsBetween, loanStatus, paidThisMonth } from './loans';
@@ -136,7 +136,8 @@ export function buildForecast(
         });
       } else if (e.repeat === '격주' && e.date) {
         const diff = Math.round((d.getTime() - keyDate(e.date).getTime()) / 86400000);
-        if (diff >= 0 && diff % 14 === 0) {
+        // 이번 회차가 이미 기록으로 들어왔으면(앞날 기록이면 그날 따로 센다) 또 넣지 않는다
+        if (diff >= 0 && diff % 14 === 0 && !biweeklySettled(state.ledgerData, e, dk)) {
           pushEvent(e, amt, events, (v) => {
             if (e.type === 'income') income += v;
             else expense += v;

@@ -719,7 +719,8 @@ function _renderMonthlyStats() {
       for (const [dk, items] of Object.entries(state.ledgerData || {})) {
         if (!dk.startsWith(pfx)) continue;
         for (const item of items) {
-          if (item.type !== 'expense') continue;
+          // 쓴 돈만 (이체, 카드대금, 저축은 빼고)
+          if (!isSpend(item)) continue;
           if (item.cardId) {
             if (!cardTotals[item.cardId]) cardTotals[item.cardId] = { total: 0, count: 0 };
             cardTotals[item.cardId].total += item.amount;
@@ -736,7 +737,7 @@ function _renderMonthlyStats() {
         .filter(c => cardTotals[c.id])
         .map(c => {
           const { total, count } = cardTotals[c.id];
-          const pct = expense > 0 ? Math.round((total / expense) * 100) : 0;
+          const pct = ledExp > 0 ? Math.round((total / ledExp) * 100) : 0;
           return `<div class="lstat-cat-row">
             <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c.color || 'var(--c-accent)'};flex-shrink:0"></span>
             <span class="lstat-cat-name" style="margin-left:4px">${escapeHtml(c.name)}</span>
@@ -747,7 +748,7 @@ function _renderMonthlyStats() {
       const cashRow = cashTotal > 0 ? `<div class="lstat-cat-row">
         <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--k5t);flex-shrink:0"></span>
         <span class="lstat-cat-name" style="margin-left:4px">현금/기타</span>
-        <div class="lstat-cat-bar"><div style="width:${expense > 0 ? Math.round((cashTotal / expense) * 100) : 0}%;background:var(--k5t);height:100%;border-radius:4px;opacity:.6"></div></div>
+        <div class="lstat-cat-bar"><div style="width:${ledExp > 0 ? Math.round((cashTotal / ledExp) * 100) : 0}%;background:var(--k5t);height:100%;border-radius:4px;opacity:.6"></div></div>
         <span class="lstat-cat-amt">${cashCount}건, ${fmtShort(cashTotal)}</span>
       </div>` : '';
       return `<div class="card" style="margin-bottom:12px">

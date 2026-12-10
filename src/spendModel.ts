@@ -330,7 +330,8 @@ export function buildSpendModel(
     for (const [dk, items] of Object.entries(ledger || {})) {
       if (dk < yFrom || dk > todayKey) continue;
       for (const it of items || []) {
-        if (it.type !== 'expense') continue;
+        // 다른 통장에서 낸 카드값은 가계부 잔고에서 안 빠진다
+        if (it.type !== 'expense' || it.acct) continue;
         const issuer = cardPaymentIssuer(it);
         if (!issuer) continue;
         if (!groups.has(issuer)) groups.set(issuer, []);

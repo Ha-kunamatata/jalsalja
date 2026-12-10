@@ -42,7 +42,7 @@ function _calcHealthScore(cf) {
 
   // 할부비중 (0~15)
   const halbuAmt = state.entries
-    .filter(e => e.type === 'expense' && e.repeat === '매월' && e.category === '할부')
+    .filter(e => e.type === 'expense' && e.repeat === '매월' && e.category === '할부' && fixedActiveIn(e, yyyymm(now)))
     .reduce((s, e) => s + e.amount, 0);
   const halbuPct = expense > 0 ? Math.round((halbuAmt / expense) * 100) : 0;
   const halbuPts = halbuPct <= 10 ? 15 : halbuPct <= 25 ? 9 : halbuPct <= 40 ? 4 : 0;
