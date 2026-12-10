@@ -73,6 +73,16 @@ export interface Asset {
   buyPrice?: number; // 매입가
   rate?: number; // 이자율
   maturity?: string; // 만기일 'YYYY-MM-DD'
+  /** 적금/예금: 예금(목돈 맡김)인지 적금(매달 넣음)인지 (savings.ts) */
+  savKind?: 'deposit' | 'installment';
+  /** 적금/예금: 가입일 'YYYY-MM-DD' */
+  start?: string;
+  /** 적금: 월 납입액 */
+  monthly?: number;
+  /** 적금/예금: 월복리면 true, 단리면 없음 */
+  compound?: boolean;
+  /** 적금/예금: 이자 세금 (없으면 일반과세) */
+  taxKind?: 'normal' | 'favored' | 'free';
   memo?: string;
   /** 'ledger': 가계부 잔고와 연결된 통장. 금액이 잔고를 따라간다 (하나만) */
   link?: 'ledger';

@@ -4,8 +4,9 @@
 import { icon } from './icons';
 import { ASSET_TYPES, PURPOSE_COLORS, getTotalAssets, getUsableMoney, getAssetsByPurpose, liquidAssets, ledgerAsset, syncLinkedAsset, splitAdvice, monthlyFixedExpense, runway, negativeAssets, upsertNetWorth, netWorthSeries } from '../assets';
 import { loanStatus } from '../loans';
+import { assetSavings } from '../savings';
 import { getSpendModel } from '../forecast';
-import { today, fmtShort, escapeHtml, josa } from '../utils';
+import { today, fmtShort, escapeHtml, josa, dateKey } from '../utils';
 import { state } from '../state';
 import { emptyState } from '../emptyState';
 
@@ -55,6 +56,15 @@ export function renderAssets() {
   }).join('');
 
   // Asset list
+  const todayKey = dateKey(today());
+  const savLine = (a) => {
+    const r = assetSavings(a, todayKey);
+    if (!r) return '';
+    const when = r.daysLeft > 0 ? `만기 D-${r.daysLeft}` : r.daysLeft === 0 ? '오늘 만기' : '만기 지남';
+    const paid = r.paidSoFar != null && r.daysLeft > 0 && Math.abs(r.paidSoFar - (Number(a.amount) || 0)) >= (a.monthly || 0)
+      ? `<div class="asset-sav-note">지금쯤 낸 돈은 ${fmtShort(r.paidSoFar)}이에요. 금액을 맞춰 두면 순자산이 정확해져요</div>` : '';
+    return `<div class="asset-sav"><b>${when}</b>, 세후 ${fmtShort(r.payout)} 받아요 <span>(이자 ${fmtShort(r.interest - r.tax)})</span></div>${paid}`;
+  };
   const assetItems = assets.map(a => {
     const typeInfo = ASSET_TYPES[a.type] || ASSET_TYPES.other;
     const col = PURPOSE_COLORS[a.purpose] || 'var(--k5t)';
@@ -68,6 +78,7 @@ export function renderAssets() {
             <span style="font-size:11px;color:var(--text3)">${escapeHtml(typeInfo.label)}</span>
           </div>
           ${a.link === 'ledger' ? '<div class="asset-link-note">가계부 잔고가 바뀌면 같이 바뀌어요</div>' : ''}
+          ${savLine(a)}
           ${a.memo ? `<div style="font-size:11px;color:var(--text3);margin-top:3px">${escapeHtml(a.memo)}</div>` : ''}
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">

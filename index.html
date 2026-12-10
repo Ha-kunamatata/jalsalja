@@ -1234,6 +1234,23 @@
         </select>
       </div>
     </div>
+    <div class="sav-fields" id="asset-sav" hidden>
+      <div class="form-row">
+        <div><div class="form-label">상품 종류</div>
+          <select class="form-select" id="sav-kind"><option value="">계산 안 함</option><option value="deposit">예금 (목돈)</option><option value="installment">적금 (매달)</option></select></div>
+        <div><div class="form-label">금리 (연 %)</div><input class="form-input" id="sav-rate" type="number" step="0.01" min="0" max="30" inputmode="decimal" placeholder="예: 3.5"></div>
+      </div>
+      <div class="form-row">
+        <div><div class="form-label">가입일</div><input class="form-input" id="sav-start" type="date"></div>
+        <div><div class="form-label">만기일</div><input class="form-input" id="sav-maturity" type="date"></div>
+      </div>
+      <div class="form-row">
+        <div id="sav-monthly-wrap"><div class="form-label">월 납입액 (원)</div><input class="form-input" id="sav-monthly" type="number" min="0" inputmode="numeric" placeholder="0"></div>
+        <div><div class="form-label">이자 방식</div><select class="form-select" id="sav-compound"><option value="">단리</option><option value="1">월복리</option></select></div>
+      </div>
+      <div><div class="form-label">이자 세금</div><select class="form-select" id="sav-tax"><option value="normal">일반과세 15.4%</option><option value="favored">세금우대 9.5%</option><option value="free">비과세</option></select></div>
+      <div class="sav-preview" id="sav-preview"></div>
+    </div>
     <div style="margin-bottom:16px">
       <div class="form-label">메모 (선택)</div>
       <input class="form-input" id="asset-memo" placeholder="간단히 메모">

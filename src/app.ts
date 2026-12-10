@@ -158,6 +158,7 @@ import {
   openAssetForm,
   linkLedgerAsset,
   _syncAssetLinkUi,
+  _syncSavingsUi,
   saveAsset,
   deleteAsset,
   openBudgetEditor,
@@ -1596,6 +1597,10 @@ document.getElementById('assets-page-content')?.addEventListener('click', (e) =>
   if (link) linkLedgerAsset(link.dataset.assetLink === 'new' ? null : link.dataset.assetLink);
 });
 document.getElementById('asset-link')?.addEventListener('change', _syncAssetLinkUi);
+for (const id of ['asset-type', 'asset-amount', 'sav-kind', 'sav-rate', 'sav-start', 'sav-maturity', 'sav-monthly', 'sav-compound', 'sav-tax']) {
+  document.getElementById(id)?.addEventListener('input', _syncSavingsUi);
+  document.getElementById(id)?.addEventListener('change', _syncSavingsUi);
+}
 
 // 예산 탭
 document.getElementById('btn-budget-prev')?.addEventListener('click', () => changeBudgetMonth(-1));
