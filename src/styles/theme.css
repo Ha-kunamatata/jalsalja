@@ -2016,3 +2016,14 @@ body[data-theme] .bs-memo-input { font-size: var(--fs-body); }
 @container (max-width: 7.5rem) {
   #btn-open-cat-sheet #bs-cat-icon { display: none; }
 }
+
+/* ── 마우스로 쓸 때 (펼친 폴더블에 마우스, 태블릿, 덱스) ──
+   누를 수 없는 카드가 들썩이던 것은 멈추고, 누를 수 있는 것만 살짝 밝아진다 */
+@media (hover: hover) and (pointer: fine) {
+  body[data-theme] .card:hover { transform: none; box-shadow: var(--c-shadow); border-color: var(--c-line); }
+  body[data-theme="clean"] .card:hover { border-color: transparent; }
+  body[data-theme] :is(button, [role="button"], a, summary, label[for], .ledger-day:not(.empty), .bs-date-row) { cursor: pointer; }
+  body[data-theme] :is(button, [role="button"], summary, .ledger-day:not(.empty)):not(:disabled):hover { filter: brightness(0.97); }
+  body[data-theme="dark"] :is(button, [role="button"], summary, .ledger-day:not(.empty)):not(:disabled):hover { filter: brightness(1.12); }
+  body[data-theme] :is(button, [role="button"]):disabled { cursor: not-allowed; }
+}
