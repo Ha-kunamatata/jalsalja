@@ -2253,6 +2253,7 @@ document.getElementById('ledger-templates-chips')?.addEventListener('click', (e)
 
 document.getElementById('btn-save-template')?.addEventListener('click', saveCurrentAsTemplate);
 document.getElementById('btn-open-import')?.addEventListener('click', () => openImportSheet());
+document.getElementById('btn-ledger-doctor')?.addEventListener('click', () => { void import('./money/ledgerDoctorSheet').then((m) => m.openLedgerDoctor()); });
 document.getElementById('btn-ledger-clear')?.addEventListener('click', () => { void import('./money/ledgerClear').then((m) => m.openLedgerClear()); });
 document.getElementById('btn-settings-import-bank')?.addEventListener('click', () => openImportSheet());
 // 한 해 결산 배너 (홈, 리포트)

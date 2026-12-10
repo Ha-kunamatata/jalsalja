@@ -1579,4 +1579,6 @@ html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 64px); }
 html.is-demo { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 108px); }
 
 /* 가계부 기록 아래 '기록 한꺼번에 지우기' (조용한 글자 버튼) */
+.lc-entries { display: flex; justify-content: center; gap: 4px; flex-wrap: wrap; }
+.lc-entries .lc-entry { margin: 4px 0 8px; }
 .lc-entry { display: block; margin: 4px auto 8px; min-height: 44px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: var(--fs-label); font-weight: 600; color: var(--c-text3); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
