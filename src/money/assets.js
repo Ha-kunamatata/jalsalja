@@ -2,7 +2,7 @@
 // money/assets.js — 자산
 // ════════════════════════════════════════════════════════
 import { icon } from './icons';
-import { ASSET_TYPES, PURPOSE_COLORS, getTotalAssets, getUsableMoney, getAssetsByPurpose, liquidAssets, ledgerAsset, syncLinkedAsset, monthlyFixedExpense, runway, negativeAssets, upsertNetWorth, netWorthSeries } from '../assets';
+import { ASSET_TYPES, PURPOSE_COLORS, getTotalAssets, getUsableMoney, getAssetsByPurpose, liquidAssets, ledgerAsset, syncLinkedAsset, splitAdvice, monthlyFixedExpense, runway, negativeAssets, upsertNetWorth, netWorthSeries } from '../assets';
 import { loanStatus } from '../loans';
 import { getSpendModel } from '../forecast';
 import { today, fmtShort, escapeHtml, josa } from '../utils';
@@ -167,6 +167,8 @@ export function renderAssets() {
 
     ${_runwayHtml(assets)}
 
+    ${_splitHtml(assets)}
+
     ${linked ? '' : _linkSuggestHtml()}
 
     <div class="card" style="margin-bottom:12px">
@@ -202,12 +204,43 @@ function _doubleDebtHint(assets, hasDebt) {
   return `<div class="nw-hint">마이너스로 적은 자산 ${names}이 대출 탭에 넣은 대출과 같은 빚이면 순자산에서 두 번 빠져요. 같은 빚이라면 자산에서 지워 주세요.</div>`;
 }
 
-/** 비상금 지수: 수입이 끊겨도 몇 달 버틸 수 있나 */
-function _runwayHtml(assets) {
+/** 한 달 필요한 돈: 고정 지출 + 생활비 추정 (비상금 지수와 통장 쪼개기가 같은 값을 쓴다) */
+function _monthNeed() {
   const now = today();
   const fixed = monthlyFixedExpense(state.entries, now.getFullYear() * 100 + now.getMonth() + 1);
   let living = 0;
   try { const m = getSpendModel(); if (m.ok) living = Math.round(m.daily * 30.44); } catch { living = 0; }
+  return { fixed, living };
+}
+
+/** 통장 쪼개기: 생활비, 비상금, 저축에 지금 얼마 있고 얼마가 좋은지 */
+function _splitHtml(assets) {
+  const { fixed, living } = _monthNeed();
+  const a = splitAdvice(assets, state.balance || 0, fixed + living);
+  if (!a || !(assets || []).length) return '';
+  const rows = a.buckets.map((b) => {
+    const pct = b.target ? Math.min(100, Math.round((b.now / b.target) * 100)) : null;
+    const tone = b.target == null ? '' : b.now >= b.target ? ' ok' : ' low';
+    return `<div class="sp-row${tone}">
+      <div class="sp-top"><span>${b.label}</span><b class="bal-amt">${fmtShort(b.now)}</b></div>
+      ${pct != null ? `<div class="sp-bar"><i style="width:${pct}%"></i></div><div class="sp-sub">${b.key === 'living' ? '한 달 쓸 돈' : '3개월치'} ${fmtShort(b.target)} 중 ${pct}%</div>` : '<div class="sp-sub">생활비와 비상금을 채우고 남는 돈</div>'}
+    </div>`;
+  }).join('');
+  const name = { living: '생활비 통장', emergency: '비상금 통장', saving: '저축, 투자 통장' };
+  const msg = a.move
+    ? `${name[a.move.from]}에서 <b class="bal-amt">${fmtShort(a.move.amount)}</b>을 ${name[a.move.to]}으로 옮기면 좋아요.${a.move.to === 'emergency' ? ' 쓸 돈과 모아 둘 돈이 섞이지 않아요.' : ' 생활비와 비상금은 이미 충분해요.'}`
+    : a.buckets[0].now < a.need ? '생활비 통장에 한 달 쓸 돈이 부족해요. 이번 달은 지출을 조금 줄여 보세요.' : '잘 나눠 두었어요.';
+  return `<div class="card split-card">
+    <div class="sp-head"><span class="rw-title">통장 쪼개기</span><small>한 달 필요한 돈 ${fmtShort(a.need)}</small></div>
+    ${rows}
+    <div class="rw-msg">${msg}</div>
+    <div class="rw-calc">자산의 용도(생활비, 비상금, 저축, 투자금)로 나눴어요. 가계부 잔고는 생활비 통장으로 봐요.</div>
+  </div>`;
+}
+
+/** 비상금 지수: 수입이 끊겨도 몇 달 버틸 수 있나 */
+function _runwayHtml(assets) {
+  const { fixed, living } = _monthNeed();
   // 생활비 통장은 잔고와 같은 돈일 때가 많아 따로 더하지 않는다
   // 가계부 통장은 잔고 그 자체라 두 번 세지 않는다
   const extra = liquidAssets((assets || []).filter((a) => a.purpose !== '생활비' && a.link !== 'ledger'));

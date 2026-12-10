@@ -56,3 +56,21 @@ describe('rowMatches', () => {
     expect(rowMatches(row, '')).toBe(true);
   });
 });
+
+describe('통장 거르기', () => {
+  it('가계부 통장, 카드 명세서, 다른 통장을 나눠 본다', async () => {
+    const { buildMonthList: b, monthAccounts } = await import('./ledgerList');
+    const ledger = {
+      '2026-12-01': [
+        { id: 'a', type: 'expense' as const, category: '식비', amount: 1000 },
+        { id: 'b', type: 'expense' as const, category: '식비', amount: 2000, acct: 'card' },
+        { id: 'c', type: 'income' as const, category: '이자', amount: 300, acct: 'sav' },
+      ],
+    };
+    expect(monthAccounts(ledger, 2026, 11).sort()).toEqual(['card', 'sav']);
+    expect(b([], ledger, 2026, 11, { acct: 'ledger' }).count).toBe(1);
+    expect(b([], ledger, 2026, 11, { acct: 'card' }).expense).toBe(2000);
+    expect(b([], ledger, 2026, 11, { acct: 'sav' }).income).toBe(300);
+    expect(b([], ledger, 2026, 11, {}).count).toBe(3);
+  });
+});

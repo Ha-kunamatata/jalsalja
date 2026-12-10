@@ -194,3 +194,58 @@ export function markSelfTransfers<T extends SelfRow>(rows: T[], ownerName: strin
   }
   return n;
 }
+
+// ── 통장 쪼개기 추천 ──────────────────────────────────────
+// 토스, 뱅크샐러드에서 흔히 권하는 방식: 생활비 통장(한 달 쓸 돈), 비상금 통장(한 달 필요한 돈의 3~6배),
+// 남는 돈은 저축, 투자 통장. 지금 가진 돈이 어디에 얼마 있는지 보고, 옮기면 좋은 돈 하나를 알려 준다.
+
+export interface SplitBucket {
+  key: 'living' | 'emergency' | 'saving';
+  label: string;
+  now: number;
+  /** 권하는 금액 (저축은 목표가 없어 null) */
+  target: number | null;
+}
+
+export interface SplitAdvice {
+  need: number; // 한 달 필요한 돈 (고정 지출 + 생활비)
+  buckets: SplitBucket[];
+  /** 옮기면 좋은 돈: from → to, 금액 */
+  move: { from: SplitBucket['key']; to: SplitBucket['key']; amount: number } | null;
+  /** 비상금이 몇 달치인지 */
+  emergencyMonths: number;
+}
+
+/**
+ * living: 가계부 잔고(가계부 통장) + 생활비 용도 통장(연결 통장 빼고)
+ * emergency: 비상금 용도 (꺼내 쓸 수 있는 것)
+ * saving: 저축, 투자금 용도
+ * 생활비 통장 목표 = 한 달 필요한 돈의 1.2배 (월급 전 며칠 여유), 비상금 목표 = 3개월 (넉넉히 6개월)
+ */
+export function splitAdvice(assets: Asset[] | null | undefined, balance: number, need: number): SplitAdvice | null {
+  if (!(need > 0)) return null;
+  const list = (assets || []).filter((a) => a.link !== 'ledger');
+  const sum = (f: (a: Asset) => boolean) => list.filter(f).reduce((s, a) => s + Math.max(0, Number(a.amount) || 0), 0);
+  const living = Math.max(0, balance || 0) + sum((a) => a.purpose === '생활비' && LIQUID_TYPES.has(a.type));
+  const emergency = sum((a) => a.purpose === '비상금' && a.type !== 'real_estate');
+  const saving = sum((a) => a.purpose === '저축' || a.purpose === '투자금');
+  const livingT = Math.round(need * 1.2);
+  const emerT = need * 3;
+  const buckets: SplitBucket[] = [
+    { key: 'living', label: '생활비 통장', now: living, target: livingT },
+    { key: 'emergency', label: '비상금 통장', now: emergency, target: emerT },
+    { key: 'saving', label: '저축, 투자', now: saving, target: null },
+  ];
+  // 만원 단위로 끊어 권한다
+  const man = (v: number) => Math.floor(v / 10000) * 10000;
+  let move: SplitAdvice['move'] = null;
+  const extraLiving = man(living - livingT);
+  const lackEmer = Math.max(0, emerT - emergency);
+  if (extraLiving >= 10000 && lackEmer > 0) move = { from: 'living', to: 'emergency', amount: Math.min(extraLiving, Math.ceil(lackEmer / 10000) * 10000) };
+  else if (extraLiving >= 100000 && lackEmer <= 0) move = { from: 'living', to: 'saving', amount: extraLiving };
+  else if (living < need && emergency > 0) {
+    // 생활비가 한 달치도 안 되면 비상금에서 꺼내 쓰는 게 아니라 지출을 줄여야 한다: 옮기기는 권하지 않는다
+    move = null;
+  }
+  return { need, buckets, move, emergencyMonths: emergency / need };
+}

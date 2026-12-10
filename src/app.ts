@@ -1313,6 +1313,10 @@ document.querySelector('#page-ledger .ledger-list-filters')?.addEventListener('c
   const b = (e.target as HTMLElement).closest('[data-lfilter]') as HTMLElement | null;
   if (b?.dataset.lfilter) setLedgerListFilter(b.dataset.lfilter);
 });
+document.getElementById('ledger-list-accts')?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('[data-lacct]') as HTMLElement | null;
+  if (b) void import('./money/ledger').then((m) => m.setLedgerListAcct(b.dataset.lacct || ''));
+});
 document.getElementById('ledger-list-body')?.addEventListener('click', (e) => {
   const row = (e.target as HTMLElement).closest('.bs-tx-card') as HTMLElement | null;
   if (!row) return;

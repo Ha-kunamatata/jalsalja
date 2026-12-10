@@ -12,7 +12,7 @@ import { fixedForDate, fixedCountForDate, ledgerFloorYm } from '../fixedSync';
 import { monthSpendLines, monthCategoryTotals } from '../monthSpend';
 import { _renderHeatmap } from './report';
 import { catIcon } from './icons';
-import { buildMonthList, settledNote } from './ledgerList';
+import { buildMonthList, settledNote, monthAccounts } from './ledgerList';
 
 export let currentLedgerYear = today().getFullYear();
 export let currentLedgerMonth = today().getMonth();
@@ -377,6 +377,15 @@ function renderLedgerCalendar() {
 let _ledgerMode = 'cal'; // 'cal' | 'list'
 let _listQ = '';
 let _listFilter = 'all';
+let _listAcct = ''; // '' 모두, 'ledger', 'card', 자산 ID
+
+/** 기록이 온 곳 이름 (다른 통장은 자산 이름) */
+export function acctLabel(acct) {
+  if (!acct) return '가계부 통장';
+  if (acct === 'card') return '카드 명세서';
+  return (state.assets || []).find((a) => a.id === acct)?.name || '다른 통장';
+}
+export function setLedgerListAcct(a) { _listAcct = a || ''; renderLedgerList(); }
 try { if (localStorage.getItem('jalsalja_ledger_mode') === 'list') _ledgerMode = 'list'; } catch (_) {}
 
 function _applyLedgerMode() {
@@ -412,8 +421,17 @@ export function renderLedgerList() {
   const body = document.getElementById('ledger-list-body');
   if (!body) return;
   const y = currentLedgerYear, m = currentLedgerMonth;
-  const res = buildMonthList(state.entries || [], state.ledgerData || {}, y, m, { q: _listQ, filter: _listFilter });
-  const searching = !!_listQ.trim() || _listFilter !== 'all';
+  // 다른 통장이나 카드 명세서 기록이 있는 달만 통장 거르기를 보여 준다
+  const accts = monthAccounts(state.ledgerData || {}, y, m);
+  if (_listAcct && _listAcct !== 'ledger' && !accts.includes(_listAcct)) _listAcct = '';
+  const acctBar = document.getElementById('ledger-list-accts');
+  if (acctBar) {
+    acctBar.hidden = !accts.length;
+    const chip = (v, label) => `<button type="button" class="bs-qcat${_listAcct === v ? ' on' : ''}" data-lacct="${escapeHtml(v)}" aria-pressed="${_listAcct === v}">${escapeHtml(label)}</button>`;
+    acctBar.innerHTML = accts.length ? chip('', '모든 통장') + chip('ledger', acctLabel('')) + accts.map((a) => chip(a, acctLabel(a))).join('') : '';
+  }
+  const res = buildMonthList(state.entries || [], state.ledgerData || {}, y, m, { q: _listQ, filter: _listFilter, acct: _listAcct });
+  const searching = !!_listQ.trim() || _listFilter !== 'all' || !!_listAcct;
   if (!res.groups.length) {
     body.innerHTML = `<div class="ledger-list-empty">${searching ? '찾는 기록이 없어요' : `${m + 1}월 기록이 아직 없어요`}</div>`;
     return;
@@ -432,7 +450,7 @@ export function renderLedgerList() {
       const sign = r.type === 'expense' ? '\u2212' : '+';
       const meta = r.kind === 'F'
         ? (r.settled ? escapeHtml(settledNote(r.settled, r.type)) : `고정, ${escapeHtml(r.category)}`)
-        : escapeHtml(r.category) + (r.cardId && cardMap[r.cardId] ? `, ${escapeHtml(cardMap[r.cardId])}` : '');
+        : escapeHtml(r.category) + (r.cardId && cardMap[r.cardId] ? `, ${escapeHtml(cardMap[r.cardId])}` : '') + (r.acct ? `<span class="acct-tag">${escapeHtml(acctLabel(r.acct))}</span>` : '');
       const attrs = r.kind === 'F' ? `data-fixed-id="${escapeHtml(r.id)}"` : `data-id="${escapeHtml(r.id)}" data-dk="${g.dk}"`;
       return `<div class="bs-tx-card${r.kind === 'F' ? ' bs-tx-fixed' : ''}${r.settled ? ' bs-tx-settled' : ''}" ${attrs} role="button" tabindex="0" aria-label="${escapeHtml(r.name)} ${fmtFull(r.amount)} 고치기">
         ${catIcon(r.category, r.name, r.type)}

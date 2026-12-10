@@ -19,6 +19,8 @@ export interface ListRow {
   category: string;
   amount: number;
   cardId?: string | null;
+  /** 가계부 통장이 아닌 곳의 기록: 다른 통장(자산 ID) 또는 'card'(카드 명세서) */
+  acct?: string;
   /** 고정 항목인데 실제 기록으로 이미 들어옴: 보여 주기만 하고 합계에는 안 센다 */
   settled?: { dk: string; name: string; amount: number } | null;
 }
@@ -28,6 +30,24 @@ export interface ListGroup { dk: string; rows: ListRow[]; expense: number; incom
 export interface MonthList { groups: ListGroup[]; expense: number; income: number; count: number }
 
 const pad = (n: number) => String(n).padStart(2, '0');
+
+/** 통장 거르기: '' 모두, 'ledger' 가계부 통장(고정 항목 포함), 그 밖엔 그 통장(자산 ID) 또는 'card' */
+export function acctMatches(r: ListRow, acct: string): boolean {
+  if (!acct) return true;
+  if (acct === 'ledger') return !r.acct;
+  return r.acct === acct;
+}
+
+/** 그 달 기록에 나오는 다른 통장들 (가계부 통장 말고) */
+export function monthAccounts(ledger: LedgerData, year: number, month0: number): string[] {
+  const prefix = `${year}-${pad(month0 + 1)}-`;
+  const set = new Set<string>();
+  for (const [dk, items] of Object.entries(ledger || {})) {
+    if (!dk.startsWith(prefix)) continue;
+    for (const it of items || []) if (it.acct) set.add(it.acct);
+  }
+  return [...set];
+}
 
 /** 검색어 맞추기: 띄어쓰기와 대소문자 무시, 숫자만 쓰면 금액에서도 찾는다 */
 export function rowMatches(r: ListRow, q: string): boolean {
@@ -44,7 +64,7 @@ export function buildMonthList(
   ledger: LedgerData,
   year: number,
   month0: number,
-  opts: { q?: string; filter?: ListFilter } = {},
+  opts: { q?: string; filter?: ListFilter; acct?: string } = {},
 ): MonthList {
   const filter = opts.filter || 'all';
   const q = opts.q || '';
@@ -58,7 +78,7 @@ export function buildMonthList(
     for (const it of ledger?.[dk] || []) {
       const amount = Number(it.amount) || 0;
       if (amount <= 0) continue;
-      rows.push({ kind: 'L', id: it.id, dk, type: it.type, name: it.memo?.trim() || it.category || '기타', category: it.category || '기타', amount, cardId: it.cardId });
+      rows.push({ kind: 'L', id: it.id, dk, type: it.type, name: it.memo?.trim() || it.category || '기타', category: it.category || '기타', amount, cardId: it.cardId, ...(it.acct ? { acct: it.acct } : {}) });
     }
     for (const { e, settled } of fixedRowsForDate(entries, ledger, dk, floor)) {
       rows.push({
@@ -66,7 +86,7 @@ export function buildMonthList(
         settled: settled ? { dk: settled.dk, name: settled.item.memo?.trim() || settled.item.category || '', amount: settled.amount } : null,
       });
     }
-    const shown = rows.filter((r) => (filter === 'all' || r.type === filter) && rowMatches(r, q));
+    const shown = rows.filter((r) => (filter === 'all' || r.type === filter) && rowMatches(r, q) && acctMatches(r, opts.acct || ''));
     if (!shown.length) continue;
     const counted = shown.filter((r) => !r.settled);
     const ge = counted.filter((r) => r.type === 'expense' && !(r.kind === 'L' && NON_SPENDING.has(r.category))).reduce((s, r) => s + r.amount, 0);

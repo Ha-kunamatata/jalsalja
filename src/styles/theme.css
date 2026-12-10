@@ -1177,6 +1177,18 @@ body[data-theme] .ar-open { width: 100%; margin-top: 10px; min-height: 46px; fon
 .rw-scale span { position: absolute; top: 0; transform: translateX(-50%); }
 .rw-scale span:first-child { left: 0; transform: none; }
 .rw-scale span:last-child { transform: none; }
+/* 통장 쪼개기 */
+.split-card { margin-bottom: 12px; }
+.sp-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+.sp-head small { font-size: var(--fs-micro); color: var(--c-text3); }
+.sp-row { margin-top: 10px; }
+.sp-top { display: flex; justify-content: space-between; font-size: var(--fs-label); color: var(--c-text2); }
+.sp-top b { color: var(--c-text); font-variant-numeric: tabular-nums; }
+.sp-bar { position: relative; height: 6px; border-radius: 99px; background: var(--c-surface2); margin-top: 6px; overflow: hidden; }
+.sp-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--c-accent); }
+.sp-row.low .sp-bar i { background: var(--c-warn); }
+.sp-row.ok .sp-bar i { background: var(--c-pos); }
+.sp-sub { margin-top: 4px; font-size: var(--fs-micro); color: var(--c-text3); }
 .rw-msg { margin-top: 10px; font-size: var(--fs-label); line-height: 1.5; color: var(--c-text); }
 .rw-calc { margin-top: 6px; font-size: var(--fs-caption); line-height: 1.5; color: var(--c-text3); }
 
@@ -1551,6 +1563,9 @@ body[data-theme] .bs-amount-display.income .bs-amount-value { color: var(--c-pos
 .ledger-list-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--c-text, var(--text)); font: inherit; font-size: var(--fs-body); }
 .ledger-list-search:focus-within { box-shadow: 0 0 0 2px var(--c-accent); }
 .ledger-list-filters { display: flex; gap: 6px; }
+.ledger-list-accts { overflow-x: auto; scrollbar-width: none; margin-top: 6px; }
+.ledger-list-accts .bs-qcat { flex: none; }
+.acct-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; font-size: 10px; font-weight: 700; line-height: 18px; vertical-align: 1px; background: var(--c-surface2); color: var(--c-text2); }
 .ledger-list-sum { padding: 6px 4px 2px; font-size: var(--fs-label); font-weight: 700; color: var(--c-text2, var(--text2)); font-variant-numeric: tabular-nums; }
 .ledger-list-sum span { margin-left: 6px; }
 .ledger-list-day { margin-top: 10px; }

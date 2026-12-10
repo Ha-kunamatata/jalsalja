@@ -623,6 +623,7 @@ function _renderDaySheet() {
           <div class="bs-tx-meta">
             <span class="bs-tx-cat">${escapeHtml(item.category)}</span>
             ${cardInfo ? `<span class="bs-tx-card-chip" style="background:${cardInfo.color}1a;color:${cardInfo.color}">${icon('card', 12)} ${escapeHtml(cardInfo.name)}</span>` : ''}
+            ${item.acct ? `<span class="acct-tag">${escapeHtml(item.acct === 'card' ? '카드 명세서' : (state.assets || []).find((x) => x.id === item.acct)?.name || '다른 통장')}</span>` : ''}
           </div>
         </div>
         <div class="bs-tx-right">

@@ -59,3 +59,26 @@ describe('내 계좌 이동', () => {
     expect(rows[0]).toEqual({ desc: '홍길동', category: '기타', catSource: 'default', note: '' });
   });
 });
+
+describe('통장 쪼개기 추천', () => {
+  it('생활비 통장에 한 달치보다 많으면 모자란 비상금으로 옮기자고 한다', async () => {
+    const { splitAdvice } = await import('./assets');
+    const r = splitAdvice([A('e', { purpose: '비상금', amount: 1_000_000 })], 5_000_000, 1_000_000)!;
+    expect(r.buckets.map((b) => b.now)).toEqual([5_000_000, 1_000_000, 0]);
+    // 생활비 목표 120만, 남는 380만 중 비상금 모자란 200만만
+    expect(r.move).toEqual({ from: 'living', to: 'emergency', amount: 2_000_000 });
+    expect(r.emergencyMonths).toBe(1);
+  });
+  it('비상금이 다 차 있으면 남는 돈은 저축으로', async () => {
+    const { splitAdvice } = await import('./assets');
+    const r = splitAdvice([A('e', { purpose: '비상금', amount: 3_000_000 })], 2_000_000, 1_000_000)!;
+    expect(r.move).toEqual({ from: 'living', to: 'saving', amount: 800_000 });
+  });
+  it('연결 통장은 잔고와 같은 돈이라 두 번 안 센다, 한 달 필요한 돈을 모르면 없음', async () => {
+    const { splitAdvice } = await import('./assets');
+    const r = splitAdvice([A('l', { link: 'ledger', purpose: '생활비', amount: 900_000 })], 900_000, 1_000_000)!;
+    expect(r.buckets[0].now).toBe(900_000);
+    expect(r.move).toBeNull();
+    expect(splitAdvice([], 1, 0)).toBeNull();
+  });
+});
