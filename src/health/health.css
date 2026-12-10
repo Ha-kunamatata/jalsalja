@@ -940,3 +940,26 @@ body[data-theme="dark"] .hl-rest.done .ic, body[data-theme="dark"] .hl-rest.done
 .hl-supp-form .hl-btn, .hl-cardio-form .hl-btn { justify-self: start; }
 .hl-form .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 380px) { .hl-form .three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hl-form .three label:first-child { grid-column: 1 / -1; } }
+
+/* ── 식사와 단백질 ── */
+.hl-meals.complete { border-color: color-mix(in srgb, var(--hl-good) 45%, var(--border)); }
+.hl-meal-chips .hl-chip { padding: 6px 16px; }
+.hl-protein { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+.hl-protein .hl-stepper > button { width: 44px; height: 44px; }
+.hl-protein .hl-meter { margin: 12px 0 6px; }
+.hl-meals.complete .hl-protein .hl-meter span { background: var(--hl-good); }
+.hl-protein-foot { display: flex; justify-content: space-between; align-items: baseline; font-size: var(--fs-label); color: var(--text2); font-variant-numeric: tabular-nums; }
+.hl-protein-foot b { color: var(--text); font-weight: 800; font-size: var(--fs-body); }
+.hl-meal-stats .hl-meter { margin: 0 0 4px; }
+
+/* ── 심박과 혈압 ── */
+.hl-vitals-form { margin-top: 2px; }
+.hl-vitals-form .hl-btn { justify-self: start; }
+.hl-vitals-form .unit { font-size: var(--fs-caption); }
+.hl-bp { display: inline-block; flex: none; padding: 3px 10px; border-radius: 99px; font-size: var(--fs-caption); font-weight: 800; white-space: nowrap; background: var(--bg3); color: var(--text2); }
+.hl-bp.lv0 { background: var(--hl-good-soft); color: color-mix(in srgb, var(--hl-good) 80%, var(--text)); }
+.hl-bp.lv1 { background: var(--hl-soft); color: color-mix(in srgb, var(--hl-s1) 80%, var(--text)); }
+.hl-bp.lv2 { background: color-mix(in srgb, var(--hl-s2) 14%, transparent); color: color-mix(in srgb, var(--hl-s2) 85%, var(--text)); }
+.hl-bp.lv3 { background: var(--hl-danger-soft); color: color-mix(in srgb, var(--hl-danger) 80%, var(--text)); }
+.hl-facts dd .hl-bp { margin-left: 4px; vertical-align: 1px; }
+.hl-vital-stats .hl-facts { margin-top: 0; border-top: 0; }

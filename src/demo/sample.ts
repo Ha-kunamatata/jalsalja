@@ -5,7 +5,7 @@
 // ════════════════════════════════════════════════════════
 import * as D from '../health/date';
 import { badges } from '../health/analytics';
-import type { HealthData, LiftSet } from '../health/model';
+import type { HealthData, LiftSet, Meal } from '../health/model';
 import type { GrowthData, Session, Card, ReviewLog, PlanItem } from '../growth/model';
 import type { StateShape } from '../state';
 import type { Entry, LedgerData, LedgerItem, Goal, Asset } from '../types';
@@ -180,12 +180,40 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
     }
   }
   water[today] = 3;
+  // 최근 3주 식사와 단백질, 심박과 혈압 (다른 기록의 난수 순서를 흔들지 않게 씨앗을 따로 둔다)
+  const rm = seeded(seed + 23);
+  const meals: HealthData['meals'] = {};
+  const vitals: HealthData['vitals'] = {};
+  for (let off = -20; off <= 0; off++) {
+    const dk = day(off);
+    const k = off + 20;
+    if (off === 0) {
+      meals[dk] = { meals: ['아침'], protein: 25 };
+      vitals[dk] = { hr: 63, sys: 121, dia: 78 };
+      continue;
+    }
+    if (rm() < 0.85) {
+      const list: Meal[] = [];
+      if (k % 4 !== 1) list.push('아침'); // 나흘에 하루쯤 아침을 거른다
+      list.push('점심', '저녁');
+      if (rm() < 0.35) list.push('간식');
+      meals[dk] = { meals: list, protein: Math.round((55 + rm() * 45 + (list.includes('아침') ? 12 : 0)) / 5) * 5 };
+    }
+    if (rm() < 0.7) {
+      // 운동을 이어 가며 안정시 심박이 조금씩 내려가는 흐름
+      vitals[dk] = { hr: Math.round(70 - k * 0.3 + rm() * 4 - 2) };
+      if (rm() < 0.6) {
+        vitals[dk].sys = Math.round(118 + rm() * 14);
+        vitals[dk].dia = Math.round(74 + rm() * 9);
+      }
+    }
+  }
   const health: HealthData = {
     version: 2,
     updatedAt: now.getTime(),
     profile: {
       height: 172, startWeight: startW, startDate: day(-DEMO_DAYS + 1), goalWeight: 69, goalDate: null,
-      waterGoal: 8, sleepGoal: 7, milestoneStep: 2,
+      waterGoal: 8, sleepGoal: 7, milestoneStep: 2, proteinGoal: null,
     },
     exercises,
     weights,
@@ -206,6 +234,8 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
     suppLog: {},
     cardio: {},
     condition: {},
+    meals,
+    vitals,
     prefs: { onboardingDismissed: true, seenBadges: [] },
   };
   // 이미 받은 배지는 본 것으로 (둘러보다 처음 기록할 때 배지 알림이 몰려 나오지 않게)

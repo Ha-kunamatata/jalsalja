@@ -9,9 +9,11 @@ import * as A from './analytics';
 import * as L from './lifts';
 import * as T from './training';
 import * as W from './wellness';
+import * as Ml from './meals';
+import * as Vt from './vitals';
 import {
   normalizeHealth, normalizeRoutine, emptyHealth, uid as newId, cleanMove, cleanTime, isMuscleGroup,
-  LIFT_LIMITS, ROUTINE_LIMITS, CARDIO_LIMITS, COND_LIMITS, PAIN_TAGS, SUPP_LIMITS, SUPP_TIMES, type LiftSet, type PainTag,
+  LIFT_LIMITS, ROUTINE_LIMITS, CARDIO_LIMITS, COND_LIMITS, PAIN_TAGS, SUPP_LIMITS, SUPP_TIMES, isMeal, type LiftSet, type PainTag,
 } from './model';
 import { getHealth, commitHealth, replaceHealth, startHealthSession, stopHealthSession, getSyncState } from './store';
 import { weightChart, completionChart, liftChart, volumeChart, type Bar } from './charts';
@@ -660,6 +662,26 @@ function onClick(e: Event) {
       commit();
       break;
     }
+    case 'meal': {
+      const v = t.dataset.v;
+      if (!isMeal(v)) break;
+      const next = Ml.toggleMeal(data.meals[ui.date], v);
+      if (next) data.meals[ui.date] = next; else delete data.meals[ui.date];
+      vibrate(6);
+      commit();
+      break;
+    }
+    case 'protein-step': {
+      const goal = Ml.proteinGoal(data, ui.date).goal;
+      const before = data.meals[ui.date]?.protein;
+      const next = Ml.stepProtein(data.meals[ui.date], Number(t.dataset.n) < 0 ? -1 : 1);
+      if (next) data.meals[ui.date] = next; else delete data.meals[ui.date];
+      const after = data.meals[ui.date]?.protein;
+      vibrate(6);
+      if ((before == null || before < goal) && after != null && after >= goal) commit('단백질 목표를 채웠어요', { tone: 'good' });
+      else commit();
+      break;
+    }
     case 'supp-toggle': {
       const id = t.dataset.id || '';
       if (!data.supplements.some((x) => x.id === id)) break;
@@ -927,6 +949,19 @@ function onChange(e: Event) {
     if (!ex) return;
     const v = numOf(t.value);
     setExLog(ex.id, v == null ? null : { value: Math.max(0, v), done: v >= ex.target });
+  } else if (t.dataset.hact === 'protein-value') {
+    const r = Ml.parseProtein(t.value);
+    if ('error' in r) {
+      toast(r.error);
+      render();
+      return;
+    }
+    const goal = Ml.proteinGoal(data, ui.date).goal;
+    const before = data.meals[ui.date]?.protein;
+    const next = Ml.setProtein(data.meals[ui.date], r.protein);
+    if (next) data.meals[ui.date] = next; else delete data.meals[ui.date];
+    if (r.protein != null && r.protein >= goal && (before == null || before < goal)) commit('단백질 목표를 채웠어요', { tone: 'good' });
+    else commit(r.protein == null ? '단백질 기록을 지웠어요' : undefined);
   } else if (t.dataset.hact === 'note') {
     const note = t.value.trim();
     const j = (data.journal[ui.date] ||= {});
@@ -1112,6 +1147,19 @@ function onSubmit(e: Event) {
       commit(`${r.entry.type} ${W.fmtMin(r.entry.min)}을 기록했어요${rate ? ` (${rate})` : ''}`);
       break;
     }
+    case 'vitals': {
+      const r = Vt.makeVitals({ hr: fd.get('hr'), sys: fd.get('sys'), dia: fd.get('dia') });
+      if ('error' in r) return toast(r.error);
+      const date = ui.date;
+      const had = !!data.vitals[date];
+      if (r.vitals) data.vitals[date] = r.vitals; else delete data.vitals[date];
+      (document.activeElement as HTMLElement | null)?.blur();
+      vibrate();
+      const v = r.vitals;
+      if (!v) commit(had ? '심박과 혈압 기록을 지웠어요' : undefined);
+      else commit(v.sys != null && v.dia != null ? `혈압 ${v.sys}/${v.dia}, ${Vt.classifyBP(v.sys, v.dia).label} 구간이에요` : '심박을 저장했어요');
+      break;
+    }
     case 'routine': {
       const d = ui.routineDraft;
       if (!d) return;
@@ -1143,6 +1191,8 @@ function onSubmit(e: Event) {
       if (water != null && water > 16) return toast('물 목표는 하루 16잔(4L)까지 넣을 수 있어요');
       const gd = (fd.get('goalDate') as string) || '';
       if (gd && gd < D.today()) return toast('목표 날짜는 오늘 이후로 넣어 주세요');
+      const pgoal = Ml.parseProteinGoal(fd.get('proteinGoal'));
+      if ('error' in pgoal) return toast(pgoal.error);
       const lowBmi = g != null && hgt != null && g / ((hgt / 100) ** 2) < 18.5;
       Object.assign(data.profile, {
         goalWeight: g, height: hgt, startWeight: s,
@@ -1151,6 +1201,7 @@ function onSubmit(e: Event) {
         waterGoal: water && water >= 1 ? Math.round(water) : 8,
         sleepGoal: sleepG && sleepG >= 4 && sleepG <= 12 ? Math.round(sleepG * 2) / 2 : 7,
         milestoneStep: step && step >= 0.5 ? step : 2,
+        proteinGoal: pgoal.goal,
       });
       commit(lowBmi ? '저장했어요. 이 목표는 BMI 18.5 미만(저체중)이라 무리가 없는지 살펴보세요' : '목표를 저장했어요');
       break;

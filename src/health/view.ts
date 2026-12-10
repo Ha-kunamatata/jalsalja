@@ -7,7 +7,9 @@ import * as L from './lifts';
 import * as T from './training';
 import * as Today from './today';
 import * as W from './wellness';
-import { CARDIO_LIMITS, CARDIO_TYPES, COND_LIMITS, MUSCLE_GROUPS, PAIN_TAGS, ROUTINE_LIMITS, SUPP_LIMITS, SUPP_TIMES, type Exercise, type HealthData, type MuscleGroup, type Routine } from './model';
+import * as Ml from './meals';
+import * as Vt from './vitals';
+import { CARDIO_LIMITS, CARDIO_TYPES, COND_LIMITS, MEALS, MEAL_LIMITS, MUSCLE_GROUPS, PAIN_TAGS, VITAL_LIMITS, ROUTINE_LIMITS, SUPP_LIMITS, SUPP_TIMES, type Exercise, type HealthData, type MuscleGroup, type Routine } from './model';
 import { emptyState } from '../emptyState';
 
 export type Tab = 'today' | 'records' | 'stats' | 'goals' | 'exercise';
@@ -103,6 +105,7 @@ const P: Record<string, string> = {
   down2: '<path d="M6 9l6 6 6-6"/>',
   pill: '<path d="M10.5 20.5a4.95 4.95 0 01-7-7l6-6a4.95 4.95 0 017 7z"/><path d="M8.5 8.5l7 7"/>',
   pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  bowl: '<path d="M3 11h18a9 9 0 01-18 0zM8 20h8M9 7c0-1.5 1-2 1-3.5M13 7c0-1.5 1-2 1-3.5"/>',
   link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
 };
 export const icon = (name: string, cls = '') => `<svg class="hl-i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || ''}</svg>`;
@@ -573,10 +576,76 @@ function cardioCard(h: HealthData, ui: UIState) {
     </section>`;
 }
 
+// ---------- 식사와 단백질 ----------
+function mealsCard(h: HealthData, ui: UIState) {
+  const m = h.meals?.[ui.date] || {};
+  const pg = Ml.proteinGoal(h, ui.date);
+  const p = m.protein;
+  const eaten = m.meals || [];
+  const chips = MEALS.map((x) => {
+    const on = eaten.includes(x);
+    return `<button type="button" class="hl-chip${on ? ' on' : ''}" data-hact="meal" data-v="${x}" aria-pressed="${on}">${on ? icon('check') : ''}${x}</button>`;
+  }).join('');
+  const done = p != null && p >= pg.goal;
+  const status = p == null ? (eaten.length ? `${eaten.join(', ')} 먹었어요` : '먹은 끼니를 눌러 주세요')
+    : done ? '단백질 목표를 채웠어요' : `단백질 ${pg.goal - p}g 더 먹으면 목표예요`;
+  const goalHint = !pg.auto ? '목표 탭에서 정한 목표예요.'
+    : pg.weight != null ? `목표는 최근 체중 ${kg(pg.weight)}kg에 1.2를 곱해 정했어요. 목표 탭에서 바꿀 수 있어요.`
+      : `체중을 기록하면 체중에 맞춰 목표를 정해 드려요. 지금은 ${Ml.DEFAULT_PROTEIN_GOAL}g이에요.`;
+  const pct100 = p != null ? Math.min(100, (p / pg.goal) * 100) : 0;
+  return `
+    <section class="hl-card hl-meals${done ? ' complete' : ''}" id="hl-c-meals">
+      <div class="hl-head"><div><h2>${icon('bowl')}식사와 단백질</h2><p class="sub">${esc(status)}</p></div></div>
+      <div class="hl-chips hl-meal-chips" role="group" aria-label="먹은 끼니">${chips}</div>
+      <div class="hl-protein">
+        <div class="hl-cond-row"><span class="l">단백질</span>
+          <div class="hl-stepper" role="group" aria-label="단백질 g">
+            <button type="button" data-hact="protein-step" data-n="-1" aria-label="${p === 0 ? '단백질 기록 지우기' : '단백질 5g 빼기'}" ${p == null ? 'disabled' : ''}>${icon('minus')}</button>
+            <label class="val"><input type="number" inputmode="numeric" min="0" max="${MEAL_LIMITS.protein}" step="1" data-hact="protein-value" value="${p ?? ''}" placeholder="0" aria-label="단백질 g 직접 입력"><span>g</span></label>
+            <button type="button" data-hact="protein-step" data-n="1" aria-label="단백질 5g 더하기" ${p != null && p >= MEAL_LIMITS.protein ? 'disabled' : ''}>${icon('plus')}</button>
+          </div></div>
+        <div class="hl-meter" role="img" aria-label="단백질 목표 ${pg.goal}g 중 ${p ?? 0}g"><span style="width:${pct100}%"></span></div>
+        <div class="hl-protein-foot"><span><b>${p ?? 0}</b>/${pg.goal}g</span><span class="hl-muted">${p != null ? `${Math.round((p / pg.goal) * 100)}%` : '기록 전'}</span></div>
+      </div>
+      <p class="hl-hint">${esc(goalHint)} 달걀 1개는 약 6g, 닭가슴살 100g은 약 23g이에요.</p>
+    </section>`;
+}
+
+// ---------- 심박과 혈압 ----------
+function bpBadge(sys: number, dia: number) {
+  const c = Vt.classifyBP(sys, dia);
+  return `<span class="hl-bp lv${c.level}">${esc(c.label)}</span>`;
+}
+
+function vitalsCard(h: HealthData, ui: UIState) {
+  const v = h.vitals?.[ui.date] || {};
+  const L = VITAL_LIMITS;
+  const has = v.hr != null || v.sys != null;
+  const parts = [v.hr != null ? `심박 ${v.hr}bpm` : '', v.sys != null && v.dia != null ? `혈압 ${v.sys}/${v.dia}` : ''].filter(Boolean);
+  const field = (name: 'hr' | 'sys' | 'dia', lbl: string, unit: string, min: number, max: number, ph: string) => `
+          <label>${lbl}<span class="hl-field"><input name="${name}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" value="${v[name] ?? ''}" placeholder="${ph}"><span class="unit">${unit}</span></span></label>`;
+  return `
+    <section class="hl-card hl-vitals" id="hl-c-vitals">
+      <div class="hl-head">
+        <div><h2>${icon('pulse')}심박과 혈압</h2><p class="sub">${has ? esc(parts.join(', ')) : '편히 쉰 상태에서 잰 값을 적어 보세요'}</p></div>
+        ${v.sys != null && v.dia != null ? bpBadge(v.sys, v.dia) : ''}
+      </div>
+      <form class="hl-form hl-vitals-form" data-hform="vitals">
+        <div class="three">
+          ${field('hr', '안정시 심박', 'bpm', L.hrMin, L.hrMax, '65')}
+          ${field('sys', '수축기', 'mmHg', L.sysMin, L.sysMax, '120')}
+          ${field('dia', '이완기', 'mmHg', L.diaMin, L.diaMax, '80')}
+        </div>
+        <button class="hl-btn sm" type="submit">${has ? '수정 저장' : '저장'}</button>
+      </form>
+      <p class="hl-hint">${v.sys != null ? esc(Vt.BP_NOTE) : '아침에 일어나 5분쯤 앉아 쉰 뒤 재면 비교하기 좋아요. 모두 비우고 저장하면 기록을 지워요.'}</p>
+    </section>`;
+}
+
 export function viewToday(h: HealthData, ui: UIState) {
   // 아침에 남기는 것(체중, 수면, 컨디션)을 위로, 돌아보는 요약은 맨 아래로. 시작 안내는 첫 체중 기록 바로 아래
-  return weekStrip(h, ui) + ringsCard(h, ui) + weightCard(h, ui) + onboarding(h) + sleepCard(h, ui) + journalCard(h, ui) + suppCard(h, ui)
-    + exerciseCard(h, ui) + liftTodayCard(h, ui) + cardioCard(h, ui) + waterCard(h, ui) + (ui.date === D.today() ? tipsCard(h) : '') + weekSummary(h, ui);
+  return weekStrip(h, ui) + ringsCard(h, ui) + weightCard(h, ui) + onboarding(h) + sleepCard(h, ui) + vitalsCard(h, ui) + journalCard(h, ui)
+    + mealsCard(h, ui) + suppCard(h, ui) + exerciseCard(h, ui) + liftTodayCard(h, ui) + cardioCard(h, ui) + waterCard(h, ui) + (ui.date === D.today() ? tipsCard(h) : '') + weekSummary(h, ui);
 }
 
 // ---------- 운동 목표 조정 제안 ----------
@@ -785,6 +854,44 @@ function bmiCard(v: number, cat: string) {
     </section>`;
 }
 
+/** 최근 7일 단백질과 최근 14일 아침 거른 날 (기간 선택과 상관없이 오늘 기준) */
+function mealStatsCard(h: HealthData) {
+  const t = D.today();
+  const pa = Ml.proteinAvg(h, t, 7);
+  const bs = Ml.breakfastSkips(h, t, 14);
+  if (!pa.n && !bs.counted) return '';
+  const facts: [string, string][] = [];
+  if (pa.avg != null) {
+    const pc = Math.round(pa.rate! * 100);
+    facts.push(['최근 7일 단백질 평균', `<b class="${pc >= 100 ? 'good-text' : ''}">${pa.avg}g</b> <span class="hl-muted">목표 ${pa.goal}g의 ${pc}%, ${pa.n}일 기록</span>`]);
+  }
+  if (bs.counted) facts.push(['최근 14일 아침 거른 날', `${bs.skipped}일 <span class="hl-muted">끼니를 적은 ${bs.counted}일 중</span>`]);
+  const meter = pa.avg != null ? `<div class="hl-meter" role="img" aria-label="단백질 평균 ${pa.avg}g, 목표 ${pa.goal}g"><span style="width:${Math.min(100, pa.rate! * 100)}%"></span></div>` : '';
+  return `
+    <section class="hl-card hl-meal-stats">
+      <div class="hl-head"><h2>${icon('bowl')}식사와 단백질</h2></div>
+      ${meter}
+      <dl class="hl-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    </section>`;
+}
+
+/** 최근 30일 심박과 혈압 평균, 안정시 심박 추세 */
+function vitalStatsCard(h: HealthData) {
+  const st = Vt.vitalsStats(h, D.today(), 30);
+  if (!st.hr && !st.bp) return '';
+  const facts: [string, string][] = [];
+  if (st.hr) facts.push(['평균 안정시 심박', `${st.hr.avg}bpm <span class="hl-muted">${st.hr.n}번 측정</span>`]);
+  if (st.bp) facts.push(['평균 혈압', `${st.bp.sys}/${st.bp.dia} ${bpBadge(st.bp.sys, st.bp.dia)} <span class="hl-muted">${st.bp.n}번 측정</span>`]);
+  const tr = st.hrTrend ? Vt.hrTrendText(st.hrTrend) : null;
+  return `
+    <section class="hl-card hl-vital-stats">
+      <div class="hl-head"><h2>${icon('pulse')}심박과 혈압</h2><span class="hl-muted">최근 30일</span></div>
+      <dl class="hl-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+      ${tr ? `<p class="hl-sleep-debt${tr.tone === 'warn' ? ' warn' : ''}">${esc(tr.text)}</p>` : st.hr ? '<p class="hl-hint">앞뒤 보름에 각각 두 번 넘게 재면 심박 변화를 알려 드려요.</p>' : ''}
+      ${st.bp ? `<p class="hl-hint">${esc(Vt.BP_NOTE)}</p>` : ''}
+    </section>`;
+}
+
 export function viewStats(h: HealthData, ui: UIState, link: LinkInsight[] = []) {
   const series = A.weightSeries(h);
   const trendS = A.withTrend(series);
@@ -845,6 +952,8 @@ export function viewStats(h: HealthData, ui: UIState, link: LinkInsight[] = []) 
     </section>
     ${ins.length ? `<section class="hl-card hl-insights"><h2>${icon('bulb')}인사이트</h2><ul>${ins.map((i) => `<li class="${i.tone || ''}"><span class="ic">${icon(i.icon)}</span><span>${esc(i.text)}</span></li>`).join('')}</ul></section>` : ''}
     ${patternsCard(h)}
+    ${mealStatsCard(h)}
+    ${vitalStatsCard(h)}
     ${link.length ? `<section class="hl-card hl-insights hl-moneylink"><h2>${icon('link')}돈과 건강</h2><ul>${link.map((i) => `<li class="${i.tone || ''}"><span class="ic">${icon(i.icon)}</span><span><b>${esc(i.title)}</b>${esc(i.text)}</span></li>`).join('')}</ul><p class="hl-hint">가계부 기록과 운동, 체중 기록을 함께 보고 계산했어요. 이 화면에만 보이고 가계 공유 상대에게는 보이지 않아요.</p></section>` : ''}
     ${b ? bmiCard(b.v, b.cat) : ''}
     <section class="hl-card">
@@ -978,7 +1087,10 @@ export function viewGoals(h: HealthData, ui: UIState, syncText: string) {
           <label>하루 물 목표<span class="hl-field">${numIn('waterGoal', p.waterGoal, '8', '1', '1', '16')}<span class="unit">잔</span></span></label>
           <label>목표 수면<span class="hl-field">${numIn('sleepGoal', p.sleepGoal ?? 7, '7', '0.5', '4', '12')}<span class="unit">시간</span></span></label>
         </div>
-        <p class="hl-hint">물 1잔은 250ml예요. 시작 체중과 시작일을 비워 두면 첫 체중 기록을 써요.</p>
+        <div class="two">
+          <label>하루 단백질 목표<span class="hl-field">${numIn('proteinGoal', p.proteinGoal ?? null, String(Ml.proteinGoal({ ...h, profile: { ...p, proteinGoal: null } }).goal), '1', String(MEAL_LIMITS.goalMin), String(MEAL_LIMITS.goalMax))}<span class="unit">g</span></span></label>
+        </div>
+        <p class="hl-hint">물 1잔은 250ml예요. 시작 체중과 시작일을 비워 두면 첫 체중 기록을 써요. 단백질 목표를 비워 두면 체중에 1.2를 곱해 정해요.</p>
         <button class="hl-btn primary block" type="submit">저장</button>
       </form>
     </section>
