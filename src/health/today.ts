@@ -28,9 +28,9 @@ export function todayRows(h: HealthData, date: string): TodayRow[] {
     { key: 'water', label: '물', value: `${water}/${waterGoal}잔`, done: water >= waterGoal, empty: water === 0 },
     {
       key: 'exercise', label: '운동',
-      value: c.scheduled ? `${c.done}/${c.scheduled}` : '쉬는 날',
+      value: c.scheduled ? `${c.done}/${c.scheduled}` : h.exercises.length ? '쉬는 날' : '운동 정하기',
       done: c.scheduled > 0 && c.done >= c.scheduled,
-      empty: c.scheduled > 0 && c.done === 0,
+      empty: (c.scheduled > 0 && c.done === 0) || (!c.scheduled && !h.exercises.length),
     },
   ];
 }

@@ -13,8 +13,8 @@ describe('todayRows', () => {
     expect(rows.find((r) => r.key === 'weight')).toMatchObject({ value: '기록 전', done: false, empty: true });
     expect(rows.find((r) => r.key === 'sleep')).toMatchObject({ value: '기록 전', empty: true });
     expect(rows.find((r) => r.key === 'water')).toMatchObject({ value: '0/8잔', done: false, empty: true });
-    // 예정된 운동이 없으면 쉬는 날이고, 비어 있다고 재촉하지 않는다
-    expect(rows.find((r) => r.key === 'exercise')).toMatchObject({ value: '쉬는 날', done: false, empty: false });
+    // 운동을 하나도 정하지 않았으면 쉬는 날이 아니라 정하라고 안내한다
+    expect(rows.find((r) => r.key === 'exercise')).toMatchObject({ value: '운동 정하기', done: false, empty: true });
   });
 
   it('reports values and goals once logged', () => {

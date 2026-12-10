@@ -1016,3 +1016,30 @@ body[data-theme="dark"] .hl-rest.done .ic, body[data-theme="dark"] .hl-rest.done
 .hl-remind > span { flex: 1; min-width: 0; }
 .hl-remind .hl-i { width: 18px; height: 18px; flex: none; color: var(--accent2); }
 .hl-remind .hl-i.go { width: 16px; height: 16px; color: var(--text3); }
+
+/* ════ 감사 반영 (색의 뜻, 누를 때 반응, 정렬) ════ */
+/* 기록 전, 0잔은 '안 한 것'이니 완료 색이 아니라 흐린 글자로 */
+.hl-qrow b.empty { color: var(--text3); font-weight: 600; }
+/* 주의 단계 혈압은 정상(초록)과 구분되는 주황 */
+.hl-bp.lv1 { background: color-mix(in srgb, var(--c-warn, #c77a12) 16%, transparent); color: color-mix(in srgb, var(--c-warn, #c77a12) 85%, var(--text)); }
+/* 예시 숫자는 실제 값처럼 보이지 않게 더 흐리고 가늘게 */
+#page-health :is(input, textarea)::placeholder { color: var(--c-text4, var(--text3)); font-weight: 400; opacity: 1; }
+/* 아직 못 이룬 중간 목표, 잠긴 배지 아이콘도 보이게 */
+.hl-milestones li:not(.done) .dot .hl-i { color: var(--text3); }
+#page-health .hl-badges li:not(.on) .emo { opacity: .6; }
+/* 주간 분석 표: 첫 열(주)은 고정, 오른쪽에 더 있다는 흐림 */
+.hl-table-wrap { position: relative; }
+.hl-table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--c-surface, var(--bg2)); }
+/* 근력 운동 월 목록: 최고 기록 칸이 없어도 오른쪽 끝이 맞게 */
+.hl-lday { grid-template-columns: auto minmax(0, 1fr) 4.5rem; }
+.hl-lday .s .hl-muted { white-space: nowrap; }
+/* 요약 카드: 버튼 없는 줄도 같은 자리에서 끝나게, 넓은 화면에서 이름과 값이 멀어지지 않게 */
+.hl-ring-legend li:not(:has(.hl-qadd))::after { content: ''; flex: none; width: 64px; }
+.hl-ring-legend { max-width: 30rem; }
+/* 누르는 순간 반응 (터치에서 hover 색이 남지 않게) */
+:is(.hl-rec, .hl-lday, .hl-remind, .hl-badge):active { background: var(--bg4); }
+:is(.hl-day, .hl-ex-toggle, .hl-seg-btn):active { transform: scale(.96); }
+@media (hover: none) { .hl-rec:hover, .hl-lday:hover { background: none; } }
+.hl-chip b { white-space: nowrap; }
+.hl-rec .d .dl { white-space: nowrap; font-weight: inherit; }
+@media (max-width: 400px) { .hl-wk-end { display: none; } }
