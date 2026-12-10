@@ -10,11 +10,13 @@ import { cardExtra } from '../monthSpend';
 // ── 가계부 헬퍼 ──────────────────────────────────────
 /** 쓴 돈인가: 이체, 저축, 카드대금은 내 돈을 옮긴 것이라 지출 합계에서 뺀다 (목록에는 그대로 보인다) */
 export const isSpend = (it) => it.type === 'expense' && !NON_SPENDING.has(it.category);
+/** 번 돈인가: 내 다른 통장에서 옮겨 온 돈(분류 '이체')은 수입 합계에서 뺀다 */
+export const isEarn = (it) => it.type === 'income' && it.category !== '이체';
 
 export function getLedgerDay(dk) {
   const items   = state.ledgerData?.[dk] || [];
   const expense = items.filter(isSpend).reduce((s, i) => s + i.amount, 0);
-  const income  = items.filter(i => i.type === 'income' ).reduce((s, i) => s + i.amount, 0);
+  const income  = items.filter(isEarn).reduce((s, i) => s + i.amount, 0);
   return { expense, income, items };
 }
 
@@ -32,7 +34,7 @@ export function getLedgerMonth(year, month) {
         catTotals[item.category] = (catTotals[item.category] || 0) + item.amount;
         const day = parseInt(dk.split('-')[2], 10);
         dayMap[day] = (dayMap[day] || 0) + item.amount;
-      } else if (item.type === 'income') {
+      } else if (isEarn(item)) {
         income += item.amount;
       }
     }
@@ -49,7 +51,7 @@ export function getLedgerYear(year) {
     if (!monthMap[m]) monthMap[m] = { expense: 0, income: 0 };
     for (const item of items) {
       if (isSpend(item)) { expense += item.amount; monthMap[m].expense += item.amount; }
-      else if (item.type === 'income') { income += item.amount; monthMap[m].income += item.amount; }
+      else if (isEarn(item)) { income += item.amount; monthMap[m].income += item.amount; }
     }
   }
   return { expense, income, net: income - expense, monthMap };

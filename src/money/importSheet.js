@@ -10,6 +10,7 @@ import { LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES } from '../config';
 import { icon, catIcon } from './icons';
 import { renderAll } from './all';
 import { buildForecast } from '../forecast';
+import { ledgerAsset, accountAssets, markSelfTransfers, ASSET_TYPES } from '../assets';
 import {
   bytesToRows, rowsToTransactions, parseMessages, buildImportPlan, entryCategoryFor, ImportError,
 } from '../bankImport';
@@ -24,6 +25,9 @@ let ui = {
   filter: 'all', // all | check | dup
   shown: PAGE,
   syncBalance: false,
+  // 어느 통장 내역인가: '' 가계부 통장, 자산 ID, 'new' 새 통장
+  acct: '',
+  newAcctName: '',
   recurPick: new Set(),
   pickerFor: -1,
   result: null,
@@ -165,7 +169,10 @@ function reviewHtml() {
   const auto = rows.filter((r) => r.catSource !== 'default' && !r.duplicate).length;
 
   const period = plan.from === plan.to ? shortDate(plan.from) : `${shortDate(plan.from)} ~ ${shortDate(plan.to)}`;
-  const showBal = plan.latestBalance != null && plan.latestBalance !== state.balance;
+  const target = acctTarget();
+  const curBal = target ? Number(target.amount) || 0 : state.balance;
+  const showBal = plan.latestBalance != null && (ui.acct === 'new' || plan.latestBalance !== curBal);
+  const balWho = ui.acct === 'new' ? `새 통장 금액을` : target ? `${esc(target.name)} 금액을` : '잔고를';
 
   const list = rows.map((r, i) => ({ r, i })).filter(({ r }) =>
     ui.filter === 'all' ? true : ui.filter === 'dup' ? r.duplicate : r.catSource === 'default' && !r.duplicate);
@@ -198,10 +205,12 @@ function reviewHtml() {
       <p class="imp-sum-note">${icon('sparkle', 14)}${auto}건은 알아서 분류했어요${check ? `, ${check}건은 확인해 주세요` : ''}${dups ? `. 이미 기록된 ${dups}건은 빼 뒀어요` : ''}.</p>
     </section>
 
+    ${acctHtml()}
+
     ${showBal ? `
     <label class="imp-opt">
       <span class="imp-opt-ic">${icon('wallet', 18)}</span>
-      <span class="imp-opt-main"><b>잔고를 ${fmtFull(plan.latestBalance)}으로 맞추기</b><small>${ui.syncBalance ? '파일의 마지막 잔액이에요' : '끄면 가져온 내역만큼 지금 잔고에서 더하고 빼요'}. 지금 잔고는 ${fmtFull(state.balance)}</small></span>
+      <span class="imp-opt-main"><b>${balWho} ${fmtFull(plan.latestBalance)}으로 맞추기</b><small>${ui.syncBalance ? '파일의 마지막 잔액이에요' : '끄면 가져온 내역만큼 지금 금액에서 더하고 빼요'}. ${ui.acct === 'new' ? '' : `지금은 ${fmtFull(curBal)}`}</small></span>
       <span class="imp-switch"><input type="checkbox" data-imp="sync" ${ui.syncBalance ? 'checked' : ''}><span></span></span>
     </label>` : ''}
 
@@ -226,6 +235,33 @@ function reviewHtml() {
     ${list.length > ui.shown ? `<button type="button" class="imp-more" data-imp="more">${list.length - ui.shown}건 더 보기</button>` : ''}`;
 }
 
+/** 고른 다른 통장 (가계부 통장이거나 새 통장이면 null) */
+function acctTarget() {
+  if (!ui.acct || ui.acct === 'new') return null;
+  return (state.assets || []).find((a) => a.id === ui.acct) || null;
+}
+
+/** 어느 통장 내역인지, 내 이름 (내 통장끼리 옮긴 돈 찾기) */
+function acctHtml() {
+  const linked = ledgerAsset(state.assets);
+  const others = accountAssets(state.assets);
+  const chip = (v, label, sub) => `<label class="imp-acct-chip"><input type="radio" name="imp-acct" value="${esc(v)}"${ui.acct === v ? ' checked' : ''}><span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
+  const self = ui.plan.rows.filter((r) => r.note === '내 계좌 이동' && !r.duplicate).length;
+  return `
+    <section class="imp-acct">
+      <div class="imp-sec-head"><b>${icon('bank', 16)}어느 통장 내역인가요?</b><small>지출과 수입은 통장과 상관없이 가계부에 함께 모아요. 잔고만 통장별로 따로 셈해요</small></div>
+      <div class="imp-acct-chips">
+        ${chip('', linked ? linked.name : '가계부 통장', '가계부 잔고에 반영')}
+        ${others.map((a) => chip(a.id, a.name, `${ASSET_TYPES[a.type]?.label || '통장'}, 자산 금액에 반영`)).join('')}
+        ${chip('new', '다른 통장', '자산에 새로 추가')}
+      </div>
+      ${ui.acct === 'new' ? `<input type="text" class="imp-acct-name" id="imp-acct-name" maxlength="20" placeholder="통장 이름 (예: 토스 비상금 통장)" value="${esc(ui.newAcctName)}">` : ''}
+      <label class="imp-owner"><span>내 이름<small>적으면 내 통장끼리 옮긴 돈을 찾아 지출과 수입에서 빼요</small></span>
+        <input type="text" id="imp-owner" maxlength="10" placeholder="예금주 이름" value="${esc(state.ownerName || '')}" autocomplete="name"></label>
+      ${self ? `<p class="imp-sum-note">${icon('swap', 14)}내 계좌 이동 ${self}건을 찾았어요. 분류는 '이체'로 두고 지출과 수입에서 빼요.</p>` : ''}
+    </section>`;
+}
+
 function reviewFoot() {
   const n = included().length;
   const extra = [ui.recurPick.size ? `고정 ${ui.recurPick.size}개` : '', ui.syncBalance ? '잔고 맞추기' : ''].filter(Boolean).join(', ');
@@ -238,7 +274,8 @@ function doneHtml() {
   const lines = [];
   if (r.count) lines.push(`가계부에 <b>${r.count}건</b>을 넣었어요`);
   if (r.entries.length) lines.push(`고정 항목 <b>${r.entries.length}개</b>를 추가했어요`);
-  if (r.balanceTo != null) lines.push(`잔고를 <b>${fmtFull(r.balanceTo)}</b>으로 맞췄어요`);
+  if (r.acctTo) lines.push(`${esc(r.acctTo.name)} 금액을 <b>${fmtFull(r.acctTo.amount)}</b>으로 맞췄어요. 가계부 잔고는 그대로예요`);
+  else if (r.balanceTo != null) lines.push(`잔고를 <b>${fmtFull(r.balanceTo)}</b>으로 맞췄어요`);
   else if (r.balanceAfter !== r.snapshot.balance) lines.push(`잔고에 반영해 <b>${fmtFull(r.balanceAfter)}</b>이 됐어요`);
   if (r.learned) lines.push(`고친 분류 <b>${r.learned}개</b>는 다음부터 알아서 적용해요`);
   return `
@@ -344,6 +381,22 @@ function onChange(e) {
     ui.plan.rows[+t.dataset.i].include = t.checked;
     t.closest('.imp-row')?.classList.toggle('off', !t.checked);
     refreshSummary();
+  } else if (t.name === 'imp-acct') {
+    ui.acct = t.value;
+    const tg = acctTarget();
+    const cur = tg ? Number(tg.amount) || 0 : state.balance;
+    // 다른 통장은 파일 잔액이 곧 그 통장 금액이라 맞추기를 켜 둔다
+    if (ui.plan.latestBalance != null && ui.acct) ui.syncBalance = true;
+    else if (!ui.acct) ui.syncBalance = defaultSync(ui.plan);
+    if (ui.plan.latestBalance === cur && ui.acct !== 'new') ui.syncBalance = false;
+    rerenderReview(true);
+  } else if (t.id === 'imp-acct-name') {
+    ui.newAcctName = t.value.trim();
+  } else if (t.id === 'imp-owner') {
+    state.ownerName = t.value.trim();
+    markSelfTransfers(ui.plan.rows, state.ownerName);
+    save();
+    rerenderReview(true);
   } else if (act === 'sync') {
     ui.syncBalance = t.checked;
     rerenderReview(true);
@@ -466,10 +519,17 @@ function startReview(txs) {
   ui.shown = PAGE;
   // 고정 항목 후보는 기본으로 골라 둔다
   ui.recurPick = new Set(plan.recurring.map((_, k) => k));
-  // 파일의 마지막 거래가 최근 일주일 안이면 잔고 맞추기를 켜 둔다
-  const last = plan.to ? new Date(`${plan.to}T00:00:00`) : null;
-  ui.syncBalance = plan.latestBalance != null && !!last && (Date.now() - last.getTime()) / 86400000 <= 7;
+  ui.acct = '';
+  ui.newAcctName = '';
+  markSelfTransfers(plan.rows, state.ownerName);
+  ui.syncBalance = defaultSync(plan);
   render();
+}
+
+/** 파일의 마지막 거래가 최근 일주일 안이면 잔고 맞추기를 켜 둔다 */
+function defaultSync(plan) {
+  const last = plan.to ? new Date(`${plan.to}T00:00:00`) : null;
+  return plan.latestBalance != null && !!last && (Date.now() - last.getTime()) / 86400000 <= 7;
 }
 
 function apply() {
@@ -478,11 +538,19 @@ function apply() {
   if (!state.ledgerData) state.ledgerData = {};
   if (!state.appliedCheckData) state.appliedCheckData = {};
   // 되돌리기용으로 지금 상태를 기억한다
-  const snapshot = { balance: state.balance, applied: { ...state.appliedCheckData } };
+  const snapshot = { balance: state.balance, applied: { ...state.appliedCheckData }, assets: (state.assets || []).map((a) => ({ ...a })) };
+  // 다른 통장 내역이면 그 통장(자산)에 잔액을 반영하고, 가계부 잔고는 건드리지 않는다
+  if (!state.assets) state.assets = [];
+  let acct = acctTarget();
+  if (ui.acct === 'new') {
+    acct = { id: uid(), name: (document.getElementById('imp-acct-name')?.value || ui.newAcctName || '').trim() || '다른 통장', amount: 0, type: 'bank', purpose: '자유', memo: '' };
+    state.assets.push(acct);
+  }
 
   const days = new Set();
   for (const r of rows) {
     const item = { id: uid(), type: r.type, category: r.category, amount: r.amount, memo: r.desc.slice(0, 40), tag: null, cardId: null, imp: batch };
+    if (acct) item.acct = acct.id;
     (state.ledgerData[r.date] ||= []).push(item);
     days.add(r.date);
   }
@@ -501,7 +569,12 @@ function apply() {
   });
 
   let balanceTo = null;
-  if (ui.syncBalance && ui.plan.latestBalance != null) {
+  let acctTo = null;
+  if (acct) {
+    if (ui.syncBalance && ui.plan.latestBalance != null) acct.amount = ui.plan.latestBalance;
+    else acct.amount = (Number(acct.amount) || 0) + rows.filter((r) => isPastOrToday(r.date)).reduce((s, r) => s + (r.type === 'income' ? r.amount : -r.amount), 0);
+    acctTo = { name: acct.name, amount: acct.amount };
+  } else if (ui.syncBalance && ui.plan.latestBalance != null) {
     // 은행 잔액에는 이 거래들이 이미 들어 있으니, 잔고를 은행 잔액으로 두고 다시 빼지 않게 표시만 한다
     for (const dk of days) {
       const items = state.ledgerData[dk] || [];
@@ -517,11 +590,11 @@ function apply() {
   }
 
   ui.result = {
-    batch, count: rows.length, entries, snapshot, balanceTo,
+    batch, count: rows.length, entries, snapshot, balanceTo, acctTo,
     balanceAfter: state.balance, learned: _learned.size, undone: false,
   };
   // 고정 항목이나 잔고가 생겼으면 1년 흐름을 바로 맛보기로 보여 준다
-  if (entries.length || balanceTo != null) {
+  if ((entries.length || balanceTo != null) && !acct) {
     try {
       const fc = buildForecast(366);
       const low = fc.reduce((m, f) => (f.balance < m.balance ? f : m), fc[0]);
@@ -544,6 +617,7 @@ function undo() {
   state.entries = state.entries.filter((e) => e.imp !== r.batch);
   state.balance = r.snapshot.balance;
   state.appliedCheckData = { ...r.snapshot.applied };
+  if (r.snapshot.assets) state.assets = r.snapshot.assets;
   r.undone = true;
   save();
   renderAll();

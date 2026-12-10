@@ -9,6 +9,7 @@ import type { Entry, Card, LedgerData, LedgerItem, Goal, Asset, BudgetMap, WishI
 import { normalizeLoans, type Loan } from './loans';
 import { normalizeNoSpendDays } from './rings';
 import { migrateCategoryNames } from './categoryNames';
+import { syncLinkedAsset, ledgerOnly } from './assets';
 
 declare global {
   interface Window {
@@ -73,6 +74,8 @@ export interface StateShape {
   depositRate: number;
   /** 오늘의 잘살자 링: "오늘 지출 없음"으로 표시한 날 (예전 데이터엔 없다, rings.ts) */
   noSpendDays: string[];
+  /** 내 이름(예금주). 불러온 내역에서 내 통장끼리 옮긴 돈을 찾을 때 쓴다 (예전 데이터엔 없다) */
+  ownerName?: string;
 }
 
 /** 세후 예금 금리 기본값 (연 %) */
@@ -156,6 +159,7 @@ export function resetState(): void {
 
 // ── 저장 ──────────────────────────────────────────────
 export function save(): void {
+  syncLinkedAsset(state.assets, state.balance);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (_) {}
@@ -259,7 +263,8 @@ export function syncLedgerToBalance(): void {
   ]);
 
   for (const dk of allKeys) {
-    const items   = state.ledgerData[dk] || [];
+    // 다른 통장 내역(acct)은 그 통장 잔액에만 들어 있다. 가계부 잔고는 가계부 통장 내역만 반영한다
+    const items   = ledgerOnly(state.ledgerData[dk] || []);
     const expense = items.filter(i => i.type === 'expense').reduce((s, i) => s + i.amount, 0);
     const income  = items.filter(i => i.type === 'income' ).reduce((s, i) => s + i.amount, 0);
     const raw     = expense - income;

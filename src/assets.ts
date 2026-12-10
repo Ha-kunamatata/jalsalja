@@ -122,3 +122,75 @@ export function netWorthSeries(history: NetWorthPoint[] | null | undefined, loan
     return { ym: h.ym, net: h.total - debt, estimated: debt > 0 };
   });
 }
+
+// ── 가계부 통장 연결, 여러 통장 ──────────────────────────
+// 토스, 뱅크샐러드처럼 모든 통장을 합쳐 자산을 보고, 지출은 통장과 상관없이 하나로 센다.
+// 가계부 잔고(state.balance)는 '가계부 통장' 한 개의 잔액이고, 다른 통장은 자산 목록에서 따로 센다.
+
+/** 가계부 잔고와 연결된 자산 (없으면 null) */
+export function ledgerAsset(assets: Asset[] | null | undefined): Asset | null {
+  return (assets || []).find((a) => a.link === 'ledger') || null;
+}
+
+/** 연결된 자산의 금액을 잔고에 맞춘다. 바뀌었으면 true */
+export function syncLinkedAsset(assets: Asset[] | null | undefined, balance: number): boolean {
+  const a = ledgerAsset(assets);
+  const b = Number(balance) || 0;
+  if (!a || a.amount === b) return false;
+  a.amount = b;
+  return true;
+}
+
+/** 한 자산만 가계부와 연결한다 (id 가 없으면 모두 끊는다) */
+export function setLedgerLink(assets: Asset[], id: string | null): void {
+  for (const a of assets) {
+    if (a.id === id) a.link = 'ledger';
+    else if (a.link) delete a.link;
+  }
+}
+
+/** 가계부 통장 내역만 (다른 통장 내역 acct 는 뺀다) */
+export function ledgerOnly<T extends { acct?: string }>(items: T[]): T[] {
+  return items.some((i) => i.acct) ? items.filter((i) => !i.acct) : items;
+}
+
+/** 내역을 불러올 수 있는 다른 통장 (통장, 예적금, 현금) */
+export function accountAssets(assets: Asset[] | null | undefined): Asset[] {
+  return (assets || []).filter((a) => a.link !== 'ledger' && LIQUID_TYPES.has(a.type));
+}
+
+const normName = (s: string) => s.replace(/[\s()（）*]/g, '');
+
+/** 거래 설명에 내 이름(예금주)이 있으면 내 통장끼리 옮긴 돈으로 본다. 두 글자 이상일 때만 */
+export function isSelfTransfer(desc: string, ownerName: string | null | undefined): boolean {
+  const n = normName(ownerName || '');
+  if (n.length < 2) return false;
+  return normName(desc || '').includes(n);
+}
+
+interface SelfRow {
+  desc: string;
+  category: string;
+  catSource: string;
+  note: string;
+  duplicate?: boolean;
+  selfPrev?: { category: string; catSource: string; note: string };
+}
+
+/** 불러온 내역에서 내 이름이 적힌 거래를 '이체, 내 계좌 이동'으로 바꾼다. 이름을 바꾸거나 지우면 원래대로. 바꾼 건수 */
+export function markSelfTransfers<T extends SelfRow>(rows: T[], ownerName: string | null | undefined): number {
+  let n = 0;
+  for (const r of rows) {
+    if (!r.duplicate && isSelfTransfer(r.desc, ownerName)) {
+      if (!r.selfPrev) r.selfPrev = { category: r.category, catSource: r.catSource, note: r.note };
+      r.category = '이체';
+      r.catSource = 'keyword';
+      r.note = '내 계좌 이동';
+      n++;
+    } else if (r.selfPrev) {
+      Object.assign(r, r.selfPrev);
+      delete r.selfPrev;
+    }
+  }
+  return n;
+}

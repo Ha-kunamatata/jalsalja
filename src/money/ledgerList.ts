@@ -64,7 +64,7 @@ export function buildMonthList(
     const shown = rows.filter((r) => (filter === 'all' || r.type === filter) && rowMatches(r, q));
     if (!shown.length) continue;
     const ge = shown.filter((r) => r.type === 'expense' && !(r.kind === 'L' && NON_SPENDING.has(r.category))).reduce((s, r) => s + r.amount, 0);
-    const gi = shown.filter((r) => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+    const gi = shown.filter((r) => r.type === 'income' && !(r.kind === 'L' && r.category === '이체')).reduce((s, r) => s + r.amount, 0);
     expense += ge; income += gi; count += shown.length;
     groups.push({ dk, rows: shown, expense: ge, income: gi });
   }

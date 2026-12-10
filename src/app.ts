@@ -155,6 +155,8 @@ import {
   sendAIChatMessage,
   // New functions
   openAssetForm,
+  linkLedgerAsset,
+  _syncAssetLinkUi,
   saveAsset,
   deleteAsset,
   openBudgetEditor,
@@ -1579,7 +1581,10 @@ document.getElementById('assets-page-content')?.addEventListener('click', (e) =>
   if (editBtn?.dataset.id) openAssetForm(editBtn.dataset.id);
   if (delBtn?.dataset.id)  deleteAsset(delBtn.dataset.id);
   if (e.target.closest('[data-nw-loans]')) navigate('loans');
+  const link = e.target.closest('[data-asset-link]');
+  if (link) linkLedgerAsset(link.dataset.assetLink === 'new' ? null : link.dataset.assetLink);
 });
+document.getElementById('asset-link')?.addEventListener('change', _syncAssetLinkUi);
 
 // 예산 탭
 document.getElementById('btn-budget-prev')?.addEventListener('click', () => changeBudgetMonth(-1));

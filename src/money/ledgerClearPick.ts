@@ -50,3 +50,8 @@ export function pickClear(data: LedgerData, scope: ClearScope, onlyImported: boo
   }
   return { count: removed.length, expense, income, imported, next, removed };
 }
+
+/** 입력칸에 정확히 '삭제'를 적었는지 (앞뒤 공백은 봐준다) */
+export function isDeleteWord(v: string | null | undefined): boolean {
+  return (v || '').trim() === '삭제';
+}

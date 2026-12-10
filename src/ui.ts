@@ -9,7 +9,7 @@ import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehol
 import { state, save, syncLedgerToBalance, DEFAULT_CARDS, normalizeTheme, THEMES, type ThemeName } from './state';
 import * as renderModule from './render';
 import { getGeminiKey, setGeminiKey, hasGeminiKey, getHomeInsight, getLedgerAnalysis, chatWithAI, renderMarkdown } from './ai';
-import { ASSET_TYPES, ASSET_PURPOSES, PURPOSE_COLORS } from './assets';
+import { ASSET_TYPES, ASSET_PURPOSES, PURPOSE_COLORS, setLedgerLink } from './assets';
 import { setMonthBudget, getMonthBudget, getMonthActual } from './budget';
 import { computeStreak } from './streak';
 import { markForecastSeen } from './onboard';
@@ -533,7 +533,7 @@ function _renderDaySheet() {
   const d = new Date(dateStr);
   const items   = state.ledgerData?.[dateStr] || [];
   const fixed   = fixedForDate(state.entries || [], dateStr, ledgerFloorYm(state.ledgerData));
-  const sumOf = (list: { type: string; amount: number; category?: string }[], t: string) => list.filter(i => i.type === t && !(t === 'expense' && NON_SPENDING.has(i.category || ''))).reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const sumOf = (list: { type: string; amount: number; category?: string }[], t: string) => list.filter(i => i.type === t && !(t === 'expense' && NON_SPENDING.has(i.category || '')) && !(t === 'income' && i.category === '이체')).reduce((s, i) => s + (Number(i.amount) || 0), 0);
   const expense = sumOf(items, 'expense') + sumOf(fixed, 'expense');
   const income  = sumOf(items, 'income') + sumOf(fixed, 'income');
   const net     = income - expense;
@@ -1756,6 +1756,9 @@ export function openAssetForm(id) {
   document.getElementById('asset-name').value = asset?.name || '';
   document.getElementById('asset-amount').value = asset?.amount || '';
   document.getElementById('asset-memo').value = asset?.memo || '';
+  const linkEl = document.getElementById('asset-link') as HTMLInputElement | null;
+  if (linkEl) linkEl.checked = asset?.link === 'ledger';
+  _syncAssetLinkUi();
 
   // 타입 선택
   const typeEl = document.getElementById('asset-type');
@@ -1769,25 +1772,67 @@ export function openAssetForm(id) {
   setTimeout(() => document.getElementById('asset-name')?.focus(), 80);
 }
 
+/** '가계부 잔고와 연결'을 켜면 금액은 잔고로 고정한다 */
+export function _syncAssetLinkUi() {
+  const on = !!(document.getElementById('asset-link') as HTMLInputElement | null)?.checked;
+  const amt = document.getElementById('asset-amount') as HTMLInputElement | null;
+  if (amt) {
+    amt.disabled = on;
+    if (on) amt.value = String(state.balance || 0);
+  }
+  const other = (state.assets || []).find((a) => a.link === 'ledger' && a.id !== _editAssetId);
+  const note = document.getElementById('asset-link-note');
+  if (note) {
+    note.textContent = on
+      ? `금액이 가계부 잔고 ${josa(fmtFull(state.balance || 0), '을', '를')} 따라가요${other ? `. '${other.name}' 연결은 풀려요` : ''}`
+      : '켜면 가계부에 기록할 때마다 이 자산 금액이 알아서 바뀌어요';
+  }
+}
+
+/** 자산 탭 제안 카드: 가계부 통장 새로 넣기, 이미 적은 통장과 연결 */
+export function linkLedgerAsset(id: string | null) {
+  if (!state.assets) state.assets = [];
+  const before = state.assets.map((a) => ({ ...a }));
+  if (!id) {
+    const a = { id: uid(), name: '가계부 통장', amount: state.balance || 0, type: 'bank', purpose: '생활비', memo: '' };
+    state.assets.push(a);
+    id = a.id;
+  }
+  setLedgerLink(state.assets, id);
+  const a = state.assets.find((x) => x.id === id);
+  save();
+  renderModule.renderAssets();
+  showUndo(`${josa(a?.name || '통장', '을', '를')} 가계부 잔고와 연결했어요`, () => {
+    state.assets = before;
+    save();
+    renderModule.renderAssets();
+  });
+}
+
 export function saveAsset() {
   const name    = document.getElementById('asset-name')?.value.trim();
-  const amount  = Number(document.getElementById('asset-amount')?.value) || 0;
+  const linkOn  = !!(document.getElementById('asset-link') as HTMLInputElement | null)?.checked;
+  const amount  = linkOn ? (state.balance || 0) : Number(document.getElementById('asset-amount')?.value) || 0;
   const type    = document.getElementById('asset-type')?.value || 'bank';
   const purpose = document.getElementById('asset-purpose')?.value || '자유';
   const memo    = document.getElementById('asset-memo')?.value.trim() || '';
 
   if (!name)   { toast('자산 이름을 적어 주세요'); return; }
-  if (!amount) { toast('금액을 적어 주세요'); return; }
+  if (!amount && !linkOn) { toast('금액을 적어 주세요'); return; }
 
   if (!state.assets) state.assets = [];
 
-  const asset = { id: _editAssetId || uid(), name, amount, type, purpose, memo };
+  // 예전 값(주식 수량, 이자율 같은 것)은 지우지 않고 남긴다
+  const prev = _editAssetId ? state.assets.find(a => a.id === _editAssetId) : null;
+  const asset = { ...(prev || {}), id: _editAssetId || uid(), name, amount, type, purpose, memo };
+  delete asset.link;
 
   if (_editAssetId) {
     state.assets = state.assets.map(a => a.id === _editAssetId ? asset : a);
   } else {
     state.assets.push(asset);
   }
+  if (linkOn) setLedgerLink(state.assets, asset.id);
 
   save();
   closeSheet('asset-form-sheet');

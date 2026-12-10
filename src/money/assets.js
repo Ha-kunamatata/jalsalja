@@ -2,10 +2,10 @@
 // money/assets.js — 자산
 // ════════════════════════════════════════════════════════
 import { icon } from './icons';
-import { ASSET_TYPES, PURPOSE_COLORS, getTotalAssets, getUsableMoney, getAssetsByPurpose, liquidAssets, monthlyFixedExpense, runway, negativeAssets, upsertNetWorth, netWorthSeries } from '../assets';
+import { ASSET_TYPES, PURPOSE_COLORS, getTotalAssets, getUsableMoney, getAssetsByPurpose, liquidAssets, ledgerAsset, syncLinkedAsset, monthlyFixedExpense, runway, negativeAssets, upsertNetWorth, netWorthSeries } from '../assets';
 import { loanStatus } from '../loans';
 import { getSpendModel } from '../forecast';
-import { today, fmtShort, escapeHtml } from '../utils';
+import { today, fmtShort, escapeHtml, josa } from '../utils';
 import { state } from '../state';
 import { emptyState } from '../emptyState';
 
@@ -16,6 +16,9 @@ export function renderAssets() {
   if (!container) return;
 
   const assets = state.assets || [];
+  // 가계부 통장은 가계부 잔고를 그대로 따라간다
+  syncLinkedAsset(assets, state.balance);
+  const linked = ledgerAsset(assets);
   const total = getTotalAssets(assets);
   const usable = getUsableMoney(assets);
   const byPurpose = getAssetsByPurpose(assets);
@@ -59,11 +62,12 @@ export function renderAssets() {
       <div class="asset-card">
         <div class="asset-icon cat-ic ${ASSET_TONE[a.type] || 'k5'}">${icon(ASSET_ICON[a.type] || 'box', 19)}</div>
         <div class="asset-info">
-          <div class="asset-name">${escapeHtml(a.name)}</div>
+          <div class="asset-name">${escapeHtml(a.name)}${a.link === 'ledger' ? '<span class="asset-link-tag">가계부 연동</span>' : ''}</div>
           <div style="display:flex;gap:6px;align-items:center;margin-top:3px">
             <span class="purpose-tag" style="background:color-mix(in srgb, ${col} 14%, transparent);color:color-mix(in srgb, ${col} 65%, var(--c-text, var(--text)));border-color:transparent">${escapeHtml(a.purpose)}</span>
             <span style="font-size:11px;color:var(--text3)">${escapeHtml(typeInfo.label)}</span>
           </div>
+          ${a.link === 'ledger' ? '<div class="asset-link-note">가계부 잔고가 바뀌면 같이 바뀌어요</div>' : ''}
           ${a.memo ? `<div style="font-size:11px;color:var(--text3);margin-top:3px">${escapeHtml(a.memo)}</div>` : ''}
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
@@ -163,6 +167,8 @@ export function renderAssets() {
 
     ${_runwayHtml(assets)}
 
+    ${linked ? '' : _linkSuggestHtml()}
+
     <div class="card" style="margin-bottom:12px">
       <div class="card-title">자산 목록</div>
       ${assets.length === 0 ? `${emptyState({ icon: `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -171,6 +177,20 @@ export function renderAssets() {
     </div>
 
   `;
+}
+
+/** 가계부 잔고를 자산에 넣자는 카드 (아직 연결한 통장이 없을 때) */
+function _linkSuggestHtml() {
+  return `<div class="card asset-link-card">
+    <div class="alc-main">
+      <b>가계부 잔고를 자산에 넣을까요?</b>
+      <span>지금 가계부 잔고 <span class="bal-amt">${fmtShort(state.balance || 0)}</span>을 '가계부 통장'으로 넣으면, 기록할 때마다 자산 금액이 알아서 바뀌어요. 이미 적은 통장과 연결하면 그 통장 금액이 가계부 잔고로 바뀌어요.</span>
+    </div>
+    <div class="alc-acts">
+      <button type="button" class="alc-btn primary" data-asset-link="new">가계부 통장으로 넣기</button>
+      ${(state.assets || []).filter((a) => a.type === 'bank').slice(0, 3).map((a) => `<button type="button" class="alc-btn" data-asset-link="${escapeHtml(a.id)}">${escapeHtml(josa(a.name, '과', '와'))} 연결</button>`).join('')}
+    </div>
+  </div>`;
 }
 
 /** 마이너스 자산이 대출 탭의 대출과 같은 빚이면 두 번 빠진다. 단정하지 않고 알려만 준다 */
@@ -189,7 +209,8 @@ function _runwayHtml(assets) {
   let living = 0;
   try { const m = getSpendModel(); if (m.ok) living = Math.round(m.daily * 30.44); } catch { living = 0; }
   // 생활비 통장은 잔고와 같은 돈일 때가 많아 따로 더하지 않는다
-  const extra = liquidAssets((assets || []).filter((a) => a.purpose !== '생활비'));
+  // 가계부 통장은 잔고 그 자체라 두 번 세지 않는다
+  const extra = liquidAssets((assets || []).filter((a) => a.purpose !== '생활비' && a.link !== 'ledger'));
   const liquid = Math.max(0, state.balance || 0) + extra;
   const r = runway(liquid, fixed + living);
   if (!r) return '';

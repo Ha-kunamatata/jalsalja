@@ -184,3 +184,7 @@
 .lc-sum.none { background: var(--c-surface2); }
 .cd-btn.lc-go { border-color: transparent; background: var(--c-neg); color: #fff; }
 .cd-btn.lc-go:disabled { background: var(--c-surface2); color: var(--c-text3); cursor: default; }
+.lc-foot { display: grid; gap: 10px; }
+.lc-type { display: grid; gap: 6px; font-size: var(--fs-caption); color: var(--c-text2); }
+.lc-type b { color: var(--c-neg); font-weight: 800; }
+.lc-type input { text-align: center; font-weight: 700; }
