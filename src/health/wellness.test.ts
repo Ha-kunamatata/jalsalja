@@ -124,7 +124,8 @@ describe('음주, 카페인과 수면', () => {
     for (let i = 0; i < n; i++) {
       const d = D.add(t, -i);
       const x = f(i);
-      if (x.sleep != null) h.sleep[d] = x.sleep;
+      // 그날 마신 것은 다음 날 아침에 적는 그날 밤 수면과 짝이 된다
+      if (x.sleep != null) h.sleep[D.add(d, 1)] = x.sleep;
       const c: Record<string, number> = {};
       if (x.caffeine != null) c.caffeine = x.caffeine;
       if (x.alcohol != null) c.alcohol = x.alcohol;
@@ -133,7 +134,7 @@ describe('음주, 카페인과 수면', () => {
     return h;
   }
 
-  it('같은 날 짝지은 기록이 7일 미만이면 말하지 않는다', () => {
+  it('그날 밤 수면과 짝지은 기록이 7일 미만이면 말하지 않는다', () => {
     const h = withDays(6, (i) => ({ caffeine: i % 2 ? 2 : 0, sleep: i % 2 ? 6 : 8 }));
     expect(W.drinkSleepInsight(h, t)).toBeNull();
     // 카페인만 있고 수면이 없는 날은 짝이 아니다
@@ -146,12 +147,12 @@ describe('음주, 카페인과 수면', () => {
     const r = W.drinkSleepInsight(h, t)!;
     expect(r.n).toBe(8);
     expect(r.tone).toBe('warn');
-    expect(r.text).toBe('카페인을 마신 날은 평균 6시간, 안 마신 날은 7시간 30분 잤어요 (8일 기록)');
+    expect(r.text).toBe('카페인을 마신 날 밤엔 평균 6시간, 안 마신 날 밤엔 7시간 30분 잤어요 (8일 기록)');
   });
 
   it('차이가 작으면 비슷하다고 하고, 한쪽만 있으면 말하지 않는다', () => {
     const same = withDays(8, (i) => ({ alcohol: i % 2 ? 1 : 0, sleep: 7 }));
-    expect(W.drinkSleepInsight(same, t)!.text).toBe('술을 마신 날과 안 마신 날 수면 시간이 비슷해요 (8일 기록)');
+    expect(W.drinkSleepInsight(same, t)!.text).toBe('술을 마신 날과 안 마신 날 밤 수면 시간이 비슷해요 (8일 기록)');
     const oneSide = withDays(9, () => ({ caffeine: 1, sleep: 7 }));
     expect(W.drinkSleepInsight(oneSide, t)).toBeNull();
   });

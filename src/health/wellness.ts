@@ -188,8 +188,9 @@ export function drinkSleepInsight(h: HealthData, todayStr = D.today(), days = 90
   for (const [key, label] of [['caffeine', '카페인을'], ['alcohol', '술을']] as const) {
     const yes: number[] = [], no: number[] = [];
     for (const d of range) {
+      // 그날 마신 것은 그날 밤 잠에 영향을 준다. 수면은 일어난 날 기준으로 적으니 다음 날 수면과 견준다
       const v = h.condition?.[d]?.[key];
-      const s = h.sleep?.[d];
+      const s = h.sleep?.[D.add(d, 1)];
       if (v == null || s == null) continue;
       (v > 0 ? yes : no).push(s);
     }
@@ -199,8 +200,8 @@ export function drinkSleepInsight(h: HealthData, todayStr = D.today(), days = 90
     const an = no.reduce((a, b) => a + b, 0) / no.length;
     const gap = ay - an;
     const text = Math.abs(gap) < 0.25
-      ? `${label} 마신 날과 안 마신 날 수면 시간이 비슷해요 (${n}일 기록)`
-      : `${label} 마신 날은 평균 ${fmtHours(ay)}, 안 마신 날은 ${fmtHours(an)} 잤어요 (${n}일 기록)`;
+      ? `${label} 마신 날과 안 마신 날 밤 수면 시간이 비슷해요 (${n}일 기록)`
+      : `${label} 마신 날 밤엔 평균 ${fmtHours(ay)}, 안 마신 날 밤엔 ${fmtHours(an)} 잤어요 (${n}일 기록)`;
     cands.push({ text, tone: gap <= -0.25 ? 'warn' : undefined, n, gap: Math.abs(gap) });
   }
   if (!cands.length) return null;
