@@ -9,6 +9,8 @@ import { savingsCalc } from './savings';
 import { suggestPurpose, markChecked } from './assetHistory';
 import { INCOME_CATS, EXPENSE_CATS, LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES, LEDGER_CAT_COLORS } from './config';
 import { uid, today, dateKey, keyDate, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
+import { ledgerDateText } from './ledgerDateText';
+export { ledgerDateText };
 import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehold, leaveHousehold, getCurrentHouseholdCode } from './cloud';
 import { state, save, syncLedgerToBalance, syncCardAuto, cardPrepaidNow, DEFAULT_CARDS, normalizeTheme, THEMES, type ThemeName } from './state';
 import * as renderModule from './render';
@@ -688,6 +690,7 @@ export function openLedgerItemForm(dateStr, itemId) {
   if (delBtn) delBtn.hidden = !existing;
   const dateEl = document.getElementById('ledger-item-date') as HTMLInputElement | null;
   if (dateEl) dateEl.value = _ledgerItemDate;
+  refreshLedgerDateText();
   const moreBtn = document.getElementById('btn-ledger-item-more');
   if (moreBtn) moreBtn.hidden = !!existing;
   const oneBtn = document.getElementById('btn-ledger-oneline');
@@ -959,6 +962,13 @@ export function pickQuickCat(cat: string) {
 /** 날짜 칸을 바꾸면 그 날짜에 저장한다 */
 export function setLedgerItemDate(dk: string) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(dk)) _ledgerItemDate = dk;
+  refreshLedgerDateText();
+}
+/** 날짜 칸 글자: 오늘, 어제, 12월 3일 (수), 다른 해면 2025. 12. 3. */
+export function refreshLedgerDateText() {
+  const el = document.getElementById('bs-date-text');
+  const input = document.getElementById('ledger-item-date') as HTMLInputElement | null;
+  if (el && input) el.textContent = ledgerDateText(input.value);
 }
 
 /** 이체, 저축이면 '받는 통장'(수입 이체면 '꺼낸 통장')을 고르게 한다 */
@@ -2574,7 +2584,7 @@ export async function handleReceiptOCR(file) {
     // 날짜 자동 설정 (영수증에서 추출된 경우)
     if (result.date) {
       const dateEl = document.getElementById('ledger-item-date') as HTMLInputElement;
-      if (dateEl) dateEl.value = result.date;
+      if (dateEl) { dateEl.value = result.date; setLedgerItemDate(result.date); }
     }
     if (result.category) {
       for (const [grp, cats] of Object.entries(LEDGER_CATEGORIES)) {

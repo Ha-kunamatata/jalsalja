@@ -1414,6 +1414,17 @@ document.getElementById('btn-ledger-item-save')?.addEventListener('click', () =>
 });
 document.getElementById('btn-ledger-item-more')?.addEventListener('click', () => saveLedgerItem({ keepOpen: true }));
 document.getElementById('ledger-item-date')?.addEventListener('change', (e) => setLedgerItemDate((e.target as HTMLInputElement).value));
+// 날짜 칸 어디를 눌러도 달력이 뜨게 (입력 칸은 칸 전체를 덮는 투명한 층)
+document.querySelector('.bs-date-row')?.addEventListener('click', (e) => {
+  const input = document.getElementById('ledger-item-date') as HTMLInputElement | null;
+  if (!input || e.target === input) return;
+  e.preventDefault();
+  try { input.showPicker(); } catch { input.focus(); }
+});
+document.getElementById('ledger-item-date')?.addEventListener('click', (e) => {
+  // 마우스로는 날짜 글자를 눌러도 달력이 안 뜨는 브라우저가 있다
+  if (matchMedia('(pointer: fine)').matches) { try { (e.currentTarget as HTMLInputElement).showPicker(); } catch { /* 지원 안 함 */ } }
+});
 document.getElementById('bs-quick-cats')?.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest('button') as HTMLElement | null;
   if (!b) return;

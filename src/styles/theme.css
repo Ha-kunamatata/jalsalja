@@ -1924,3 +1924,95 @@ body[data-theme] .event-tag { white-space: normal; word-break: keep-all; overflo
 /* 가계부 월별 요약, 이번 달 소비 속도: 금액이 '277.7만/원'처럼 쪼개지지 않게 칸 폭에 맞춰 줄인다 */
 .pace-grid > div { container-type: inline-size; min-width: 0; }
 .pace-v { font-size: min(var(--fs-body-lg), 19cqi); white-space: nowrap; }
+
+/* ══ 가계부 입력 창: 어떤 화면에서도 한눈에 (접은 폴더블, 펼친 세로, 펼친 가로, 태블릿) ══
+   - 금액 아래 빈 줄 없음: 읽기 글자(1,150만 원)는 금액 옆에 붙이고, 자리가 없을 때만 아랫줄로
+   - 분류, 결제수단, 날짜는 한 줄 세 칸, 내용은 그 아래 한 줄 (줄 네 개가 두 줄로)
+   - 가로로 넓고 낮은 화면에서는 왼쪽에 내용, 오른쪽에 숫자 패드 */
+.bs-amount-main { flex-wrap: wrap; row-gap: 2px; }
+.bs-amount-words { min-height: 0; margin: 0 0 0 8px; align-self: baseline; white-space: nowrap; }
+.bs-amount-words:empty { display: none; }
+body[data-theme] .bs-amount-underline { margin-top: 10px; }
+
+body[data-theme] .bs-entry-panel > .bs-info-rows {
+  display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px;
+  padding: 10px 16px 12px; border-bottom: 1px solid var(--c-line);
+}
+body[data-theme] .bs-info-rows > .bs-info-row { border: 0; border-radius: 12px; background: var(--c-surface2); min-width: 0; }
+body[data-theme] .bs-info-rows > .bs-info-row:active { background: var(--c-surface3); }
+/* 세 칸: 분류, 결제수단, 날짜 */
+body[data-theme] .bs-info-rows > :is(#btn-open-cat-sheet, #btn-open-payment-sheet, .bs-date-row) {
+  position: relative; order: 0; flex: 1 1 4.5rem; width: auto; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px;
+  min-height: 58px; padding: 8px 12px;
+}
+body[data-theme] .bs-info-rows > :is(#btn-open-cat-sheet, #btn-open-payment-sheet, .bs-date-row) .bs-info-label { min-width: 0; font-size: var(--fs-caption); }
+body[data-theme] .bs-info-rows > :is(#btn-open-cat-sheet, #btn-open-payment-sheet, .bs-date-row) .bs-info-val {
+  display: flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; overflow: hidden; white-space: nowrap;
+}
+body[data-theme] .bs-info-rows .bs-info-val > span:not(.bs-cat-auto) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body[data-theme] .bs-info-rows .bs-info-val > #bs-cat-icon { flex: none; overflow: visible; }
+body[data-theme] .bs-info-rows .bs-info-val > #bs-cat-icon svg { width: 16px; height: 16px; }
+body[data-theme] .bs-info-rows .bs-info-arrow { display: none; }
+body[data-theme] .bs-info-rows .bs-cat-auto { flex: none; }
+/* 날짜: 글자는 '오늘', '12월 3일 (수)'로 보여 주고, 투명한 날짜 입력이 칸 전체를 덮어 어디를 눌러도 달력이 뜬다 */
+body[data-theme] .bs-info-rows .bs-date-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; min-height: 0; }
+body[data-theme] .bs-date-row:focus-within { outline: 2px solid var(--c-accent); outline-offset: 1px; }
+/* 내용, 받는 통장: 한 줄 전체 */
+body[data-theme] .bs-info-rows > .bs-memo-row { order: 1; flex: 1 1 100%; padding: 10px 14px; flex-wrap: wrap; }
+body[data-theme] .bs-info-rows > #bs-peer-row { order: 2; flex: 1 1 100%; padding: 10px 14px; }
+body[data-theme] .bs-info-rows > .bs-memo-row .bs-info-label { min-width: 0; }
+body[data-theme] .bs-memo-input { font-size: var(--fs-body); }
+
+
+/* 넓은 화면(펼친 폴더블, 태블릿): 화면 가운데 창. 아래에 띄워 두던 여백 때문에 위가 잘리던 문제 */
+@media (min-width: 640px) {
+  #ledger-item-sheet { align-items: center; padding: 12px; }
+  body[data-theme] .bs-entry-panel { margin: 0; max-height: calc(100dvh - 24px); }
+}
+/* 가로로 넓고 낮은 화면: 두 칸 (왼쪽 입력, 오른쪽 숫자 패드) */
+@media (min-width: 700px) and (orientation: landscape) and (max-height: 900px) {
+  body[data-theme] .bs-entry-panel {
+    width: min(96vw, 940px); display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "top pad" "amt pad" "chips pad" "info pad" "save pad";
+  }
+  body[data-theme] .bs-entry-panel > .sheet-handle { display: none; }
+  body[data-theme] .bs-entry-panel > .bs-top-bar { grid-area: top; }
+  body[data-theme] .bs-entry-panel > .bs-amount-display { grid-area: amt; }
+  body[data-theme] .bs-entry-panel > .bs-quick-cats { grid-area: chips; }
+  body[data-theme] .bs-entry-panel > .bs-info-rows { grid-area: info; align-content: start; border-bottom: 0; }
+  body[data-theme] .bs-entry-panel > .bs-confirm-wrap { grid-area: save; padding-bottom: 14px; }
+  body[data-theme] .bs-entry-panel > .bs-numpad { grid-area: pad; grid-auto-rows: 1fr; border-top: 0; border-left: 1px solid var(--c-line); }
+  body[data-theme] .bs-entry-panel > .bs-numpad .bs-key { min-height: 0; }
+  body[data-theme] .bs-entry-panel > :not(.bs-numpad):not(.sheet-handle):not(.bs-top-bar):not(.bs-amount-display):not(.bs-quick-cats):not(.bs-info-rows):not(.bs-confirm-wrap) { grid-column: 1; }
+}
+
+/* ── 펼친 폴더블, 태블릿(640~1099px): 읽기 좋은 폭 한 줄로 가운데 ──
+   자금 탭만 화면 끝까지 늘어나서 그래프 글씨가 커지고 줄이 길어지던 것을,
+   성장과 건강처럼 720px 단으로 맞추고 탑바 탭과 + 버튼도 그 단에 붙인다 */
+@media (min-width: 640px) and (max-width: 1099px) {
+  body[data-theme] .page { max-width: 720px; }
+  body[data-theme] #topbar {
+    padding-left: max(14px, calc((100vw - 720px) / 2 + 14px));
+    padding-right: max(14px, calc((100vw - 720px) / 2 + 14px));
+  }
+  #fab-speed-dial { right: max(18px, calc((100vw - 720px) / 2 + 18px)); }
+  .main-nav { padding-left: max(6px, calc((100vw - 720px) / 2)); padding-right: max(6px, calc((100vw - 720px) / 2)); }
+}
+#report-net-chart svg { max-width: 520px; margin: 0 auto; }
+
+/* ── 가로로 눕힌 폴더블, 태블릿: 아래에서 올라오는 창은 높이가 모자라서
+   위가 잘리거나 한 줄만 보였다 → 화면 가운데 뜨는 대화상자로 */
+@media (min-width: 700px) and (orientation: landscape) and (max-height: 900px) {
+  body[data-theme] .sheet-overlay:not(.ai-fullscreen) { align-items: center; padding: 12px; }
+  body[data-theme] .sheet-overlay > .sheet-panel,
+  body[data-theme] .sheet-overlay > .bs-day-panel {
+    margin: 0; border-radius: 24px; max-height: calc(100dvh - 24px);
+  }
+}
+/* 접은 폴더블 바깥 화면처럼 좁을 때는 분류 칸의 아이콘을 빼서 이름이 잘리지 않게 */
+#btn-open-cat-sheet { container-type: inline-size; }
+@container (max-width: 7.5rem) {
+  #btn-open-cat-sheet #bs-cat-icon { display: none; }
+}
