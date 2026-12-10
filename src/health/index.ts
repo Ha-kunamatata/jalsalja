@@ -8,7 +8,11 @@ import * as D from './date';
 import * as A from './analytics';
 import * as L from './lifts';
 import * as T from './training';
-import { normalizeHealth, normalizeRoutine, emptyHealth, uid as newId, cleanMove, isMuscleGroup, LIFT_LIMITS, ROUTINE_LIMITS, type LiftSet } from './model';
+import * as W from './wellness';
+import {
+  normalizeHealth, normalizeRoutine, emptyHealth, uid as newId, cleanMove, cleanTime, isMuscleGroup,
+  LIFT_LIMITS, ROUTINE_LIMITS, CARDIO_LIMITS, COND_LIMITS, PAIN_TAGS, SUPP_LIMITS, SUPP_TIMES, type LiftSet, type PainTag,
+} from './model';
 import { getHealth, commitHealth, replaceHealth, startHealthSession, stopHealthSession, getSyncState } from './store';
 import { weightChart, completionChart, liftChart, volumeChart, type Bar } from './charts';
 import * as V from './view';
@@ -619,6 +623,80 @@ function onClick(e: Event) {
       else commit();
       break;
     }
+    case 'sleep-q': {
+      const v = Number(t.dataset.v);
+      if (!(v >= 1 && v <= 5)) break;
+      const sd = (data.sleepDetail[ui.date] ||= {});
+      if (sd.quality === v) delete sd.quality; else sd.quality = v;
+      if (!Object.keys(sd).length) delete data.sleepDetail[ui.date];
+      vibrate(6);
+      commit();
+      break;
+    }
+    case 'cond-step': {
+      const f = t.dataset.f === 'alcohol' ? 'alcohol' : 'caffeine';
+      const c = (data.condition[ui.date] ||= {});
+      const cur = c[f];
+      const n = Number(t.dataset.n);
+      // 기록 전에 빼기를 누르면 '안 마심'(0), 0에서 한 번 더 빼면 기록을 지운다
+      if (cur == null) c[f] = n < 0 ? 0 : 1;
+      else if (cur === 0 && n < 0) delete c[f];
+      else c[f] = Math.max(0, Math.min(COND_LIMITS[f], cur + n));
+      if (!Object.keys(c).length) delete data.condition[ui.date];
+      vibrate(6);
+      commit();
+      break;
+    }
+    case 'pain': {
+      const v = t.dataset.v as PainTag;
+      if (!PAIN_TAGS.includes(v)) break;
+      const c = (data.condition[ui.date] ||= {});
+      const set = new Set(c.pain || []);
+      if (set.has(v)) set.delete(v); else set.add(v);
+      const pain = PAIN_TAGS.filter((x) => set.has(x));
+      if (pain.length) c.pain = pain; else delete c.pain;
+      if (!Object.keys(c).length) delete data.condition[ui.date];
+      vibrate(6);
+      commit();
+      break;
+    }
+    case 'supp-toggle': {
+      const id = t.dataset.id || '';
+      if (!data.supplements.some((x) => x.id === id)) break;
+      const before = W.suppFor(data, ui.date).filter((x) => W.suppTaken(data, ui.date, x.id)).length;
+      const list = new Set(data.suppLog[ui.date] || []);
+      if (list.has(id)) list.delete(id); else list.add(id);
+      if (list.size) data.suppLog[ui.date] = [...list]; else delete data.suppLog[ui.date];
+      const due = W.suppFor(data, ui.date);
+      const after = due.filter((x) => W.suppTaken(data, ui.date, x.id)).length;
+      vibrate(8);
+      if (after === due.length && before < after) commit('영양제와 약을 모두 챙겼어요', { tone: 'good' });
+      else commit();
+      break;
+    }
+    case 'supp-del': {
+      const s = data.supplements.find((x) => x.id === t.dataset.id);
+      if (!s) break;
+      undoable(() => {
+        const used = Object.values(data.suppLog).some((ids) => ids.includes(s.id));
+        // 오늘 이미 챙겼으면 오늘 체크는 남기고 내일부터 뺀다
+        if (used) s.archivedOn = data.suppLog[D.today()]?.includes(s.id) ? D.add(D.today(), 1) : D.today();
+        else data.supplements = data.supplements.filter((x) => x.id !== s.id);
+      }, `'${s.name}' 항목을 목록에서 뺐어요`);
+      break;
+    }
+    case 'cardio-del': {
+      const date = ui.date;
+      const list = data.cardio[date] || [];
+      const i = list.findIndex((x) => x.id === t.dataset.id);
+      if (i < 0) break;
+      const e = list[i];
+      undoable(() => {
+        list.splice(i, 1);
+        if (!list.length) delete data.cardio[date];
+      }, `${e.type} ${W.fmtMin(e.min)} 기록을 삭제했어요`);
+      break;
+    }
     case 'mood': {
       const v = Number(t.dataset.v);
       const j = (data.journal[ui.date] ||= {});
@@ -822,7 +900,7 @@ function onClick(e: Event) {
     case 'reset':
       void confirmDialog({
         title: '건강 기록을 모두 지울까요?',
-        body: '체중, 운동, 물, 수면, 컨디션 기록과 목표가 지워져요. 자금 데이터는 그대로예요.',
+        body: '체중, 운동, 물, 수면, 컨디션, 영양제 기록과 목표가 지워져요. 자금 데이터는 그대로예요.',
         ok: '모두 지우기', danger: true,
       }).then((ok) => { if (ok) undoable(() => { replaceHealth(emptyHealth()); }, '건강 데이터를 모두 삭제했어요'); });
       break;
@@ -984,6 +1062,54 @@ function onSubmit(e: Event) {
         commit();
       }
       focusLiftForm();
+      break;
+    }
+    case 'sleep-time': {
+      const bedRaw = String(fd.get('bed') || ''), wakeRaw = String(fd.get('wake') || '');
+      const bed = cleanTime(bedRaw), wake = cleanTime(wakeRaw);
+      if ((bedRaw && !bed) || (wakeRaw && !wake)) return toast('시각을 다시 확인해 주세요');
+      const date = ui.date;
+      const sd = { ...(data.sleepDetail[date] || {}) };
+      if (bed) sd.bed = bed; else delete sd.bed;
+      if (wake) sd.wake = wake; else delete sd.wake;
+      let msg = bed || wake ? '잠든 시각을 저장했어요' : '시각을 지웠어요';
+      if (bed && wake) {
+        const hours = W.sleepHoursFromTimes(bed, wake);
+        if (hours == null || hours > 16) return toast('잠든 시각과 일어난 시각을 다시 확인해 주세요');
+        data.sleep[date] = hours;
+        msg = `${A.fmtHours(hours)} 잤어요`;
+      }
+      if (Object.keys(sd).length) data.sleepDetail[date] = sd; else delete data.sleepDetail[date];
+      (document.activeElement as HTMLElement | null)?.blur();
+      vibrate();
+      commit(msg);
+      break;
+    }
+    case 'supp': {
+      const name = String(fd.get('name') || '').replace(/\s+/g, ' ').trim().slice(0, SUPP_LIMITS.name);
+      const time = String(fd.get('time') || '');
+      if (!name) return toast('이름을 입력해 주세요');
+      const active = data.supplements.filter((x) => !x.archivedOn);
+      if (active.length >= SUPP_LIMITS.items) return toast(`${SUPP_LIMITS.items}개까지 넣을 수 있어요`);
+      if (active.some((x) => x.name === name && (x.time || '') === time)) return toast('이미 있는 항목이에요');
+      data.supplements.push({
+        id: newId(), name, createdOn: D.today(), archivedOn: null,
+        ...((SUPP_TIMES as readonly string[]).includes(time) ? { time } : {}),
+      });
+      commit(`'${name}' 항목을 추가했어요`);
+      break;
+    }
+    case 'cardio': {
+      const r = W.makeCardio({ type: fd.get('type'), min: fd.get('min'), km: fd.get('km') }, newId());
+      if ('error' in r) return toast(r.error);
+      const date = ui.date;
+      const list = (data.cardio[date] ||= []);
+      if (list.length >= CARDIO_LIMITS.perDay) return toast('하루에 기록할 수 있는 유산소가 꽉 찼어요');
+      list.push(r.entry);
+      (document.activeElement as HTMLElement | null)?.blur();
+      vibrate();
+      const rate = W.cardioRate(r.entry);
+      commit(`${r.entry.type} ${W.fmtMin(r.entry.min)}을 기록했어요${rate ? ` (${rate})` : ''}`);
       break;
     }
     case 'routine': {

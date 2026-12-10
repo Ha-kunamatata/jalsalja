@@ -201,6 +201,11 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
     ],
     moveGroups: {},
     liftRest: {},
+    sleepDetail: {},
+    supplements: [],
+    suppLog: {},
+    cardio: {},
+    condition: {},
     prefs: { onboardingDismissed: true, seenBadges: [] },
   };
   // 이미 받은 배지는 본 것으로 (둘러보다 처음 기록할 때 배지 알림이 몰려 나오지 않게)

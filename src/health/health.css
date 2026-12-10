@@ -908,3 +908,35 @@ body[data-theme="dark"] .hl-rest.done .ic, body[data-theme="dark"] .hl-rest.done
 }
 .hl-disclaimer { margin: 4px 4px 0; font-size: var(--fs-caption); color: var(--text3); line-height: 1.5; }
 @media (max-width: 360px) { .hl-rest-in .tx small { white-space: normal; } #page-health input::placeholder { font-size: .92em; } }
+
+/* ── 수면 상세 ── */
+:is(#page-health, #page-growth) input[type="time"] {
+  width: 100%; min-height: 46px; padding: 10px 12px; font: inherit; font-size: var(--fs-body); color: var(--text);
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg3); min-width: 0;
+}
+.hl-sleep-time { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; align-items: end; }
+.hl-sleep-time label { display: grid; gap: 4px; font-size: var(--fs-caption); font-weight: 700; color: var(--text2); min-width: 0; }
+.hl-sleep-time .hl-btn { grid-column: 1 / -1; }
+.hl-sleep-detail .hl-hint { margin-top: 8px; }
+.hl-sq-label { margin-top: 12px; font-size: var(--fs-caption); font-weight: 700; color: var(--text2); }
+.hl-sleep-quick.hl-sq { margin-top: 6px; }
+#page-health .hl-sleep-quick.hl-sq button { min-height: 44px; white-space: normal; line-height: 1.2; font-size: var(--fs-caption); word-break: keep-all; }
+
+/* ── 컨디션: 음주, 카페인, 불편한 곳 ── */
+.hl-cond { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; display: grid; gap: 8px; }
+.hl-cond-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hl-cond-row .l { font-size: var(--fs-body-sm); font-weight: 700; color: var(--text2); }
+.hl-cond .hl-stepper > button { width: 44px; height: 44px; }
+.hl-cond .hl-stepper .val { min-width: 64px; }
+.hl-cond .hl-stepper .val b { font-weight: 800; font-variant-numeric: tabular-nums; font-size: var(--fs-body-sm); }
+.hl-cond .hl-chips-wrap { margin: 4px 0 0; }
+.hl-cond .hl-chip { padding: 6px 14px; }
+
+/* ── 영양제와 약, 유산소 ── */
+.hl-supp.complete { border-color: color-mix(in srgb, var(--hl-good) 45%, var(--border)); }
+.hl-supp .hl-head .hl-habit { margin-left: 0; }
+.hl-supp-rows { margin-top: 8px; }
+.hl-supp-form, .hl-cardio-form { margin-top: 12px; }
+.hl-supp-form .hl-btn, .hl-cardio-form .hl-btn { justify-self: start; }
+.hl-form .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 380px) { .hl-form .three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hl-form .three label:first-child { grid-column: 1 / -1; } }
