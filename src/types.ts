@@ -55,6 +55,8 @@ export interface Card {
   payDay: number; // 결제일 (매월 며칠)
   color?: string;
   type?: 'credit' | 'debit'; // 신용카드 | 체크카드
+  /** 혜택 받으려고 한 달에 써야 하는 돈 (전월 실적 조건, 없으면 0) */
+  perfGoal?: number;
 }
 
 /** 자산 항목 */

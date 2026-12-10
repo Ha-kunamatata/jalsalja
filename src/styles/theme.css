@@ -1179,6 +1179,15 @@ body[data-theme] .ar-open { width: 100%; margin-top: 10px; min-height: 46px; fon
 .rw-scale span:last-child { transform: none; }
 .bs-day-note { margin: 8px 2px 0; font-size: var(--fs-caption); line-height: 1.5; color: var(--c-text3); }
 
+/* 카드 실적 */
+.card-perf { margin-top: 8px; }
+.cp-top { display: flex; justify-content: space-between; font-size: var(--fs-micro); color: var(--c-text3); }
+.cp-top b { color: var(--c-text2); font-variant-numeric: tabular-nums; }
+.cp-bar { position: relative; height: 5px; border-radius: 99px; background: var(--c-surface2); margin-top: 4px; overflow: hidden; }
+.cp-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--c-accent); }
+.card-perf.done .cp-bar i { background: var(--c-pos); }
+.cp-msg { margin-top: 3px; font-size: var(--fs-micro); color: var(--c-text3); }
+
 /* 통장 쪼개기 */
 .split-card { margin-bottom: 12px; }
 .sp-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }

@@ -2025,6 +2025,7 @@ export function openCardForm(id) {
   (document.getElementById('cf-type') as HTMLSelectElement).value = card?.type || 'debit';
   document.getElementById('cf-color').value = card?.color || 'var(--c-accent)';
   document.getElementById('cf-payday').value = card?.payDay || 1;
+  (document.getElementById('cf-perf') as HTMLInputElement).value = card?.perfGoal ? String(card.perfGoal) : '';
   openSheet('card-form-overlay');
 }
 
@@ -2038,6 +2039,7 @@ export function saveCard() {
   const type   = ((document.getElementById('cf-type') as HTMLSelectElement)?.value || 'debit') as 'credit' | 'debit';
   const color  = document.getElementById('cf-color').value;
   const payDay = parseInt(document.getElementById('cf-payday').value, 10) || 1;
+  const perfGoal = Math.max(0, parseInt(String((document.getElementById('cf-perf') as HTMLInputElement)?.value || '').replace(/[^0-9]/g, ''), 10) || 0);
 
   if (!name) { toast('카드 이름을 적어 주세요'); return; }
   if (payDay < 1 || payDay > 31) { toast('결제일은 1일에서 31일 사이로 적어 주세요'); return; }
@@ -2049,10 +2051,10 @@ export function saveCard() {
   if (_editCardId) {
     const idx = state.cards.findIndex(c => c.id === _editCardId);
     if (idx >= 0) {
-      state.cards[idx] = { ...state.cards[idx], name, type, color, payDay };
+      state.cards[idx] = { ...state.cards[idx], name, type, color, payDay, perfGoal };
     }
   } else {
-    state.cards.push({ id: uid(), name, type, color, payDay });
+    state.cards.push({ id: uid(), name, type, color, payDay, perfGoal });
   }
 
   save();

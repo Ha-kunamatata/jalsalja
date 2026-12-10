@@ -8,6 +8,7 @@ import { today, yyyymm, p2, fmtFull, fmtShort, fmtSigned, escapeHtml } from '../
 import { subsSummaryCard } from './subsSheet';
 import { state } from '../state';
 import { getCards } from '../forecast';
+import { cardPerf } from '../cardPerf';
 import { emptyState } from '../emptyState';
 
 let _entryFilter = '전체';
@@ -177,6 +178,7 @@ export function renderCardDefs() {
       <div style="flex:1">
         <div style="font-size:var(--fs-label);font-weight:700;color:var(--text)">${escapeHtml(card.name)}</div>
         <div style="font-size:11px;color:var(--text3)">매월 ${card.payDay}일 결제</div>
+        ${_perfHtml(card)}
       </div>
       <button class="icon-btn edit card-def-edit-btn" data-id="${escapeHtml(card.id)}" title="수정">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4z"/></svg>
@@ -186,6 +188,22 @@ export function renderCardDefs() {
       </button>
     </div>
   `).join('');
+}
+
+/** 카드 실적 막대: 이번 달 이 카드로 쓴 돈 / 실적 조건 */
+function _perfHtml(card) {
+  const p = cardPerf(card, state.entries, state.ledgerData, today());
+  if (!p) return '';
+  const msg = p.done
+    ? '이번 달 실적을 채웠어요'
+    : p.pace >= p.goal
+      ? `${fmtShort(p.left)} 더 쓰면 채워요. 지금 속도면 채울 것 같아요`
+      : `${fmtShort(p.left)} 더 써야 해요. ${p.daysLeft}일 남았어요`;
+  return `<div class="card-perf${p.done ? ' done' : ''}">
+      <div class="cp-top"><span>이번 달 실적</span><b>${fmtShort(p.spent)} / ${fmtShort(p.goal)}</b></div>
+      <div class="cp-bar"><i style="width:${p.pct}%"></i></div>
+      <div class="cp-msg">${msg}</div>
+    </div>`;
 }
 
 export function renderCardMonths() {
