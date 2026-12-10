@@ -929,7 +929,7 @@ if (!isDemo()) initAuth(
     maybeStartFirstRun(() => renderAll());
 
     document.getElementById('setting-danger').value = state.dangerLine;
-    document.getElementById('danger-line-input').value = state.dangerLine;
+    document.getElementById('danger-line-input').value = state.dangerLine ? state.dangerLine.toLocaleString('ko-KR') : '';
 
     applyTheme();
     // 이미 저장 데이터로 그려 둔 화면과 같으면 다시 그리지 않는다 (화면이 흔들리지 않게)

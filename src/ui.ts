@@ -8,7 +8,7 @@ import { cardPerf } from './cardPerf';
 import { savingsCalc } from './savings';
 import { suggestPurpose, markChecked } from './assetHistory';
 import { INCOME_CATS, EXPENSE_CATS, LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES, LEDGER_CAT_COLORS } from './config';
-import { uid, today, dateKey, keyDate, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
+import { parseAmountInput, formatAmountInput, uid, today, dateKey, keyDate, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
 import { ledgerDateText } from './ledgerDateText';
 export { ledgerDateText };
 import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehold, leaveHousehold, getCurrentHouseholdCode } from './cloud';
@@ -20,7 +20,7 @@ import { setMonthBudget, getMonthBudget, getMonthActual } from './budget';
 import { computeStreak } from './streak';
 import { markForecastSeen } from './onboard';
 import { exitAltSpace } from './space';
-import { openSettings } from './settingsPage';
+import { openSettings, paintDangerInput } from './settingsPage';
 import { icon, catIcon, subIcon, groupIcon } from './money/icons';
 import { classify, learnHistory, merchantKey } from './bankImport';
 import { removeWhere, restoreRemoved } from './listUndo';
@@ -299,10 +299,17 @@ export function confirmSignOut() {
 
 // ── 위험선 ─────────────────────────────────────────────
 export function onDangerLineChange() {
-  state.dangerLine = Number(document.getElementById('danger-line-input')?.value) || 0;
-
-  const settingDanger = document.getElementById('setting-danger');
-  if (settingDanger) settingDanger.value = state.dangerLine;
+  const input = document.getElementById('danger-line-input') as HTMLInputElement | null;
+  const n = parseAmountInput(input?.value || '');
+  state.dangerLine = n;
+  // 적는 동안에도 설정 화면처럼 쉼표를 넣되, 커서가 끝으로 튀지 않게 끝에서부터의 거리를 지킨다
+  if (input) {
+    const fromEnd = input.value.length - (input.selectionStart ?? input.value.length);
+    input.value = input.value.trim() === '' ? '' : formatAmountInput(n);
+    const pos = Math.max(0, input.value.length - fromEnd);
+    try { input.setSelectionRange(pos, pos); } catch { /* 일부 브라우저 */ }
+  }
+  paintDangerInput(n);
 
   save();
   renderModule.renderHome();
@@ -317,7 +324,7 @@ export function saveSetting(key, val) {
     state.dangerLine = Number(val) || 0;
 
     const dangerInput = document.getElementById('danger-line-input');
-    if (dangerInput) dangerInput.value = state.dangerLine;
+    if (dangerInput) dangerInput.value = state.dangerLine ? state.dangerLine.toLocaleString('ko-KR') : '';
 
     save();
     renderModule.renderHome();
@@ -1582,7 +1589,7 @@ export function initGeminiKeyUI() {
   if (!hasGeminiKey()) {
     const content = document.getElementById('ai-insight-content');
     if (content) {
-      content.innerHTML = `AI 인사이트를 사용하려면 설정 탭에서 Gemini API 키를 입력하세요. (무료) <button class="btn btn-ghost" data-nav="settings" style="font-size:11px;padding:3px 8px;margin-left:4px"><div class="ripple-container"></div>설정으로 →</button>`;
+      content.innerHTML = `AI 인사이트를 사용하려면 설정 탭에서 Gemini API 키를 입력하세요. (무료) <button class="btn btn-ghost" data-nav="settings" style="font-size:var(--fs-micro);padding:3px 8px;margin-left:4px"><div class="ripple-container"></div>설정으로 →</button>`;
     }
   }
 }
@@ -1613,7 +1620,7 @@ export function saveGeminiKey() {
   } else {
     const content = document.getElementById('ai-insight-content');
     if (content) {
-      content.innerHTML = `AI 인사이트를 사용하려면 설정 탭에서 Gemini API 키를 입력하세요. (무료) <button class="btn btn-ghost" data-nav="settings" style="font-size:11px;padding:3px 8px;margin-left:4px"><div class="ripple-container"></div>설정으로 →</button>`;
+      content.innerHTML = `AI 인사이트를 사용하려면 설정 탭에서 Gemini API 키를 입력하세요. (무료) <button class="btn btn-ghost" data-nav="settings" style="font-size:var(--fs-micro);padding:3px 8px;margin-left:4px"><div class="ripple-container"></div>설정으로 →</button>`;
     }
   }
 }
@@ -1693,8 +1700,8 @@ export async function runLedgerAIAnalysis() {
       <div style="text-align:center;padding:32px 20px">
         <div style="display:flex;justify-content:center;color:var(--c-accent-text,var(--accent2));margin-bottom:14px">${icon('key', 32)}</div>
         <div style="font-size:var(--fs-body-lg);font-weight:800;color:var(--text);margin-bottom:8px">API 키가 필요해요</div>
-        <div style="font-size:13px;color:var(--text2);line-height:1.7;margin-bottom:20px">Google AI Studio에서 무료로 Gemini API 키를<br>발급받고 설정에서 입력하면 AI 분석을 사용할 수 있어요.</div>
-        <button class="btn btn-primary" id="btn-goto-settings-from-ai" style="font-size:13px;padding:10px 22px"><div class="ripple-container"></div>설정에서 키 입력하기</button>
+        <div style="font-size:var(--fs-label);color:var(--text2);line-height:1.7;margin-bottom:20px">Google AI Studio에서 무료로 Gemini API 키를<br>발급받고 설정에서 입력하면 AI 분석을 사용할 수 있어요.</div>
+        <button class="btn btn-primary" id="btn-goto-settings-from-ai" style="font-size:var(--fs-label);padding:10px 22px"><div class="ripple-container"></div>설정에서 키 입력하기</button>
       </div>`;
     document.getElementById('btn-goto-settings-from-ai')?.addEventListener('click', () => {
       closeSheet('ai-analysis-sheet');
@@ -1746,7 +1753,7 @@ export function openAIChat() {
   if (!hasGeminiKey()) {
     const container = document.getElementById('ai-chat-messages');
     if (container) {
-      container.innerHTML = `<div style="text-align:center;padding:20px;font-size:13px;color:var(--text2);line-height:1.8">AI 채팅을 사용하려면 설정 탭에서 Gemini API 키를 입력하세요. (무료)<br><br><button class="btn btn-ghost" id="btn-goto-settings-from-chat" style="font-size:12px;padding:6px 14px"><div class="ripple-container"></div>설정으로 →</button></div>`;
+      container.innerHTML = `<div style="text-align:center;padding:20px;font-size:var(--fs-label);color:var(--text2);line-height:1.8">AI 채팅을 사용하려면 설정 탭에서 Gemini API 키를 입력하세요. (무료)<br><br><button class="btn btn-ghost" id="btn-goto-settings-from-chat" style="font-size:var(--fs-caption);padding:6px 14px"><div class="ripple-container"></div>설정으로 →</button></div>`;
       document.getElementById('btn-goto-settings-from-chat')?.addEventListener('click', () => {
         closeSheet('ai-chat-sheet');
         navigate('settings');
@@ -1766,7 +1773,7 @@ function _renderChatMessages() {
       <div class="ai-chat-empty">
         <div style="display:flex;justify-content:center;color:var(--c-accent-text,var(--accent2));margin-bottom:10px">${icon('sparkle', 30)}</div>
         <div style="font-size:var(--fs-body-sm);font-weight:700;color:var(--text);margin-bottom:6px">AI 재무 도우미</div>
-        <div style="font-size:12px;color:var(--text3);line-height:1.7">재무 관련 궁금한 점을 물어보세요.<br>지출 패턴, 저축 방법, 예산 조언 등<br>무엇이든 도와 드려요</div>
+        <div style="font-size:var(--fs-caption);color:var(--text3);line-height:1.7">재무 관련 궁금한 점을 물어보세요.<br>지출 패턴, 저축 방법, 예산 조언 등<br>무엇이든 도와 드려요</div>
       </div>`;
     return;
   }
@@ -2477,9 +2484,9 @@ export function renderLedgerTemplates() {
   row.style.display = '';
   chips.innerHTML = templates.map(t => `
     <button class="template-chip" data-tpl-id="${escapeHtml(t.id)}" title="${escapeHtml(t.memo || t.category)}">
-      <span style="font-size:10px;color:var(--text3)">${escapeHtml(t.category)}</span>
+      <span style="font-size:.625rem;color:var(--text3)">${escapeHtml(t.category)}</span>
       <span style="font-size:var(--fs-caption);font-weight:700;font-family:var(--mono)">${fmtShort(t.amount)}</span>
-      ${t.memo ? `<span style="font-size:10px;color:var(--text2);max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(t.memo)}</span>` : ''}
+      ${t.memo ? `<span style="font-size:.625rem;color:var(--text2);max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(t.memo)}</span>` : ''}
     </button>
   `).join('');
 }

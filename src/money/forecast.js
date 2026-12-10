@@ -46,7 +46,7 @@ export function setForecastFilter(filter, btn) {
 export function renderForecast() {
   // 위험 기준선 입력칸을 항상 저장된 값과 맞춘다 (입력 중이면 건드리지 않음)
   const dl = document.getElementById('danger-line-input');
-  if (dl && document.activeElement !== dl) dl.value = state.dangerLine || '';
+  if (dl && document.activeElement !== dl) dl.value = state.dangerLine ? state.dangerLine.toLocaleString('ko-KR') : '';
   renderOutlook();
   renderForecastChart();
   renderAccuracy();
@@ -110,7 +110,7 @@ function renderOutlook() {
   tiles.push(`<div class="fco-tile${o.need > 0 ? ' neg' : ''}">
     <span>${o.need > 0 ? '안전하려면' : '가장 낮은 날'}</span>
     <b>${o.need > 0 ? '+' + fmtShort(o.need) : _bal(Math.max(0, o.low.mid))}</b>
-    <em>${o.need > 0 ? '더 있거나 덜 써야 해요' : `${o.low.date.getMonth() + 1}/${o.low.date.getDate()}${o.low.bad != null ? `, 나쁘면 ${_bal(o.low.bad)}` : ''}`}</em>
+    <em>${o.need > 0 ? '더 있거나 덜 써야 해요' : `${o.low.date.getMonth() + 1}월 ${o.low.date.getDate()}일${o.low.bad != null ? `<br>나쁘면 ${_bal(o.low.bad)}` : ''}`}</em>
   </div>`);
 
   const drivers = o.level !== 'ok' && o.drivers.length
@@ -288,9 +288,13 @@ export function renderForecastChart() {
   const areaPath = `${linePath} L ${(pL + cW).toFixed(1)},${bottomY} L ${pL.toFixed(1)},${bottomY} Z`;
 
   let gridHtml = '';
-  const tickCount = 4;
-  for (let t = 0; t <= tickCount; t++) {
-    const v = min + (range / tickCount) * t;
+  // 눈금은 딱 떨어지는 값으로 (1, 2, 2.5, 5 × 10^n): 487만, 365만 같은 어색한 숫자 대신 100만, 200만
+  const rough = range / 4;
+  const mag = Math.pow(10, Math.floor(Math.log10(rough || 1)));
+  const tickStep = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((v) => v >= rough) || rough;
+  const ticks = [];
+  for (let v = Math.ceil(min / tickStep) * tickStep; v <= max + 1e-6 && ticks.length < 8; v += tickStep) ticks.push(v);
+  for (const v of ticks) {
     const y = py(v).toFixed(1);
     gridHtml += `
       <line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--c-line)" stroke-width="1"/>
@@ -436,9 +440,12 @@ export function renderMonthlyChart() {
       expense: Math.round(expense),
       variable: Math.round(variable),
       future: i > 0,
+      current: i === 0 && daily > 0 && now.getDate() < dim,
     });
   }
 
+  // 기록을 시작하기 전 지난 달(수입, 지출 모두 0)은 빈 줄만 남으니 뺀다
+  while (months.length && !months[0].future && !months[0].current && !months[0].income && !months[0].expense) months.shift();
   const maxVal = Math.max(...months.map((m) => Math.max(m.income, m.expense)), 1);
   const el = document.getElementById('monthly-chart');
   if (!el) return;
@@ -453,7 +460,7 @@ export function renderMonthlyChart() {
         .map(
           (m) => `
             <div>
-              <div style="font-size:11px;color:var(--text3);margin-bottom:4px;font-weight:600">${m.label}${m.future && m.variable ? ' <span style="font-weight:500">(예상)</span>' : ''}</div>
+              <div style="font-size:var(--fs-micro);color:var(--text3);margin-bottom:4px;font-weight:600">${m.label}${m.future && m.variable ? ' <span style="font-weight:500">(예상)</span>' : m.current ? ' <span style="font-weight:500">(예상 포함)</span>' : ''}</div>
               <div class="bar-row">
                 <span class="bar-label" style="color:var(--green2)">수입</span>
                 <div class="bar-track">

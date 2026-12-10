@@ -2049,3 +2049,23 @@ body[data-theme] .balance-display-wrap .balance-amount { font-size: min(var(--fs
 .fin-form-holding-fields { max-height: none; display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s cubic-bezier(.4,0,.2,1), visibility .28s; visibility: hidden; }
 .fin-form-holding-fields.open { max-height: none; grid-template-rows: 1fr; visibility: visible; }
 .fin-form-holding-fields > .fin-hold-inner { min-height: 0; overflow: hidden; }
+
+/* ════ 자금 공간 감사 반영 ════ */
+/* 잔고 예측 기간 버튼: 고른 것이 어느 테마에서나 분명하게 (통계 추이 칩과 같은 규칙) */
+body[data-theme] #page-forecast .period-btn { background: var(--c-surface2); border-color: transparent; color: var(--c-text2); box-shadow: none; }
+body[data-theme] #page-forecast .period-btn.active { background: var(--c-text); color: var(--c-bg); }
+/* 예측 표 머리글, 차트 제목을 다른 카드와 같은 크기로 */
+body[data-theme] .forecast-table th { font-size: var(--fs-micro); }
+body[data-theme] #page-forecast .chart-title { font-size: var(--fs-body); font-weight: 700; color: var(--c-text); letter-spacing: 0; text-transform: none; }
+/* 재정 건강 지수: 막대 시작점을 맞추고, 밝은 테마에서도 막대 바탕이 보이게 */
+body[data-theme] .report-health-row { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) 3.5em; gap: 10px; }
+body[data-theme] .report-health-row-label { width: auto; font-size: var(--fs-label); color: var(--c-text2); }
+body[data-theme] .report-health-bar-wrap { background: var(--c-surface2); height: 6px; }
+body[data-theme] .report-health-row-val { font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+/* 작은 단추 누르는 곳 44px */
+#page-goals .goal-share-btn { position: relative; }
+#page-goals .goal-share-btn::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+/* 아직 오지 않은 고정 항목은 흐리게 (지난 거래와 구분) */
+.bs-tx-upcoming { opacity: .55; }
+.ar-grid .ar-wait { font-size: var(--fs-caption); color: var(--c-text3); line-height: 1.4; word-break: keep-all; }
+.fco-tile b .bal-amt { font: inherit; }
