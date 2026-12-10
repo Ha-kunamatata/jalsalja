@@ -302,3 +302,18 @@ describe('buildForecast with loans', () => {
     expect(buildForecast(3)[2].balance).toBe(5);
   });
 });
+
+describe('simulateWishPurchase: 사고 난 뒤 날들', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 1));
+    resetState();
+  });
+  afterEach(() => vi.useRealTimers());
+  it('내일 큰 지출로 잔고가 모자라면 지금 살 수 있다고 하지 않는다', () => {
+    state.balance = 1000000;
+    state.entries = [{ id: 'r', type: 'expense', category: '주거', name: '월세', amount: 900000, repeat: '매월', day: 2 }] as never;
+    const r = simulateWishPurchase({ id: 'w', name: '의자', price: 500000 } as never);
+    expect(r.canAfford).toBe(false);
+  });
+});

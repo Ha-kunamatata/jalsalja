@@ -80,3 +80,13 @@ describe('카드값과 불러온 카드 명세서', () => {
     expect(cardExtra({ '202611': { a: 500000 } }, led, 202611)).toBe(0);
   });
 });
+
+describe('fixedMatcher: 기타지출 고정 항목', () => {
+  it('분류와 금액만 같은 보통 지출은 고정으로 보지 않는다', () => {
+    const e = [{ id: 'g', type: 'expense', category: '기타지출', name: '헬스장', amount: 30000, repeat: '매월', day: 5 }] as Entry[];
+    const f = fixedMatcher(e, 'expense');
+    expect(f(L({ category: '식비', amount: 30000, memo: '고깃집' }))).toBe(false);
+    expect(f(L({ category: '쇼핑', amount: 29500, memo: '유니클로' }))).toBe(false);
+    expect(f(L({ category: '운동', amount: 30000, memo: '헬스장 이용료' }))).toBe(true);
+  });
+});

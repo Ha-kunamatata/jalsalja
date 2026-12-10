@@ -207,9 +207,14 @@ function _doubleDebtHint(assets, hasDebt) {
 /** 한 달 필요한 돈: 고정 지출 + 생활비 추정 (비상금 지수와 통장 쪼개기가 같은 값을 쓴다) */
 function _monthNeed() {
   const now = today();
-  const fixed = monthlyFixedExpense(state.entries, now.getFullYear() * 100 + now.getMonth() + 1);
+  let fixed = monthlyFixedExpense(state.entries, now.getFullYear() * 100 + now.getMonth() + 1);
   let living = 0;
   try { const m = getSpendModel(); if (m.ok) living = Math.round(m.daily * 30.44); } catch { living = 0; }
+  // 대출 상환은 고정 항목이 아니라 대출 탭에 있다 (생활비 추정에서도 빠진다). 다음 상환액을 한 달 몫으로 더한다
+  for (const l of Array.isArray(state.loans) ? state.loans : []) {
+    if (l.inForecast === false) continue;
+    fixed += Math.round(loanStatus(l, now).next?.payment || 0);
+  }
   return { fixed, living };
 }
 
@@ -257,7 +262,7 @@ function _runwayHtml(assets) {
     <div class="rw-bar" role="img" aria-label="12개월 중 ${shown}개월"><i style="width:${pct.toFixed(1)}%"></i><span class="rw-mark" style="left:25%"></span><span class="rw-mark" style="left:50%"></span></div>
     <div class="rw-scale"><span>0</span><span style="left:25%">3개월</span><span style="left:50%">6개월</span><span style="right:0">12개월</span></div>
     <div class="rw-msg">${msg}</div>
-    <div class="rw-calc">잔고${extra ? '와 예적금, 현금' : ''} <span class="bal-amt">${fmtShort(liquid)}</span> ÷ 한 달 필요한 돈 ${fmtShort(r.need)} (고정 지출 ${fmtShort(fixed)}${living ? `, 생활비 ${fmtShort(living)}` : ''})</div>
+    <div class="rw-calc">잔고${extra ? '와 예적금, 현금' : ''} <span class="bal-amt">${fmtShort(liquid)}</span> ÷ 한 달 필요한 돈 ${fmtShort(r.need)} (고정 지출과 대출 상환 ${fmtShort(fixed)}${living ? `, 생활비 ${fmtShort(living)}` : ''})</div>
   </div>`;
 }
 

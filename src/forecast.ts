@@ -26,8 +26,13 @@ export function getCards(): Card[] {
  * @param extraExpenses 위시리스트 시뮬레이션 등 추가 지출
  */
 /** 가계부 기록으로 만든 생활비 모델 (기록이 부족하면 ok=false) */
+/** 생활비 추정에 쓰는 고정 항목 (대출 상환 포함). 모델과 되짚어 보기가 같은 목록을 쓴다 */
+export function spendEntries(): Entry[] {
+  return [...(state.entries as Entry[]), ...loanFixedEntries()];
+}
+
 export function getSpendModel(): SpendModel {
-  return buildSpendModel(state.ledgerData || {}, [...(state.entries as Entry[]), ...loanFixedEntries()], getCards(), today(), {
+  return buildSpendModel(state.ledgerData || {}, spendEntries(), getCards(), today(), {
     cardData: state.cardData as Record<string, Record<string, number>>,
   });
 }
@@ -267,52 +272,40 @@ export function simulateWishPurchase(item: WishItemForecastInput): WishSimResult
   const targetDk = item.targetDate || null;
   const fc = buildForecast(365);
 
-  const canAffordNow = state.balance >= price;
+  // 사면 그날부터 모든 날의 잔고가 price 만큼 준다. 그날 하루만이 아니라 그 뒤 가장 낮은 잔고로 판단한다
+  // (내일 월세가 나가는데 오늘 잔고만 보고 '지금 살 수 있어요'라고 하던 것)
+  const low: number[] = new Array(fc.length);
+  for (let i = fc.length - 1; i >= 0; i--) low[i] = Math.min(fc[i].balance, i + 1 < fc.length ? low[i + 1] : Infinity);
+  const dangerLine = state.dangerLine || 0;
+  const lineText = dangerLine > 0 ? `위험 기준선(${fmt(dangerLine)})` : '0원';
+  const impactOf = (after: number) => after < dangerLine
+    ? `구매하면 앞으로 잔고가 ${lineText} 아래로 내려가는 날이 있어요 (가장 낮을 때 ${fmt(after)})`
+    : `구매해도 앞으로 가장 낮을 때 잔고 ${fmt(after)}이 남아요`;
 
-  let safeDate: string | null = null;
-  let balanceAfter = 0;
-  for (const day of fc) {
-    if (day.balance >= price) {
-      safeDate = day.dk;
-      balanceAfter = day.balance - price;
-      break;
-    }
-  }
+  let safeIdx = -1;
+  for (let i = 0; i < fc.length; i++) if (low[i] - price >= dangerLine) { safeIdx = i; break; }
+  const safeDate = safeIdx >= 0 ? fc[safeIdx].dk : null;
+  const canAffordNow = fc.length > 0 && low[0] - price >= dangerLine;
 
   if (targetDk) {
-    const targetDay = fc.find((d) => d.dk === targetDk);
-    if (targetDay) {
-      const afterBuy = targetDay.balance - price;
-      const dangerLine = state.dangerLine || 100000;
-      const impact =
-        afterBuy < dangerLine
-          ? `구매하면 잔고가 위험 기준선(${(dangerLine / 10000).toFixed(0)}만원) 아래로 내려가요`
-          : `구매해도 잔고 ${fmt(afterBuy)}이 남아요`;
-      return {
-        safeDate,
-        impactSummary: impact,
-        canAfford: targetDay.balance >= price,
-        balanceAfter: afterBuy,
-      };
+    const idx = fc.findIndex((d) => d.dk === targetDk);
+    if (idx >= 0) {
+      const afterBuy = low[idx] - price;
+      return { safeDate, impactSummary: impactOf(afterBuy), canAfford: afterBuy >= dangerLine, balanceAfter: afterBuy };
     }
   }
 
   if (!safeDate) {
     return {
       safeDate: null,
-      impactSummary: '1년 안에는 잔고가 부족해요',
+      impactSummary: '1년 안에는 사고 나서도 잔고가 부족해지지 않는 날이 없어요',
       canAfford: false,
       balanceAfter: 0,
     };
   }
 
-  const dangerLine = state.dangerLine || 100000;
-  const impactSummary =
-    balanceAfter < dangerLine
-      ? `구매하면 잔고가 위험 기준선 아래로 내려가요 (잔고 ${fmt(balanceAfter)})`
-      : `구매해도 잔고 ${fmt(balanceAfter)}이 남아요`;
-
-  return { safeDate, impactSummary, canAfford: canAffordNow, balanceAfter };
+  const balanceAfter = low[safeIdx] - price;
+  return { safeDate, impactSummary: impactOf(balanceAfter), canAfford: canAffordNow, balanceAfter };
 }
 
 function fmt(n: number): string {

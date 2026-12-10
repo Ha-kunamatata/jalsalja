@@ -7,7 +7,6 @@ import { today, p2, fmtShort, escapeHtml } from '../utils';
 import { state } from '../state';
 import { suggestBudgetFromHistory } from '../insights';
 import { monthEndProjection } from '../projection';
-import { isSpend } from './ledgerData';
 
 /** 범위 표시용 짧은 금액: 1,033,000 → 103만 */
 function _man(v) {
@@ -41,17 +40,9 @@ export function renderBudget() {
   if (prevM < 0) { prevM = 11; prevY--; }
   // 이번 달이면 지난달도 같은 날짜까지만 비교 (월초에 늘 ▼로 보이는 문제 방지)
   const _now = today();
-  const prevActual = (budgetYear === _now.getFullYear() && budgetMonth === _now.getMonth())
-    ? (() => {
-        const out = {};
-        for (let d = 1; d <= _now.getDate(); d++) {
-          for (const it of state.ledgerData?.[`${prevY}-${p2(prevM + 1)}-${p2(d)}`] || []) {
-            if (isSpend(it)) out[it.category] = (out[it.category] || 0) + it.amount;
-          }
-        }
-        return out;
-      })()
-    : getMonthActual(state.ledgerData, prevY, prevM);
+  // 이번 달 실적과 같은 기준(getMonthActual)으로 센다 ('저축, 투자' 예산 줄도 비교가 나오게)
+  const isNow = budgetYear === _now.getFullYear() && budgetMonth === _now.getMonth();
+  const prevActual = getMonthActual(state.ledgerData, prevY, prevM, isNow ? _now.getDate() : 31);
 
   const allCats = new Set([...Object.keys(budget), ...Object.keys(actual)]);
   const totalBudget = Object.values(budget).reduce((s, v) => s + v, 0);

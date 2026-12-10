@@ -48,3 +48,12 @@ describe('analyzeSubscriptions', () => {
     expect(analyzeSubscriptions(entries, {}, today).registered).toHaveLength(0);
   });
 });
+
+describe('끝난 구독', () => {
+  it('종료 달이 지난 구독은 합계에 안 센다', () => {
+    const e = [{ id: 'n', type: 'expense', category: '구독', name: '넷플릭스', amount: 17000, repeat: '매월', day: 5, endMonth: '202606' }] as Entry[];
+    const r = analyzeSubscriptions(e, {}, new Date(2026, 11, 10));
+    expect(r.registered).toHaveLength(0);
+    expect(r.monthly).toBe(0);
+  });
+});

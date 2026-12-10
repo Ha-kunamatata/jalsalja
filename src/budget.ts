@@ -28,10 +28,12 @@ export function getMonthActual(
   ledgerData: LedgerData,
   year: number,
   month: number,
+  /** 이 날짜(일)까지만 센다 (지난달 같은 기간 비교용) */
+  upToDay = 31,
 ): MonthBudget {
   const pad = (n: number) => String(n).padStart(2, '0');
   const totals: MonthBudget = {};
-  for (let d = 1; d <= 31; d++) {
+  for (let d = 1; d <= upToDay; d++) {
     const dk = `${year}-${pad(month + 1)}-${pad(d)}`;
     for (const item of ledgerData?.[dk] || []) {
       // 이체, 카드대금은 내 돈을 옮긴 것이라 예산 실적이 아니다 ('저축, 투자'는 예산을 잡는 사람이 있어 남긴다)

@@ -591,7 +591,12 @@ function apply() {
       const target = isPastOrToday(dk) ? raw : 0;
       if (target) state.appliedCheckData[dk] = target; else delete state.appliedCheckData[dk];
     }
-    state.balance = ui.plan.latestBalance;
+    // 파일의 마지막 잔액은 파일 마지막 날 기준이다. 그 뒤 오늘까지 가계부에 적은 기록은 은행 잔액에 아직 없으니 빼서 맞춘다
+    let after = 0;
+    if (ui.plan.to) {
+      for (const dk of Object.keys(state.ledgerData || {})) if (dk > ui.plan.to && isPastOrToday(dk)) after += ledgerDayRaw(dk, prepaid);
+    }
+    state.balance = ui.plan.latestBalance - after;
     balanceTo = state.balance;
   } else {
     // 직접 기록할 때와 같이 지난 날의 수입과 지출을 잔고에 반영한다

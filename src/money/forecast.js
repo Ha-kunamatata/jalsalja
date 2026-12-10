@@ -9,7 +9,7 @@ import { buildForecast, getSpendModel, estimateOn } from '../forecast';
 import { simulateBalance } from '../spendModel';
 import { cashOutlook, simDays } from '../cashOutlook';
 import { backtestSpend } from '../backtest';
-import { getCards } from '../forecast';
+import { getCards, spendEntries } from '../forecast';
 import { getMonthCashflow } from './ledgerData';
 import { save } from '../state';
 
@@ -163,7 +163,7 @@ function renderAccuracy() {
   const key = `${Object.keys(ld).length}|${(state.entries || []).length}|${dateKey(today())}`;
   if (_accCache?.key !== key) {
     let bt = null;
-    try { bt = backtestSpend(ld, state.entries || [], getCards(), today()); } catch { bt = null; }
+    try { bt = backtestSpend(ld, spendEntries(), getCards(), today()); } catch { bt = null; }
     _accCache = { key, bt };
   }
   const bt = _accCache.bt;

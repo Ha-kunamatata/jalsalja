@@ -495,7 +495,7 @@ function _renderMonthlyStats() {
   const dailyAvg = elapsedDays > 0 ? Math.round(ledExp / elapsedDays) : 0;
   // 이번 달이면 요일 습관과 지난 3개월을 섞은 예상, 한 번짜리 큰 돈은 늘려 잡지 않는다
   const projected = isCurrentMonth
-    ? (() => { const p = monthEndProjection(state.ledgerData || {}, state.entries || [], now); return Math.round(expense - p.spent + p.projected); })()
+    ? (() => { const p = monthEndProjection(state.ledgerData || {}, state.entries || [], now); return Math.round(expense - p.spent + p.projected - p.fixedLeft); })()
     : expense;
   const savRate = income > 0 ? Math.round(((income - expense) / income) * 100) : 0;
 

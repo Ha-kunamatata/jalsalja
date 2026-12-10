@@ -4,7 +4,7 @@
 //  예측한 뒤 실제 쓴 돈과 비교한다. 30일씩 거슬러 올라가며 여러 번 반복한다.
 //  비교 기준으로 "지난 30일만큼 또 쓴다"는 단순 예측의 오차도 함께 구한다.
 // ════════════════════════════════════════════════════════
-import type { Card, Entry, LedgerData } from './types';
+import type { Card, Entry, LedgerData, LedgerItem } from './types';
 import { buildSpendModel, fixedMatcher, isVariable, simulateBalance, median, type SimDayInput } from './spendModel';
 
 const DAY = 86400000;
@@ -44,7 +44,9 @@ export function backtestSpend(
 ): Backtest | null {
   const span = opts.span ?? 30;
   const maxW = opts.windows ?? 6;
-  const isFixed = fixedMatcher(entries);
+  // 생활비 모델(buildSpendModel)과 같은 기준: 짝지은 고정 기록, 다른 통장 줄(카드 명세서 말고)은 뺀다
+  const fixedFn = fixedMatcher(entries, 'expense', ledger, today);
+  const isFixed = (it: LedgerItem) => (!!it.acct && it.acct !== 'card') || fixedFn(it);
   const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const spendOn = (d: Date) => (ledger[key(d)] || []).reduce((s, it) => s + (isVariable(it, isFixed) ? Number(it.amount) || 0 : 0), 0);
   const sumRange = (from: Date, n: number) => {

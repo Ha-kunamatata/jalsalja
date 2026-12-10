@@ -98,7 +98,10 @@ export function fixedMatcher(entries: Entry[], type: 'expense' | 'income' = 'exp
     }
     const a = Number(it.amount) || 0;
     const cat = entryCategoryFor(it.category, type);
-    return byCatAmt.some((f) => (f.cat === cat || f.cat === it.category) && f.amt > 0 && Math.abs(a - f.amt) <= f.amt * 0.03);
+    // '기타지출'은 식비, 쇼핑 같은 보통 지출이 다 바뀌어 들어가는 분류라, 분류와 금액만으로는 고정으로 보지 않는다
+    // (헬스장 3만 원 고정 항목 때문에 3만 원짜리 밥값이 생활비에서 빠지던 것)
+    return byCatAmt.some((f) => f.amt > 0 && Math.abs(a - f.amt) <= f.amt * 0.03 &&
+      (f.cat === it.category || (f.cat === cat && f.cat !== '기타지출')));
   };
 }
 

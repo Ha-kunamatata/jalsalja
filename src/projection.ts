@@ -9,6 +9,7 @@
 import type { Entry, LedgerData, LedgerItem } from './types';
 import { NON_SPENDING } from './insights';
 import { fixedMatcher, quantile } from './spendModel';
+import { fixedCountForDate, ledgerFloorYm } from './fixedSync';
 
 export interface CatProjection {
   category: string;
@@ -34,6 +35,8 @@ export interface MonthProjection {
   cats: CatProjection[];
   /** 이번 달 속도에 둔 비중 (0~1) */
   weightNow: number;
+  /** projected 안에 든, 남은 날 나갈 고정 지출 (이미 고정 항목을 따로 세는 화면은 빼고 쓴다) */
+  fixedLeft: number;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -122,10 +125,22 @@ export function monthEndProjection(
     }
   }
 
+  // 이번 달 남은 날에 나갈 고정 지출 (아직 기록으로 안 들어온 것). 속도로 늘리는 돈과 따로 확정으로 더한다
+  // (고정 지출은 지난 기록에서도 이번 기록에서도 빠지므로, 안 더하면 월세가 월말 예상에서 통째로 사라진다)
+  const fixedLeft = new Map<string, number>();
+  const floor = ledgerFloorYm(ledger);
+  for (let d = today + 1; d <= dim; d++) {
+    for (const e of fixedCountForDate(entries, ledger, dkOf(y, m, d), floor)) {
+      if (e.type !== 'expense') continue;
+      fixedLeft.set(e.category, (fixedLeft.get(e.category) || 0) + (Number(e.amount) || 0));
+    }
+  }
+
   const weightNow = today / (today + HALF);
   const cats: CatProjection[] = [];
-  const allCats = new Set([...spentCat.keys(), ...histCat.keys(), ...Object.keys(budget)]);
+  const allCats = new Set([...spentCat.keys(), ...histCat.keys(), ...Object.keys(budget), ...fixedLeft.keys()]);
   const daysLeft = dim - today + 1;
+  let variableMore = 0;
   for (const c of allCats) {
     const spent = spentCat.get(c) || 0;
     const rateNow = pastWeight > 0 ? (flowCat.get(c) || 0) / pastWeight : 0;
@@ -139,6 +154,8 @@ export function monthEndProjection(
       const usual = ((histCat.get(c) || 0) / histDays) * dim;
       more = Math.max(0, Math.round(usual - spent));
     }
+    variableMore += more;
+    more += fixedLeft.get(c) || 0;
     const b = budget[c] || 0;
     cats.push({
       category: c, spent, more, projected: spent + more, budget: b,
@@ -161,7 +178,8 @@ export function monthEndProjection(
   const z = 1.2816; // 정규분포 10%, 90%
   // 남은 기간이 짧을수록 그 기간 합계는 상대적으로 더 흔들린다 (하루하루가 독립이면 1/√비율)
   const restShare = Math.max(restWeight / (restWeight + pastWeight || 1), 0.05);
-  const width = Math.min(more, (more * spread * z) / Math.sqrt(restShare));
+  // 흔들림은 속도로 늘린 돈에만 (확정된 고정 지출은 흔들리지 않는다)
+  const width = Math.min(variableMore, (variableMore * spread * z) / Math.sqrt(restShare));
 
   return {
     daysLeft,
@@ -173,5 +191,6 @@ export function monthEndProjection(
     perDay: totalBudget > 0 ? Math.max(0, Math.floor((totalBudget - spent) / daysLeft / 100) * 100) : null,
     cats,
     weightNow,
+    fixedLeft: [...fixedLeft.values()].reduce((a, b) => a + b, 0),
   };
 }
