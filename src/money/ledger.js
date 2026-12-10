@@ -550,8 +550,8 @@ function _renderMonthlyStats() {
     const isWeekend = di === 0 || di === 6;
     const isMax = amt > 0 && amt === Math.max(...DOW_ORDER.map(d => dowTotals[d]));
     const h = Math.round((amt / maxDow) * 50);
-    return `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex:1">
-      <div style="font-size:var(--fs-micro);color:${isMax ? 'var(--red2)' : 'var(--text3)'};font-weight:${isMax ? 700 : 400}">${amt > 0 ? fmtShort(amt) : ''}</div>
+    return `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex:1;min-width:0">
+      <div style="font-size:var(--fs-micro);white-space:nowrap;letter-spacing:-0.02em;color:${isMax ? 'var(--red2)' : 'var(--text3)'};font-weight:${isMax ? 700 : 400}" title="${amt > 0 ? fmtShort(amt) : ''}">${amt > 0 ? _cellAmt(amt) : ''}</div>
       <div style="width:100%;background:var(--bg3);border-radius:5px;height:50px;display:flex;align-items:flex-end;overflow:hidden">
         <div style="width:100%;height:${h}px;background:${isMax ? 'color-mix(in srgb, var(--red2) 75%, transparent)' : isWeekend ? 'color-mix(in srgb, var(--accent) 45%, transparent)' : 'color-mix(in srgb, var(--accent) 50%, transparent)'};border-radius:5px 5px 0 0;transition:height 0.4s ease"></div>
       </div>
