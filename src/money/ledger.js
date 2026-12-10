@@ -8,11 +8,11 @@ import { state } from '../state';
 import { buildForecast } from '../forecast';
 import { renderBudget } from './budget';
 import { getLedgerDay, getLedgerMonth, getLedgerYear, getMonthCashflow, isSpend } from './ledgerData';
-import { fixedForDate, ledgerFloorYm } from '../fixedSync';
+import { fixedForDate, fixedCountForDate, ledgerFloorYm } from '../fixedSync';
 import { monthSpendLines, monthCategoryTotals } from '../monthSpend';
 import { _renderHeatmap } from './report';
 import { catIcon } from './icons';
-import { buildMonthList } from './ledgerList';
+import { buildMonthList, settledNote } from './ledgerList';
 
 export let currentLedgerYear = today().getFullYear();
 export let currentLedgerMonth = today().getMonth();
@@ -311,7 +311,7 @@ function renderLedgerCalendar() {
   for (let day = 1; day <= totalDays; day++) {
     const dk = dateKey(new Date(y, m, day));
     let fe = 0, fi = 0;
-    for (const e of fixedForDate(state.entries || [], dk, floorYm)) { if (e.type === 'income') fi += e.amount; else fe += e.amount; }
+    for (const e of fixedCountForDate(state.entries, state.ledgerData, dk, floorYm)) { if (e.type === 'income') fi += e.amount; else fe += e.amount; }
     if (fe || fi) fixedDay[day] = { fe, fi };
   }
 
@@ -431,10 +431,10 @@ export function renderLedgerList() {
     const rows = g.rows.map((r) => {
       const sign = r.type === 'expense' ? '\u2212' : '+';
       const meta = r.kind === 'F'
-        ? `매월 고정, ${escapeHtml(r.category)}`
+        ? (r.settled ? escapeHtml(settledNote(r.settled, r.type)) : `매월 고정, ${escapeHtml(r.category)}`)
         : escapeHtml(r.category) + (r.cardId && cardMap[r.cardId] ? `, ${escapeHtml(cardMap[r.cardId])}` : '');
       const attrs = r.kind === 'F' ? `data-fixed-id="${escapeHtml(r.id)}"` : `data-id="${escapeHtml(r.id)}" data-dk="${g.dk}"`;
-      return `<div class="bs-tx-card${r.kind === 'F' ? ' bs-tx-fixed' : ''}" ${attrs} role="button" tabindex="0" aria-label="${escapeHtml(r.name)} ${fmtFull(r.amount)} 고치기">
+      return `<div class="bs-tx-card${r.kind === 'F' ? ' bs-tx-fixed' : ''}${r.settled ? ' bs-tx-settled' : ''}" ${attrs} role="button" tabindex="0" aria-label="${escapeHtml(r.name)} ${fmtFull(r.amount)} 고치기">
         ${catIcon(r.category, r.name, r.type)}
         <div class="bs-tx-body"><div class="bs-tx-name">${escapeHtml(r.name)}</div><div class="bs-tx-meta"><span class="bs-tx-cat">${meta}</span></div></div>
         <div class="bs-tx-right"><span class="bs-tx-amount ${r.type === 'expense' ? 'red' : 'green'}">${sign}${fmtShort(r.amount)}</span></div>
@@ -491,7 +491,7 @@ function _renderMonthlyStats() {
     for (let d = 1; d <= day; d++) {
       const dk = `${yy}-${p2(mm + 1)}-${p2(d)}`;
       for (const it of state.ledgerData?.[dk] || []) if (isSpend(it)) e += it.amount;
-      for (const f of fixedForDate(state.entries || [], dk, floor)) if (f.type === 'expense') e += f.amount;
+      for (const f of fixedCountForDate(state.entries, state.ledgerData, dk, floor)) if (f.type === 'expense') e += f.amount;
     }
     return e;
   };

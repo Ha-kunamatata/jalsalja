@@ -4,7 +4,7 @@
 import { p2 } from '../utils';
 import { state } from '../state';
 import { NON_SPENDING } from '../insights';
-import { fixedActiveIn, ledgerFloorYm } from '../fixedSync';
+import { fixedToCount, ledgerFloorYm } from '../fixedSync';
 import { cardExtra } from '../monthSpend';
 
 // ── 가계부 헬퍼 ──────────────────────────────────────
@@ -60,13 +60,14 @@ export function getLedgerYear(year) {
 /**
  * 한 달의 수입과 지출 (앱 전체에서 같은 기준으로 쓴다)
  * = 그 달에 해당하는 고정 수입과 지출(매월 반복, 종료월 전) + 가계부 기록
+ * 고정 항목이 그 달 실제 기록으로 이미 들어왔으면(fixedSync.settledInMonth) 고정 쪽은 빼고 기록만 센다
  */
 export function getMonthCashflow(year, month) {
   const ym = year * 100 + month + 1;
   const floor = ledgerFloorYm(state.ledgerData);
-  const active = (e) => e.repeat === '매월' && fixedActiveIn(e, ym, floor);
-  const fixedIncome = (state.entries || []).filter((e) => e.type === 'income' && active(e)).reduce((s, e) => s + e.amount, 0);
-  const fixedExpense = (state.entries || []).filter((e) => e.type === 'expense' && active(e)).reduce((s, e) => s + e.amount, 0);
+  const fixed = fixedToCount(state.entries, state.ledgerData, ym, floor);
+  const fixedIncome = fixed.filter((e) => e.type === 'income').reduce((s, e) => s + e.amount, 0);
+  const fixedExpense = fixed.filter((e) => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
   const cardExtraAmt = cardExtra(state.cardData, state.ledgerData || {}, ym);
   const led = getLedgerMonth(year, month);
   const income = fixedIncome + led.income;

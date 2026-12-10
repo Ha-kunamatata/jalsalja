@@ -1541,6 +1541,8 @@ body[data-theme] .bs-amount-display.income .bs-amount-value { color: var(--c-pos
 .bs-day-sec-head span:last-child { font-variant-numeric: tabular-nums; color: var(--c-text3, var(--text3)); font-weight: 600; }
 .bs-day-sec-empty { padding: 14px 4px; font-size: var(--fs-body-sm); color: var(--c-text3, var(--text3)); }
 .bs-tx-fixed { cursor: pointer; }
+.bs-tx-settled { opacity: .62; }
+.bs-tx-settled .bs-tx-amount { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .ledger-mode-seg { display: flex; width: 100%; margin: 2px 0 12px; }
 .ledger-mode-seg .bs-seg-btn { flex: 1; min-height: 36px; }
 .ledger-mode-seg .bs-seg-btn.on { color: var(--c-text, var(--text)); }

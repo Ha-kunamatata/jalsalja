@@ -2,7 +2,8 @@
 // ui.ts — 폼 / 시트 / 네비게이션 / 인터랙션
 // ════════════════════════════════════════════════════════
 // @ts-nocheck
-import { effectiveDay, fixedForDate, ledgerFloorYm, thisStartMonth } from './fixedSync';
+import { effectiveDay, fixedRowsForDate, ledgerFloorYm, thisStartMonth } from './fixedSync';
+import { settledNote } from './money/ledgerList';
 import { INCOME_CATS, EXPENSE_CATS, LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES, LEDGER_CAT_COLORS } from './config';
 import { uid, today, dateKey, fmtFull, fmtShort, fmtSigned, escapeHtml, josa, showBadge, toast, confirmDialog, openSheet, closeSheet } from './utils';
 import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehold, leaveHousehold, getCurrentHouseholdCode } from './cloud';
@@ -526,18 +527,25 @@ export function closeLedgerDaySheet() {
 
 const _DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
 
+function _fixedSecTitle(list: { type: string }[]) {
+  const inc = list.some((e) => e.type === 'income'), exp = list.some((e) => e.type === 'expense');
+  return inc && exp ? '고정 지출과 수입' : inc ? '고정 수입' : '고정 지출';
+}
+
 function _renderDaySheet() {
   const dateStr = _ledgerDayDate;
   if (!dateStr) return;
 
   const d = new Date(dateStr);
   const items   = state.ledgerData?.[dateStr] || [];
-  const fixed   = fixedForDate(state.entries || [], dateStr, ledgerFloorYm(state.ledgerData));
+  const fixedRows = fixedRowsForDate(state.entries, state.ledgerData, dateStr, ledgerFloorYm(state.ledgerData));
+  // 실제 기록으로 이미 들어온 고정 항목은 보여 주기만 하고 합계에는 안 센다 (두 번 세지 않게)
+  const fixed   = fixedRows.filter((r) => !r.settled).map((r) => r.e);
   const sumOf = (list: { type: string; amount: number; category?: string }[], t: string) => list.filter(i => i.type === t && !(t === 'expense' && NON_SPENDING.has(i.category || '')) && !(t === 'income' && i.category === '이체')).reduce((s, i) => s + (Number(i.amount) || 0), 0);
   const expense = sumOf(items, 'expense') + sumOf(fixed, 'expense');
   const income  = sumOf(items, 'income') + sumOf(fixed, 'income');
   const net     = income - expense;
-  const anything = items.length + fixed.length > 0;
+  const anything = items.length + fixedRows.length > 0;
 
   // 날짜 헤더
   const titleEl = document.getElementById('ledger-day-sheet-date');
@@ -582,14 +590,15 @@ function _renderDaySheet() {
   (state.cards || []).forEach(c => { cardMap[c.id] = { name: c.name, color: c.color || 'var(--c-accent)' }; });
 
   // 고정 항목 (매월 자동): 누르면 고정 항목 고치기
-  const fixedHtml = fixed.map((e) => {
+  const fixedHtml = fixedRows.map(({ e, settled }) => {
     const sign = e.type === 'expense' ? '\u2212' : '+';
+    const sNote = settled ? settledNote({ dk: settled.dk, name: settled.item.memo?.trim() || settled.item.category || '', amount: settled.amount }, e.type) : '';
     return `
-      <div class="bs-tx-card bs-tx-fixed" data-fixed-id="${escapeHtml(e.id)}" role="button" tabindex="0" aria-label="고정 ${escapeHtml(e.name || e.category)} ${fmtFull(e.amount)} 고치기">
+      <div class="bs-tx-card bs-tx-fixed${settled ? ' bs-tx-settled' : ''}" data-fixed-id="${escapeHtml(e.id)}" role="button" tabindex="0" aria-label="고정 ${escapeHtml(e.name || e.category)} ${fmtFull(e.amount)} 고치기">
         ${catIcon(e.category, e.name, e.type)}
         <div class="bs-tx-body">
           <div class="bs-tx-name">${escapeHtml(e.name || e.category)}</div>
-          <div class="bs-tx-meta"><span class="bs-tx-cat">매월 ${e.day}일, ${escapeHtml(e.category || '')}</span></div>
+          <div class="bs-tx-meta"><span class="bs-tx-cat">${settled ? escapeHtml(sNote) : `매월 ${e.day}일, ${escapeHtml(e.category || '')}`}</span></div>
         </div>
         <div class="bs-tx-right"><span class="bs-tx-amount ${e.type === 'expense' ? 'red' : 'green'}">${sign}${fmtShort(e.amount)}</span></div>
       </div>`;
@@ -623,8 +632,8 @@ function _renderDaySheet() {
       </div>`;
   }).join('');
   list.innerHTML =
-    (fixed.length ? sec(sumOf(fixed, 'income') && sumOf(fixed, 'expense') ? '고정 지출과 수입' : sumOf(fixed, 'income') ? '고정 수입' : '고정 지출', fixedTotal, fixedHtml) : '') +
-    sec('직접 쓴 기록', ledTotal || '없음', items.length ? itemsHtml : '<div class="bs-day-sec-empty">아래 버튼으로 추가해 보세요</div>');
+    (fixedRows.length ? sec(_fixedSecTitle(fixedRows.map((r) => r.e)), fixedTotal || '기록으로 들어옴', fixedHtml) : '') +
+    sec('가계부 기록', ledTotal || '없음', items.length ? itemsHtml : '<div class="bs-day-sec-empty">아래 버튼으로 추가해 보세요</div>');
 }
 
 // 항목 추가/수정 폼 열기
