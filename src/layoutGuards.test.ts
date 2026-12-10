@@ -19,4 +19,27 @@ describe('화면 깨짐 방지 규칙', () => {
     expect(flat).toContain('.bs-entry-panel > * { flex-shrink: 0; }');
     expect(flat).toMatch(/\.bs-entry-panel > \.bs-info-rows \{[^}]*overflow-y: auto/);
   });
+  it('시트는 화면보다 길면 안에서 스크롤한다 (위가 잘리지 않게)', () => {
+    expect(flat).toMatch(/:where\(\.sheet-overlay\) > :where\(\.sheet-panel\) \{ max-height: calc\(100dvh[^}]*overflow-y: auto/);
+  });
+  it('그래프는 최소 폭 없이 카드에 맞춰 줄어든다 (끝 날짜가 숨지 않게)', () => {
+    expect(flat).toContain('.chart-wrap svg { min-width: 0; }');
+  });
+  it('가계부 요약과 전월 비교는 좁으면 칸 수를 줄인다', () => {
+    expect(flat).toMatch(/body\[data-theme\] \.ledger-cal-summary \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\) !important;/);
+    expect(flat).toMatch(/body\[data-theme\] \.report-mom-grid \{ grid-template-columns: 1fr; \}/);
+  });
 });
+
+describe('축 날짜 간격', () => {
+  it('글씨가 크거나 그래프가 좁으면 날짜를 더 띄엄띄엄 쓴다', async () => {
+    const { labelEvery } = await import('./health/charts');
+    const labels = Array.from({ length: 30 }, (_, i) => `11/${i + 1}`);
+    const wide = labelEvery(labels, 600, 7);
+    const narrow = labelEvery(labels, 240, 7);
+    expect(narrow).toBeGreaterThanOrEqual(wide);
+    // 240칸에 들어가는 글자 수 이상은 쓰지 않는다 (16px 기준 한 글자 약 11칸)
+    expect(Math.ceil(30 / narrow)).toBeLessThanOrEqual(Math.floor(240 / (5 * 11 * 0.62 + 11)));
+  });
+});
+

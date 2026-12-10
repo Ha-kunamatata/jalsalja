@@ -1279,7 +1279,7 @@ body[data-theme] .ar-open { width: 100%; margin-top: 10px; min-height: 46px; fon
 
 /* 1년 일별 잔고: 휴대폰 폭에 맞는 3열 */
 .forecast-table { min-width: 0; table-layout: fixed; }
-.forecast-table th.col-date { text-align: left; width: 46%; }
+.forecast-table th.col-date { text-align: left; width: 32%; }
 .forecast-table th.col-chg, .forecast-table th.col-bal { text-align: right; }
 .forecast-table td { font-family: inherit; font-variant-numeric: tabular-nums; vertical-align: top; }
 .forecast-table td.col-date b { font-size: var(--fs-label); font-weight: 600; color: var(--c-text); }
@@ -1787,9 +1787,10 @@ body[data-theme] #page-ledger .ledger-day :is(.ledger-day-expense, .ledger-day-i
 .bs-entry-panel > * { flex-shrink: 0; }
 .bs-entry-panel > .bs-info-rows { flex: 0 1 auto; min-height: 48px; overflow-y: auto; overscroll-behavior: contain; }
 .bs-key { min-height: clamp(44px, 7dvh, 58px); }
-@media (max-height: 680px) {
+@media (max-height: 760px) {
   .bs-amount-display { padding-top: 4px; padding-bottom: 4px; }
   .bs-quick-cats { padding-top: 6px; padding-bottom: 8px; }
+  .bs-info-row { padding-top: 10px; padding-bottom: 10px; }
 }
 
 /* ── 좁은 칸의 숫자: 말줄임(180.1…) 대신 칸 폭에 맞춰 글씨를 줄인다 ── */
@@ -1799,3 +1800,127 @@ body[data-theme] .hero-stat-val { font-size: min(var(--fs-body-lg), 17cqi); whit
 /* 목표 이름은 잘리지 않고 두 줄까지 */
 body[data-theme] .goal-name { white-space: normal; overflow: hidden; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .hl-btn { white-space: nowrap; }
+
+/* ════════ 전체 점검(모든 화면, 모든 버튼을 폭 360~430, 글씨 100~130%로 눌러 봄)에서 찾은 것 ════════ */
+
+/* 시트가 화면보다 길면 위가 잘려 못 닿던 문제 (자산 추가에서 적금/예금을 고르면 이름 칸이 화면 위로 사라짐).
+   :where 로 낮춰서 자기 높이, 스크롤을 정한 시트(입력 시트, 점검 시트)는 그대로 둔다 */
+:where(.sheet-overlay) > :where(.sheet-panel) { max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px); overflow-y: auto; overscroll-behavior: contain; }
+
+/* 시트 밖에서도 쓰는 스위치 줄 (적금 칸): 제목과 설명이 붙어 '받기켜면'처럼 읽히던 문제 */
+.sav-tg { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: var(--fs-label); font-weight: 700; color: var(--c-text); position: relative; }
+.sav-tg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sav-tg .cd-tg-ui { flex: none; width: 40px; height: 24px; margin-top: 1px; border-radius: 999px; background: var(--c-line2, var(--c-line)); position: relative; transition: background .18s; }
+.sav-tg .cd-tg-ui::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .18s; }
+.sav-tg input:checked + .cd-tg-ui { background: var(--c-accent); }
+.sav-tg input:checked + .cd-tg-ui::after { transform: translateX(16px); }
+.sav-tg input:focus-visible + .cd-tg-ui { outline: 2px solid var(--c-accent-text, var(--c-accent)); outline-offset: 2px; }
+.sav-tg .cd-tg-tx { display: grid; gap: 2px; min-width: 0; }
+.sav-tg .cd-tg-tx small { display: block; font-size: var(--fs-caption); font-weight: 500; line-height: 1.45; color: var(--c-text3); }
+
+/* 기록 입력: 1억처럼 큰 금액이 화면 밖으로 나가던 문제. 글자 수(--len, ui.ts)에 맞춰 필요할 때만 줄인다 */
+.bs-amount-display { container-type: inline-size; }
+body[data-theme] .bs-amount-value { font-size: min(2.875rem, 7.5dvh, calc(88cqi / (var(--len, 1) * 0.62 + 1.8))); }
+
+/* 건강 이번 주 타일: '지난주보다 −0.3시간'이 잘리던 문제. 두 줄까지 보여 준다 */
+.hl-week-grid .d { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
+/* 건강 통계 타일 보조 글(최저, 최고)과 결산 보조 글: 숫자가 말줄임되지 않게 줄바꿈 */
+:is(#page-health, #page-growth) .t-sub, .rv-sub { white-space: normal; overflow: visible; text-overflow: clip; }
+.rv-value { font-size: min(var(--fs-heading), 13cqi); text-overflow: clip; }
+.rv-stat { container-type: inline-size; min-width: 0; }
+/* 단백질 평균처럼 값과 설명이 같이 있는 줄: 좁으면 설명을 아래 줄로 */
+.hl-facts > div { flex-wrap: wrap; }
+.hl-facts dd { margin-left: auto; }
+.hl-facts dd .hl-muted { display: inline-block; }
+
+/* 공부 기록 달력: '100분'이 칸에 잘리던 문제 */
+.hl-cal .cal-cell { container-type: inline-size; min-width: 0; }
+.hl-cal .cal-w { font-size: min(var(--fs-micro), 26cqi); }
+
+/* 공부 오늘 기록, 강의 목록: 과목 이름이 '영어 …'로 잘리던 문제. 이름은 두 줄까지 */
+.gr-sessions .tx { white-space: normal; overflow: visible; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+.gr-sessions .when, .gr-sessions .min, .gr-sessions .gr-fc { flex: none; white-space: nowrap; }
+.gr-sessions .min { min-width: 0; }
+.gr-due-subs:not(.gr-course-today) .n { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+.gr-due-subs .c { flex: none; white-space: nowrap; }
+/* 듣는 강의: 이름은 낱말 단위로 줄바꿈, 필요한 강 수는 그 아래 줄 */
+.gr-course-today .n { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.3; padding: 6px 0; }
+/* 공부 기록 고치기 칸이 화면 밖으로 나가던 문제 */
+.gr-sess-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+.gr-sess-form > * { min-width: 0; max-width: 100%; }
+.gr-sess-form .gr-distr, .gr-sess-form .gr-chips { flex-wrap: wrap; }
+
+/* 운동 루틴 고치기: 좁으면 '세트'가 '세/트'로 갈라지고 줄이 화면 밖으로 나가던 문제 */
+.hl-rt-form, .hl-rt-items, .hl-rt-item { min-width: 0; max-width: 100%; }
+.hl-rt-item .top input { min-width: 0; flex: 1; }
+.hl-rt-item .bot { flex-wrap: wrap; row-gap: 6px; }
+.hl-rt-form .hl-rt-item .bot label { white-space: nowrap; }
+:is(#page-health, #page-growth) .hl-rt-item .bot input { width: 48px; }
+
+/* 표 머리: '잔고', '수면'이 한 글자씩 갈라지던 문제 */
+:is(.hl-table, #page-health table) th { white-space: nowrap; }
+/* 잔고 예측 표: 머리글은 낱말 단위로 줄바꿈, 금액은 한 줄 */
+.forecast-table th { white-space: normal; word-break: keep-all; vertical-align: bottom; }
+.forecast-table td.col-chg, .forecast-table td.col-bal { white-space: nowrap; }
+
+/* 작은 글자 단추: 보이는 크기는 그대로, 누르는 곳은 44px */
+:is(.fc-est-toggle, .al-bulk, .hl-badge.link, .hl-lift-group .g-name, .hl-lift-cur-head .hl-link, #btn-gemini-help) { position: relative; }
+:is(.fc-est-toggle, .al-bulk, .hl-badge.link, .hl-lift-group .g-name, .hl-lift-cur-head .hl-link, #btn-gemini-help)::after { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+
+/* 글 상자 안내 글이 낱말 가운데서 줄바꿈되지 않게 ("바/꿀") */
+textarea, textarea::placeholder { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 통계, 전월 비교: 세 칸이 좁으면(작은 폭, 큰 글씨) 한 줄에 하나씩 쌓아 금액이 칸 밖으로 나가지 않게 */
+#report-mom-compare { container-type: inline-size; }
+body[data-theme] .report-mom-item { container-type: inline-size; }
+body[data-theme] .report-mom-value { font-size: min(clamp(.9375rem, 4.4vw, 1.25rem), 19cqi); }
+@container (max-width: 21rem) {
+  body[data-theme] .report-mom-grid { grid-template-columns: 1fr; }
+  body[data-theme] .report-mom-item { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 10px; padding: 10px 12px; }
+  body[data-theme] .report-mom-label { grid-row: span 2; margin: 0; align-self: center; }
+  body[data-theme] .report-mom-value { font-size: var(--fs-body-lg); text-align: right; }
+  body[data-theme] .report-mom-delta { text-align: right; }
+}
+
+/* 잔고 예측 그래프 머리: 기간 버튼이 제목 옆에 다 안 들어가면 제목을 쪼개지 말고 버튼 줄을 아래로 */
+.chart-header { flex-wrap: wrap; row-gap: 8px; }
+.chart-header .chart-title { white-space: nowrap; flex: 1 0 auto; }
+/* 그래프는 카드 폭에 맞춰 줄인다 (최소 폭 때문에 오른쪽 끝 날짜가 몰래 가로로 밀려 숨던 문제) */
+.chart-wrap svg { min-width: 0; }
+
+/* 가계부 달력 위 요약 4칸: 휴대폰 폭에서는 2x2로 놓아 금액을 읽을 수 있는 크기로 (4칸에 억지로 넣으면 7px까지 작아졌다) */
+:has(> .ledger-cal-summary) { container-type: inline-size; }
+@container (max-width: 30rem) {
+  body[data-theme] .ledger-cal-summary { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px; }
+  body[data-theme] .ledger-cal-sum-item { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 9px 12px; text-align: left; }
+  body[data-theme] .ledger-cal-sum-lbl { margin: 0; flex: none; }
+  .ledger-cal-sum-val { font-size: min(var(--fs-label), 12cqi) !important; }
+}
+
+/* 홈, 다가오는 입출금: 이름표가 좁으면 '휴대폰, …'으로 자르지 말고 낱말 단위로 두 줄까지 */
+body[data-theme] .event-tag { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; border-radius: 10px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* 성장, 하루 공부 기록: 휴대폰 폭에서는 과목과 메모를 윗줄 전체에, 집중도, 시각, 시간, 버튼을 아랫줄에
+   (한 줄에 다 넣으면 과목 이름이 '정/보'처럼 세로로 쪼개지고 삭제 버튼이 화면 밖으로 밀렸다) */
+.gr-sessions { container-type: inline-size; }
+@container (max-width: 30rem) {
+  .gr-sessions li:not(.editing) { flex-wrap: wrap; row-gap: 0; column-gap: 6px; padding: 8px 0; }
+  .gr-sessions li:not(.editing) > .gr-dot { order: 0; }
+  .gr-sessions li:not(.editing) .tx { order: 1; flex: 1 1 calc(100% - 150px); display: block; -webkit-line-clamp: unset; overflow: visible; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+  .gr-sessions li:not(.editing) .tx small { display: block; margin-top: 2px; }
+  .gr-sessions li:not(.editing) .hl-icon-btn { order: 2; }
+  .gr-sessions li:not(.editing) :is(.gr-fc, .when, .min) { order: 3; }
+  .gr-sessions li:not(.editing) .tx + :is(.gr-fc, .when) { margin-left: 14px; }
+  .gr-sessions li:not(.editing) .min { min-width: 0; margin-right: auto; }
+  /* 아랫줄로 넘기는 빈 칸 */
+  .gr-sessions li:not(.editing)::after { content: ""; order: 2; flex-basis: 100%; height: 0; }
+}
+
+/* 관심종목, 보유종목 추가: 패널에 옆 여백이 없어 칸이 화면 끝에 붙고 '시장' 칸이 잘렸다 */
+#watchlist-form-overlay .bs-day-panel > :not(.sheet-handle):not(.bs-day-header) { margin-left: 20px; margin-right: 20px; }
+#watchlist-form-overlay .bs-day-panel > .form-actions { margin-bottom: 16px; }
+.fin-form-row { flex-wrap: wrap; }
+.fin-form-market { flex: 1 0 8.5rem; min-width: 0; }
+/* 가계부 월별 요약, 이번 달 소비 속도: 금액이 '277.7만/원'처럼 쪼개지지 않게 칸 폭에 맞춰 줄인다 */
+.pace-grid > div { container-type: inline-size; min-width: 0; }
+.pace-v { font-size: min(var(--fs-body-lg), 19cqi); white-space: nowrap; }

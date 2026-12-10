@@ -550,8 +550,8 @@ function _renderMonthlyStats() {
     const isWeekend = di === 0 || di === 6;
     const isMax = amt > 0 && amt === Math.max(...DOW_ORDER.map(d => dowTotals[d]));
     const h = Math.round((amt / maxDow) * 50);
-    return `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex:1">
-      <div style="font-size:var(--fs-micro);color:${isMax ? 'var(--red2)' : 'var(--text3)'};font-weight:${isMax ? 700 : 400}">${amt > 0 ? fmtShort(amt) : ''}</div>
+    return `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex:1;min-width:0">
+      <div style="font-size:var(--fs-micro);white-space:nowrap;letter-spacing:-0.02em;color:${isMax ? 'var(--red2)' : 'var(--text3)'};font-weight:${isMax ? 700 : 400}" title="${amt > 0 ? fmtShort(amt) : ''}">${amt > 0 ? _cellAmt(amt) : ''}</div>
       <div style="width:100%;background:var(--bg3);border-radius:5px;height:50px;display:flex;align-items:flex-end;overflow:hidden">
         <div style="width:100%;height:${h}px;background:${isMax ? 'color-mix(in srgb, var(--red2) 75%, transparent)' : isWeekend ? 'color-mix(in srgb, var(--accent) 45%, transparent)' : 'color-mix(in srgb, var(--accent) 50%, transparent)'};border-radius:5px 5px 0 0;transition:height 0.4s ease"></div>
       </div>
@@ -606,7 +606,7 @@ function _renderMonthlyStats() {
   const weekLabels = ['1주', '2주', '3주', '4주'];
   const weekBars = weeks.map((amt, i) => `
     <div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:1">
-      <div style="font-size:var(--fs-micro);color:${amt === Math.max(...weeks) && amt > 0 ? 'var(--red2)' : 'var(--text3)'};font-weight:700">${amt > 0 ? fmtShort(amt) : '-'}</div>
+      <div style="font-size:var(--fs-micro);color:${amt === Math.max(...weeks) && amt > 0 ? 'var(--red2)' : 'var(--text3)'};font-weight:700;white-space:nowrap;letter-spacing:-0.02em">${amt > 0 ? _cellAmt(amt) : '-'}</div>
       <div style="width:100%;background:var(--bg3);border-radius:6px;height:60px;display:flex;align-items:flex-end">
         <div style="width:100%;height:${((amt / maxWeek) * 100).toFixed(0)}%;background:${amt === Math.max(...weeks) && amt > 0 ? 'color-mix(in srgb, var(--red2) 70%, transparent)' : 'color-mix(in srgb, var(--accent) 50%, transparent)'};border-radius:6px;transition:height 0.4s ease"></div>
       </div>
@@ -637,18 +637,18 @@ function _renderMonthlyStats() {
     ${isCurrentMonth && elapsedDays > 0 ? `
     <div style="background:linear-gradient(135deg,color-mix(in srgb, var(--accent) 12%, transparent),color-mix(in srgb, var(--accent) 8%, transparent));border:1px solid color-mix(in srgb, var(--accent) 20%, transparent);border-radius:16px;padding:14px;margin-bottom:12px">
       <div style="font-size:var(--fs-micro);font-weight:700;color:var(--accent2);letter-spacing:0.5px;margin-bottom:8px">이번 달 소비 속도</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+      <div class="pace-grid" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
         <div>
           <div style="font-size:11px;color:var(--text3);margin-bottom:2px">경과</div>
-          <div style="font-size:var(--fs-body-lg);font-weight:800;color:var(--text);font-family:var(--mono)">${elapsedDays}<span style="font-size:11px;color:var(--text3)">일</span></div>
+          <div class="pace-v" style="font-weight:800;color:var(--text);font-family:var(--mono)">${elapsedDays}<span style="font-size:11px;color:var(--text3)">일</span></div>
         </div>
         <div>
           <div style="font-size:11px;color:var(--text3);margin-bottom:2px">일 평균</div>
-          <div style="font-size:var(--fs-body-lg);font-weight:800;color:var(--red2);font-family:var(--mono)">${fmtShort(dailyAvg)}</div>
+          <div class="pace-v" style="font-weight:800;color:var(--red2);font-family:var(--mono)">${fmtShort(dailyAvg)}</div>
         </div>
         <div>
           <div style="font-size:11px;color:var(--text3);margin-bottom:2px">월말 예상</div>
-          <div style="font-size:var(--fs-body-lg);font-weight:800;color:${prevExp > 0 && projected > prevExp ? 'var(--orange)' : 'var(--text)'};font-family:var(--mono)">${fmtShort(projected)}</div>
+          <div class="pace-v" style="font-weight:800;color:${prevExp > 0 && projected > prevExp ? 'var(--orange)' : 'var(--text)'};font-family:var(--mono)">${fmtShort(projected)}</div>
         </div>
       </div>
       ${remainingDays > 0 ? `<div style="margin-top:8px;font-size:11px;color:var(--text3)">남은 ${remainingDays}일, 하루 ${fmtShort(dailyAvg)} 페이스</div>` : ''}

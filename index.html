@@ -576,8 +576,8 @@
 </div>
 
 <!-- ── 리포트 카테고리 상세 모달 ── -->
-<div class="report-cat-modal-overlay" id="report-cat-modal">
-  <div class="report-cat-modal-panel">
+<div class="sheet-overlay" id="report-cat-modal">
+  <div class="sheet-panel">
     <div class="report-cat-modal-header">
       <div class="report-cat-modal-title">카테고리별 지출 분석</div>
       <button class="report-cat-modal-close" id="btn-report-cat-modal-close" aria-label="닫기">
@@ -1535,11 +1535,11 @@
     <div style="flex:1;overflow-y:auto;padding-bottom:4px">
       <!-- 종목코드 + 시장 -->
       <div class="fin-form-row">
-        <div style="flex:1">
+        <div style="flex:1 1 10rem;min-width:0">
           <div class="form-label">종목코드 / 티커 *</div>
           <input class="form-input" id="wl-symbol" placeholder="005930 또는 AAPL" autocapitalize="characters" style="width:100%">
         </div>
-        <div style="width:120px">
+        <div class="fin-form-market">
           <div class="form-label">시장</div>
           <select class="form-select" id="wl-market" style="width:100%">
             <option value="KRX">🇰🇷 한국 KRX</option>

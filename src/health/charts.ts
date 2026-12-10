@@ -135,6 +135,15 @@ function barPath(x: number, y: number, w: number, h: number, r: number) {
 export interface Bar { label: string; title: string; rate: number | null; done: number; scheduled: number }
 
 /** 운동 달성률 막대 (0~100%) */
+/** 축 날짜 글자를 몇 칸마다 쓸지: 실제 글씨 크기(휴대폰 글씨 크기 설정 포함)와 그래프 폭을 보고 겹치지 않게 정한다 */
+export function labelEvery(labels: string[], plotW: number, maxN: number): number {
+  const rem = (typeof document !== 'undefined' && parseFloat(getComputedStyle(document.documentElement).fontSize)) || 16;
+  const fs = rem * 0.6875; // --fs-micro
+  const longest = Math.max(1, ...labels.map((l) => l.length));
+  const fit = Math.max(2, Math.floor(plotW / (longest * fs * 0.62 + fs)));
+  return Math.max(1, Math.ceil(labels.length / Math.min(maxN, fit)));
+}
+
 export function completionChart(el: HTMLElement, bars: Bar[]) {
   el.innerHTML = '';
   if (!bars.some((b) => b.rate != null)) {
@@ -150,7 +159,7 @@ export function completionChart(el: HTMLElement, bars: Bar[]) {
   const grid = [0, 0.5, 1].map((v) => `
     <line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/>
     <text x="${m.l - 8}" y="${Y(v)}" class="axis" text-anchor="end" dominant-baseline="middle">${v * 100}%</text>`).join('');
-  const every = Math.ceil(bars.length / 7);
+  const every = labelEvery(bars.map((b) => b.label), W - m.l - m.r, 7);
   const labels = bars.map((b, i) => ((i % every === 0 && bars.length - 1 - i >= every) || i === bars.length - 1)
     ? `<text x="${m.l + band * i + band / 2}" y="${H - 8}" class="axis" text-anchor="middle">${esc(b.label)}</text>` : '').join('');
   const rects = bars.map((b, i) => {
@@ -263,7 +272,7 @@ export function volumeChart(el: HTMLElement, bars: VolBar[]) {
   const grid = ticks.map((v) => `
     <line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/>
     <text x="${m.l - 8}" y="${Y(v)}" class="axis" text-anchor="end" dominant-baseline="middle">${bigNum(v)}</text>`).join('');
-  const every = Math.ceil(bars.length / 4);
+  const every = labelEvery(bars.map((b) => b.label), W - m.l - m.r, 4);
   const labels = bars.map((b, i) => ((bars.length - 1 - i) % every === 0
     ? `<text x="${m.l + band * i + band / 2}" y="${H - 8}" class="axis" text-anchor="middle">${esc(b.label)}</text>` : '')).join('');
   const rects = bars.map((b, i) => {
