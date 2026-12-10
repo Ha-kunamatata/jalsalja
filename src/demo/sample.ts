@@ -6,7 +6,7 @@
 import * as D from '../health/date';
 import { badges } from '../health/analytics';
 import type { HealthData, LiftSet, Meal } from '../health/model';
-import type { GrowthData, Session, Card, ReviewLog, PlanItem } from '../growth/model';
+import type { GrowthData, Session, Card, ReviewLog, PlanItem, ScorePart } from '../growth/model';
 import type { StateShape } from '../state';
 import type { Entry, LedgerData, LedgerItem, Goal, Asset } from '../types';
 
@@ -314,6 +314,17 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
       { id: id('p'), text: 'SQL 오답 정리', done: false, subjectId: 'demo-sj-cert' },
     ],
   };
+  // 모의고사 과목별 점수: 따로 씨앗을 둬 다른 예시 기록은 그대로 둔다. 총점은 과목 합과 같고, SQL이 약하다
+  const rp = seeded(seed + 23);
+  const AREAS: [string, number, number][] = [['프로그래밍 언어', 40, 1.08], ['SQL', 30, 0.72], ['이론', 30, 1.15]];
+  const splitScore = (total: number): ScorePart[] => {
+    const w = AREAS.map(([, max, k]) => max * k * (0.94 + rp() * 0.12));
+    const sw = w.reduce((a, v) => a + v, 0);
+    const out = AREAS.map(([name, max], i) => ({ name, max, score: Math.min(max, Math.round((w[i] / sw) * total)) }));
+    out[0].score = Math.min(out[0].max, Math.max(0, total - out[1].score - out[2].score));
+    return out;
+  };
+
   const growth: GrowthData = {
     version: 1,
     updatedAt: now.getTime(),
@@ -326,8 +337,8 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
         id: 'demo-goal-exam', kind: 'exam', name: '정보처리기사 실기', subjectId: 'demo-sj-cert', date: day(38), targetHours: null,
         createdOn: day(-40), status: 'active', closedOn: null, weeklyHours: 8, passScore: 60,
         scores: [
-          { id: 'demo-sc-1', date: day(-21), score: 48, note: '첫 모의고사' },
-          { id: 'demo-sc-2', date: day(-7), score: 63 },
+          { id: 'demo-sc-1', date: day(-21), score: 48, note: '첫 모의고사', parts: splitScore(48) },
+          { id: 'demo-sc-2', date: day(-7), score: 63, parts: splitScore(63) },
         ],
         steps: [
           { id: 'demo-st-1', text: '필기 합격', done: true },

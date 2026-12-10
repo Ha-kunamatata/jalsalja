@@ -87,31 +87,52 @@ describe('review log', () => {
 });
 
 describe('parseBulk', () => {
-  it('reads front :: back lines, tabs too, and counts what it skips', () => {
+  it('splits by tab, then " - ", " : ", " = ", strips bullets and keeps front-only lines', () => {
     const text = [
-      '2NF :: 부분 함수 종속 제거',
+      '2NF - 부분 함수 종속 제거',
       '',
       '   ',
-      '3NF::이행 함수 종속 제거',
-      '설명 없음',
-      ' :: 앞이 빔',
-      'URL :: http://a.b::c',
-      'BCNF\t결정자가 모두 후보키',
-      '2nf :: 겹침',
-      '답 없음 ::',
+      '1. 3NF : 이행 함수 종속 제거',
+      '- BCNF\t결정자가 - 모두 후보키\t메모',
+      '• 정규화 하는 까닭',
+      '2) a = b - c',
+      'x : y = z',
+      '-5도 = 영하 5도',
+      '1.5배 : 한 배 반',
+      '(3) URL :: http://a.b::c',
+      '①  원문자 = 번호',
+      '•',
+      '2nf - 겹침',
+      'Leaf  -  잎',
     ].join('\r\n');
-    const r = C.parseBulk(text, [card('x', { front: 'URL' })]);
+    const r = C.parseBulk(text, [card('x', { front: 'leaf', subjectId: null })]);
     expect(r.items).toEqual([
       { front: '2NF', back: '부분 함수 종속 제거' },
       { front: '3NF', back: '이행 함수 종속 제거' },
-      { front: 'BCNF', back: '결정자가 모두 후보키' },
-      { front: '답 없음', back: '' },
+      { front: 'BCNF', back: '결정자가 - 모두 후보키 메모' },
+      { front: '정규화 하는 까닭', back: '' },
+      { front: 'a = b', back: 'c' },
+      { front: 'x', back: 'y = z' },
+      { front: '-5도', back: '영하 5도' },
+      { front: '1.5배', back: '한 배 반' },
+      { front: 'URL', back: 'http://a.b::c' },
+      { front: '원문자', back: '번호' },
     ]);
-    expect(r).toMatchObject({ bad: 2, dup: 2, over: 0 });
+    expect(r).toMatchObject({ bad: 1, dup: 2, over: 0 });
   });
 
-  it('stops at the per-import limit', () => {
-    const text = Array.from({ length: C.BULK_MAX + 3 }, (_, i) => `q${i} :: a`).join('\n');
+  it('only counts cards in the same subject as duplicates', () => {
+    const have = [card('a', { front: 'Apple', subjectId: 's1' }), card('b', { front: 'Pear', subjectId: null })];
+    expect(C.parseBulk('apple - 사과\npear - 배', have, 's1')).toMatchObject({ items: [{ front: 'pear', back: '배' }], dup: 1 });
+    expect(C.parseBulk('apple - 사과\npear - 배', have, null)).toMatchObject({ items: [{ front: 'apple', back: '사과' }], dup: 1 });
+  });
+
+  it('caps text length and stops at the per-paste limit', () => {
+    const long = C.parseBulk(`${'가'.repeat(C.FRONT_MAX + 5)} - ${'나'.repeat(C.BACK_MAX + 5)}`).items[0];
+    expect(long.front).toHaveLength(C.FRONT_MAX);
+    expect(long.back).toHaveLength(C.BACK_MAX);
+    expect(C.BULK_MAX).toBe(300);
+    const text = Array.from({ length: C.BULK_MAX + 3 }, (_, i) => `q${i} - a`).join('\n');
     const r = C.parseBulk(text);
     expect(r.items).toHaveLength(C.BULK_MAX);
     expect(r.over).toBe(3);
