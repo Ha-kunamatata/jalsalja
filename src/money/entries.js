@@ -6,9 +6,10 @@ import { renderFixedReview } from './fixedReview';
 import { matchEntries, fixedToCount } from '../fixedSync';
 import { today, yyyymm, p2, fmtFull, fmtShort, fmtSigned, escapeHtml } from '../utils';
 import { subsSummaryCard } from './subsSheet';
-import { state } from '../state';
+import { state, save } from '../state';
 import { getCards } from '../forecast';
 import { cardPerf } from '../cardPerf';
+import { cardTaxSpend, cardTaxDeduction, projectYear, cardTaxTip } from '../cardTax';
 import { emptyState } from '../emptyState';
 
 let _entryFilter = '전체';
@@ -160,7 +161,75 @@ export function renderEntries() {
 // ════════════════════════════════════════════════════════
 export function renderCards() {
   renderCardDefs();
+  renderCardTax();
   renderCardMonths();
+}
+
+// ── 연말정산 카드 공제 어림 ──
+let _taxEdit = false;
+const _won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
+
+export function renderCardTax() {
+  const el = document.getElementById('card-tax');
+  if (!el) return;
+  const cards = getCards();
+  if (!cards.length) { el.hidden = true; return; }
+  el.hidden = false;
+  const pay = Number(state.taxPay) || 0;
+  const head = '<div class="card-title" style="margin:0">연말정산 카드 공제</div>';
+  if (!pay || _taxEdit) {
+    el.innerHTML = `<div class="tax-head">${head}</div>
+      <p class="tax-note">올해 총급여(세전 연봉)를 넣으면 카드로 쓴 돈으로 소득공제를 얼마 받을지 어림해요. 이 기기와 내 계정에만 저장돼요.</p>
+      <form class="tax-form" id="tax-pay-form">
+        <label class="tax-pay-label">총급여<span class="tax-pay-in"><input id="tax-pay" type="number" inputmode="numeric" min="0" max="1000000" step="1" placeholder="예: 4000" value="${pay ? Math.round(pay / 10000) : ''}"><span>만원</span></span></label>
+        <button class="btn btn-primary" type="submit">계산하기</button>
+        ${pay ? '<button class="btn btn-ghost" type="button" id="tax-pay-clear">지우기</button>' : ''}
+      </form>`;
+    el.querySelector('#tax-pay-form')?.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const v = Number(el.querySelector('#tax-pay')?.value);
+      if (!(v > 0 && v <= 1000000)) return;
+      state.taxPay = Math.round(v) * 10000;
+      _taxEdit = false;
+      save();
+      renderCardTax();
+    });
+    el.querySelector('#tax-pay-clear')?.addEventListener('click', () => {
+      state.taxPay = 0;
+      _taxEdit = false;
+      save();
+      renderCardTax();
+    });
+    return;
+  }
+  const t = today();
+  const dk = `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`;
+  const spend = cardTaxSpend(state.ledgerData, state.entries, cards, t.getFullYear(), dk, pay);
+  const r = cardTaxDeduction(pay, spend);
+  const proj = projectYear(spend, t);
+  const pr = proj ? cardTaxDeduction(pay, proj) : null;
+  const pct = r.threshold ? Math.min(100, Math.round((r.total / r.threshold) * 100)) : 100;
+  const rows = [
+    ['신용카드', spend.credit, '15%'],
+    ['체크카드', spend.debit, '30%'],
+    ['대중교통', spend.transit, '40%'],
+    ['도서, 공연', spend.culture, '30%'],
+  ].filter(([, v], i) => i < 2 || v > 0)
+    .map(([k, v, rate]) => `<div class="tax-row"><span>${k} <em>${rate}</em></span><b>${_won(v)}</b></div>`).join('');
+  el.innerHTML = `<div class="tax-head">${head}<button class="hl-link tax-edit" type="button" id="tax-pay-edit">총급여 ${fmtShort(pay)}</button></div>
+    <div class="tax-sub">${t.getFullYear()}년 1월 1일부터 오늘까지 카드로 쓴 돈</div>
+    ${rows}
+    <div class="card-perf${r.toThreshold ? '' : ' done'}">
+      <div class="cp-top"><span>공제 문턱 (총급여의 25%)</span><b>${fmtShort(r.total)} / ${fmtShort(r.threshold)}</b></div>
+      <div class="cp-bar"><i style="width:${pct}%"></i></div>
+      <div class="cp-msg">${r.toThreshold ? `${fmtShort(r.toThreshold)} 더 써야 공제가 시작돼요` : '문턱을 넘었어요'}</div>
+    </div>
+    <div class="tax-result"><span>지금까지 공제</span><b>${_won(r.deduction)}</b></div>
+    ${r.deduction ? `<div class="tax-sub">세금으로는 대략 ${_won(r.saved)} 덜 내요 (세율 약 ${Math.round(r.marginal * 1000) / 10}%로 어림)</div>` : ''}
+    ${pr ? `<div class="tax-result proj"><span>이 속도로 연말까지 쓰면</span><b>${_won(pr.deduction)}</b></div>` : ''}
+    <div class="tax-tip">${pr ? cardTaxTip(pr, r) : cardTaxTip(r)}</div>
+    <p class="tax-note">가계부에 카드로 적은 지출과 카드 고정 지출로 어림한 값이에요. 세금, 보험, 공과금, 관리비, 통신 요금은 공제 대상이 아니라 뺐어요. 현금영수증, 전통시장, 작년보다 더 쓴 몫 추가 공제는 넣지 않았고, 낸 세금보다 더 돌려받지는 못해요.</p>`;
+  el.querySelector('#tax-pay-edit')?.addEventListener('click', () => { _taxEdit = true; renderCardTax(); });
 }
 
 /** 카드 정의 목록 렌더 */
