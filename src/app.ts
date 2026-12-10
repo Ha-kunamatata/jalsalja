@@ -199,6 +199,7 @@ import {
   applyBudgetCarryover,
   convertWishToGoal,
   selectLedgerCard,
+  setLedgerPeer,
   openCatSheet,
   pickQuickCat,
   setLedgerItemDate,
@@ -1398,6 +1399,9 @@ document.getElementById('ledger-cat-chips')?.addEventListener('click', (e) => {
 document.getElementById('ledger-tag-row')?.addEventListener('click', (e) => {
   const btn = e.target.closest('.ledger-tag-btn');
   if (btn) selectLedgerTag(btn.dataset.tag);
+});
+document.getElementById('ledger-item-peer')?.addEventListener('change', (e) => {
+  setLedgerPeer((e.target as HTMLSelectElement).value);
 });
 document.getElementById('ledger-card-chips')?.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest('.ledger-card-chip') as HTMLElement;

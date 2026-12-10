@@ -10,7 +10,7 @@ import { publishSharedGoal, fetchSharedGoalByCode, createHousehold, joinHousehol
 import { state, save, syncLedgerToBalance, syncCardAuto, cardPrepaidNow, DEFAULT_CARDS, normalizeTheme, THEMES, type ThemeName } from './state';
 import * as renderModule from './render';
 import { getGeminiKey, setGeminiKey, hasGeminiKey, getHomeInsight, getLedgerAnalysis, chatWithAI, renderMarkdown } from './ai';
-import { ASSET_TYPES, ASSET_PURPOSES, PURPOSE_COLORS, setLedgerLink } from './assets';
+import { ASSET_TYPES, ASSET_PURPOSES, PURPOSE_COLORS, setLedgerLink, peerAssets } from './assets';
 import { setMonthBudget, getMonthBudget, getMonthActual } from './budget';
 import { computeStreak } from './streak';
 import { markForecastSeen } from './onboard';
@@ -506,6 +506,7 @@ let _ledgerCatGroup  = Object.keys(LEDGER_CATEGORIES)[0];
 let _ledgerCategory  = LEDGER_CATEGORIES[Object.keys(LEDGER_CATEGORIES)[0]][0];
 let _ledgerItemTag   = null; // 소비 유형 태그
 let _ledgerCardId: string | null = null; // 선택된 카드 ID
+let _ledgerPeer: string | null = null; // 이체, 저축 때 돈이 간 내 자산
 let _calcAmountStr   = '';   // 현재 입력 중인 피연산자 문자열
 let _calcLeft        = 0;    // 누적 좌항 값
 let _calcOp: string | null = null; // 대기 중인 연산자 (+, -, ×)
@@ -698,6 +699,7 @@ export function openLedgerItemForm(dateStr, itemId) {
 
   _ledgerItemTag = existing?.tag || null;
   _ledgerCardId = existing?.cardId || null;
+  _ledgerPeer = existing?.peer || null;
   _renderTagButtons();
   _renderItemFormType();
   renderLedgerTemplates();
@@ -919,6 +921,7 @@ function _updateCatRow() {
   if (iconEl)  iconEl.innerHTML  = subIcon(_ledgerCategory, 18);
   if (labelEl) labelEl.textContent = _ledgerCategory;
   _renderQuickCats();
+  _updatePeerRow();
 }
 
 /** 자주 쓰는 분류 칩: 최근 고른 것부터, 모자라면 많이 쓰는 기본 분류로 채운다 */
@@ -951,6 +954,27 @@ export function pickQuickCat(cat: string) {
 export function setLedgerItemDate(dk: string) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(dk)) _ledgerItemDate = dk;
 }
+
+/** 이체, 저축이면 '받는 통장'(수입 이체면 '꺼낸 통장')을 고르게 한다 */
+function _peerApplies(): boolean {
+  return _ledgerItemType === 'expense' ? (_ledgerCategory === '이체' || _ledgerCategory === '저축, 투자') : _ledgerCategory === '이체';
+}
+function _updatePeerRow() {
+  const row = document.getElementById('bs-peer-row') as HTMLElement | null;
+  const sel = document.getElementById('ledger-item-peer') as HTMLSelectElement | null;
+  if (!row || !sel) return;
+  const list = peerAssets(state.assets);
+  const on = _peerApplies() && list.length > 0;
+  row.hidden = !on;
+  if (!on) return;
+  const lab = document.getElementById('bs-peer-label');
+  const word = _ledgerItemType === 'expense' ? '받는 통장' : '꺼낸 통장';
+  if (lab) lab.textContent = word;
+  sel.setAttribute('aria-label', word);
+  if (_ledgerPeer && !list.some((a) => a.id === _ledgerPeer)) _ledgerPeer = null;
+  sel.innerHTML = `<option value="">고르지 않음</option>` + list.map((a) => `<option value="${escapeHtml(a.id)}"${a.id === _ledgerPeer ? ' selected' : ''}>${escapeHtml(a.name)}</option>`).join('');
+}
+export function setLedgerPeer(id: string) { _ledgerPeer = id || null; }
 
 function _updatePaymentRow() {
   const rowEl   = document.getElementById('btn-open-payment-sheet') as HTMLElement | null;
@@ -1041,6 +1065,7 @@ function _renderItemFormType() {
   _updateCalcDisplay();
   _updateCatRow();
   _updatePaymentRow();
+  _updatePeerRow();
   _renderCardPicker();
   _setupCalcKeypad();
 }
@@ -1189,7 +1214,11 @@ export function saveLedgerItem(opts: { keepOpen?: boolean } = {}) {
     moved = true;
   }
 
-  const item = {
+  // 고칠 때는 불러오기 묶음(imp), 다른 통장(acct) 같은 원래 정보를 지키고, 이 화면에서 고르는 것만 새로 쓴다
+  const kept: Partial<LedgerItem> = oldItem ? { ...oldItem } : {};
+  delete kept.tag; delete kept.cardId; delete kept.peer;
+  const item: LedgerItem = {
+    ...kept,
     id:       _ledgerItemId || uid(),
     type:     _ledgerItemType,
     category: _ledgerCategory,
@@ -1197,6 +1226,7 @@ export function saveLedgerItem(opts: { keepOpen?: boolean } = {}) {
     memo,
     ..._ledgerItemTag ? { tag: _ledgerItemTag } : {},
     ...(_ledgerItemType === 'expense' && _ledgerCardId) ? { cardId: _ledgerCardId } : {},
+    ...(_peerApplies() && _ledgerPeer && !kept.acct) ? { peer: _ledgerPeer } : {},
   };
 
   if (_ledgerItemId && !moved) {
@@ -1346,6 +1376,8 @@ export function applyLedgerClear(next: Record<string, LedgerItem[]>, removed: { 
     state.ledgerData = prev.ledger;
     state.appliedCheckData = prev.applied;
     state.balance = prev.balance;
+    // 잔고는 그대로, 이체 기록이 가리키는 자산만 다시 맞춘다
+    syncLedgerToBalance();
     after();
   });
 }

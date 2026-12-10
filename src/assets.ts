@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════
 // assets.ts — 자산 관리 헬퍼
 // ════════════════════════════════════════════════════════
-import type { Asset, Entry } from './types';
+import type { Asset, Entry, LedgerData } from './types';
 import { totalDebtAt, type Loan } from './loans';
 import { fixedActiveIn } from './fixedSync';
 
@@ -250,4 +250,38 @@ export function splitAdvice(assets: Asset[] | null | undefined, balance: number,
     move = null;
   }
   return { need, buckets, move, emergencyMonths: emergency / need };
+}
+
+// ── 이체, 저축 기록으로 다른 자산 금액 맞추기 ─────────────────
+/** 가계부에서 돈을 옮길 수 있는 내 자산 (가계부 통장 자신과 부동산은 빼고) */
+export function peerAssets(assets: Asset[] | null | undefined): Asset[] {
+  return (assets || []).filter((a) => a.link !== 'ledger' && a.type !== 'real_estate');
+}
+
+/**
+ * 가계부 통장에서 비상금 통장으로 50만 원 옮긴 기록(peer)이 있으면, 잔고가 줄어든 만큼 그 자산이 는다.
+ * 오늘까지의 기록만, 자산마다 이미 더한 돈(peerApplied)과의 차이만큼 바꾼다 (기록을 지우거나 고쳐도 맞는다).
+ * 다른 통장 줄(acct)은 가계부 잔고와 상관없으니 안 센다. 바뀐 자산이 있으면 true.
+ */
+export function syncPeerAssets(assets: Asset[] | null | undefined, ledger: LedgerData | null | undefined, todayKey: string): boolean {
+  const want = new Map<string, number>();
+  for (const [dk, items] of Object.entries(ledger || {})) {
+    if (dk > todayKey) continue;
+    for (const it of items || []) {
+      if (!it.peer || it.acct) continue;
+      const v = Math.max(0, Number(it.amount) || 0) * (it.type === 'expense' ? 1 : -1);
+      want.set(it.peer, (want.get(it.peer) || 0) + v);
+    }
+  }
+  let changed = false;
+  for (const a of assets || []) {
+    if (a.link === 'ledger') continue;
+    const target = want.get(a.id) || 0;
+    const applied = Number(a.peerApplied) || 0;
+    if (target === applied) continue;
+    a.amount = (Number(a.amount) || 0) + (target - applied);
+    if (target) a.peerApplied = target; else delete a.peerApplied;
+    changed = true;
+  }
+  return changed;
 }

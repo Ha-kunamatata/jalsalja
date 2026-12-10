@@ -1608,3 +1608,6 @@ html.is-demo { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 108px); 
 .lc-entries { display: flex; justify-content: center; gap: 4px; flex-wrap: wrap; }
 .lc-entries .lc-entry { margin: 4px 0 8px; }
 .lc-entry { display: block; margin: 4px auto 8px; min-height: 44px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: var(--fs-label); font-weight: 600; color: var(--c-text3); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* 받는 통장 고르기 (이체, 저축 기록) */
+.bs-peer-select { flex: 1; min-width: 0; max-width: 60%; margin-left: auto; text-align: right; text-align-last: right; border: 0; background: transparent; color: var(--c-text); font: inherit; font-weight: 600; padding: 4px 0; }

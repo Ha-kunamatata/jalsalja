@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { ledgerAsset, syncLinkedAsset, setLedgerLink, ledgerOnly, accountAssets, isSelfTransfer, markSelfTransfers } from './assets';
-import type { Asset } from './types';
+import { ledgerAsset, syncLinkedAsset, setLedgerLink, ledgerOnly, accountAssets, isSelfTransfer, markSelfTransfers, syncPeerAssets, peerAssets } from './assets';
+import type { Asset, LedgerData } from './types';
 
 const A = (id: string, over: Partial<Asset> = {}): Asset => ({ id, type: 'bank', purpose: '자유', name: id, amount: 100, ...over });
 
@@ -80,5 +80,51 @@ describe('통장 쪼개기 추천', () => {
     expect(r.buckets[0].now).toBe(900_000);
     expect(r.move).toBeNull();
     expect(splitAdvice([], 1, 0)).toBeNull();
+  });
+});
+
+describe('syncPeerAssets: 이체, 저축 기록이 받는 자산 금액을 바꾼다', () => {
+  const mk = (): Asset[] => [
+    { id: 'L', type: 'bank', purpose: '생활비', name: '가계부 통장', amount: 0, link: 'ledger' },
+    { id: 'E', type: 'savings', purpose: '비상금', name: '비상금', amount: 1000000 },
+  ];
+  it('오늘까지 옮긴 돈만 더하고, 다시 돌려도 같은 값', () => {
+    const a = mk();
+    const L: LedgerData = {
+      '2026-12-01': [{ id: '1', type: 'expense', category: '저축, 투자', amount: 300000, peer: 'E' }],
+      '2026-12-20': [{ id: '2', type: 'expense', category: '저축, 투자', amount: 300000, peer: 'E' }],
+    };
+    expect(syncPeerAssets(a, L, '2026-12-10')).toBe(true);
+    expect(a[1].amount).toBe(1300000);
+    expect(syncPeerAssets(a, L, '2026-12-10')).toBe(false);
+    expect(a[1].amount).toBe(1300000);
+    // 날이 지나면 앞날 기록도 들어간다
+    syncPeerAssets(a, L, '2026-12-20');
+    expect(a[1].amount).toBe(1600000);
+  });
+  it('기록을 지우거나 금액을 고치면 차이만큼 되돌린다, 꺼낸 돈(수입 이체)은 뺀다', () => {
+    const a = mk();
+    const L: LedgerData = { '2026-12-01': [{ id: '1', type: 'expense', category: '이체', amount: 500000, peer: 'E' }] };
+    syncPeerAssets(a, L, '2026-12-10');
+    expect(a[1].amount).toBe(1500000);
+    L['2026-12-01'][0].amount = 200000;
+    syncPeerAssets(a, L, '2026-12-10');
+    expect(a[1].amount).toBe(1200000);
+    L['2026-12-05'] = [{ id: '3', type: 'income', category: '이체', amount: 100000, peer: 'E' }];
+    syncPeerAssets(a, L, '2026-12-10');
+    expect(a[1].amount).toBe(1100000);
+    delete L['2026-12-01']; delete L['2026-12-05'];
+    syncPeerAssets(a, L, '2026-12-10');
+    expect(a[1].amount).toBe(1000000);
+    expect(a[1].peerApplied).toBeUndefined();
+  });
+  it('다른 통장 줄(acct)과 가계부 통장 자신은 건드리지 않는다', () => {
+    const a = mk();
+    const L: LedgerData = { '2026-12-01': [
+      { id: '1', type: 'expense', category: '이체', amount: 500000, peer: 'E', acct: 'X' },
+      { id: '2', type: 'expense', category: '이체', amount: 500000, peer: 'L' },
+    ] };
+    expect(syncPeerAssets(a, L, '2026-12-10')).toBe(false);
+    expect(peerAssets(a).map((x) => x.id)).toEqual(['E']);
   });
 });

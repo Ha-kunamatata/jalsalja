@@ -9,7 +9,7 @@ import type { Entry, Card, LedgerData, LedgerItem, Goal, Asset, BudgetMap, WishI
 import { normalizeLoans, type Loan } from './loans';
 import { normalizeNoSpendDays } from './rings';
 import { migrateCategoryNames } from './categoryNames';
-import { syncLinkedAsset, ledgerOnly } from './assets';
+import { syncLinkedAsset, ledgerOnly, syncPeerAssets } from './assets';
 import { cardPrepaidByDay } from './cardPrepaid';
 
 declare global {
@@ -338,6 +338,8 @@ export function syncLedgerToBalance(): void {
     if (target !== 0) state.appliedCheckData[dk] = target;
     else              delete state.appliedCheckData[dk];
   }
+  // 이체, 저축 기록이 가리키는 내 자산도 같이 맞춘다 (잔고가 준 만큼 그 자산이 늘어 순자산이 그대로)
+  syncPeerAssets(state.assets, state.ledgerData, dateKey(today()));
 }
 
 export { syncLedgerToBalance as syncCheckDataToBalance };
