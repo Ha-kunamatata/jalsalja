@@ -360,8 +360,8 @@ function renderLedgerCalendar() {
           ${itemCount > 0 ? `<div class="ledger-day-dot-count">${itemCount}</div>` : ''}
         </div>
         <div class="ledger-day-amounts">
-          ${dayExp > 0 ? `<div class="ledger-day-expense">\u2212${_cellAmt(dayExp)}</div>` : ''}
-          ${dayInc > 0 ? `<div class="ledger-day-income">+${_cellAmt(dayInc)}</div>` : ''}
+          ${dayExp > 0 ? `<div class="ledger-day-expense${_cellAmt(dayExp).length > 4 ? ' long' : ''}">\u2212${_cellAmt(dayExp)}</div>` : ''}
+          ${dayInc > 0 ? `<div class="ledger-day-income${_cellAmt(dayInc).length > 4 ? ' long' : ''}">+${_cellAmt(dayInc)}</div>` : ''}
         </div>
       </div>
     `;
@@ -913,6 +913,7 @@ export function changeLedgerMonth(diff) {
 
 /** 달력 칸처럼 좁은 곳의 금액: 1만 원 이상은 '6.5만', 천 원 이상은 '5천'처럼 줄인다 */
 function _cellAmt(n) {
+  if (n >= 100000000) return `${(Math.round(n / 10000000) / 10).toString()}억`;
   if (n >= 100000) return `${Math.round(n / 10000)}만`;
   if (n >= 9500) return `${(Math.round(n / 1000) / 10).toString()}만`;
   if (n >= 1000) return `${Math.round(n / 1000)}천`;

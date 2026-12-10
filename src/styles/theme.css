@@ -1760,3 +1760,42 @@ html.is-demo { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 108px); 
 .ab-main small { font-size: var(--fs-micro); color: var(--c-text3); }
 .cd-panel .ab-row input { flex: none; width: 42%; max-width: 170px; text-align: right; font-family: var(--mono); font-weight: 700; }
 .ab-row.changed input { border-color: var(--c-accent); background: color-mix(in srgb, var(--c-accent) 8%, var(--c-surface)); }
+
+/* ── 숨김 속성은 언제나 숨긴다 ──
+   display 를 준 클래스(.bs-info-row, .setting-row 같은 것)가 hidden 속성을 이겨서
+   숨겨야 할 줄이 빈칸으로 보이던 문제. 일부러 자리를 남기는 .rv-icon 만 뺀다 */
+[hidden]:not(.rv-icon) { display: none !important; }
+
+/* ── 가계부 달력: 칸이 좁거나 글씨를 키워도 날짜 숫자가 줄바꿈되지 않게 ── */
+body[data-theme] .ledger-day { container-type: inline-size; min-width: 0; }
+body[data-theme] .ledger-day-top { flex-wrap: nowrap; min-width: 0; gap: 2px; }
+body[data-theme] .ledger-day-num { white-space: nowrap; flex-shrink: 0; line-height: 1.2; }
+body[data-theme] .ledger-day.today .ledger-day-num { line-height: 1; }
+body[data-theme] .ledger-day-dot-count { flex-shrink: 0; }
+/* 금액은 칸 폭에 맞춰 글씨를 줄인다 (+260만 같은 다섯 글자가 칸 안에 들어오게) */
+body[data-theme] #page-ledger .ledger-day :is(.ledger-day-expense, .ledger-day-income) { font-size: min(var(--fs-micro), 30cqi); letter-spacing: -0.03em; text-overflow: clip; }
+body[data-theme] #page-ledger .ledger-day :is(.ledger-day-expense, .ledger-day-income).long { font-size: min(var(--fs-micro), 25cqi); }
+/* 오늘 동그라미(두 자리)와 기록 개수 배지가 한 줄에 같이 못 들어가면 배지를 숨긴다 (금액이 이미 보인다).
+   필요한 폭을 재 보면 글씨 크기에 비례해 약 2.55rem 이다 */
+@container (max-width: 2.6rem) {
+  body[data-theme] .ledger-day-dot-count { display: none; }
+}
+
+/* ── 가계부 입력 시트: 화면이 짧거나 글씨를 키워도 분류 칩과 숫자 패드가 잘리지 않게 ──
+   패널은 세로 flex 라 넘치면 자식이 줄어드는데, 가로 스크롤인 분류 칩 줄이 먼저 찌그러졌다.
+   모두 제 키를 지키고, 넘치면 가운데 정보 줄만 스크롤한다 */
+.bs-entry-panel > * { flex-shrink: 0; }
+.bs-entry-panel > .bs-info-rows { flex: 0 1 auto; min-height: 48px; overflow-y: auto; overscroll-behavior: contain; }
+.bs-key { min-height: clamp(44px, 7dvh, 58px); }
+@media (max-height: 680px) {
+  .bs-amount-display { padding-top: 4px; padding-bottom: 4px; }
+  .bs-quick-cats { padding-top: 6px; padding-bottom: 8px; }
+}
+
+/* ── 좁은 칸의 숫자: 말줄임(180.1…) 대신 칸 폭에 맞춰 글씨를 줄인다 ── */
+body[data-theme] .hero-stat-item, .ledger-cal-sum-item { container-type: inline-size; min-width: 0; }
+body[data-theme] .hero-stat-val { font-size: min(var(--fs-body-lg), 17cqi); white-space: nowrap; overflow: visible; text-overflow: clip; }
+.ledger-cal-sum-val { font-size: min(var(--fs-label), 15cqi) !important; overflow: visible !important; text-overflow: clip !important; }
+/* 목표 이름은 잘리지 않고 두 줄까지 */
+body[data-theme] .goal-name { white-space: normal; overflow: hidden; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.hl-btn { white-space: nowrap; }
