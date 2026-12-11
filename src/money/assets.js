@@ -139,7 +139,7 @@ export function renderAssets() {
         <div class="nw-line"><span>자산</span><b class="bal-amt">${fmtShort(total)}</b></div>
         <button type="button" class="nw-line nw-debt" data-nw-loans><span>부채 <small>대출 남은 원금</small></span><b class="bal-amt">−${fmtShort(debt)}</b></button>
       </div>` : ''}
-      ${assets.length ? `<div class="ah-usable"><span>바로 쓸 수 있는 돈 <small>비상금과 투자금, 부동산 빼고</small></span><b class="bal-amt">${fmtShort(usable)}</b></div>` : ''}
+      ${assets.length ? `<div class="ah-usable"><span>바로 쓸 수 있는 돈 <small>비상금, 저축, 투자금, 부동산 빼고</small></span><b class="bal-amt">${fmtShort(usable)}</b></div>` : ''}
       ${_doubleDebtHint(assets, hasDebt)}
       ${purposeBar}
       ${historyChart}
@@ -209,7 +209,7 @@ function _splitHtml(assets) {
     const tone = b.target == null ? '' : b.now >= b.target ? ' ok' : ' low';
     return `<div class="sp-row${tone}">
       <div class="sp-top"><span>${b.label}</span><b class="bal-amt">${fmtShort(b.now)}</b></div>
-      ${pct != null ? `<div class="sp-bar"><i style="width:${pct}%"></i></div><div class="sp-sub">${b.key === 'living' ? '한 달 쓸 돈' : '3개월치'} ${fmtShort(b.target)} 중 ${pct}%</div>` : '<div class="sp-sub">생활비와 비상금을 채우고 남는 돈</div>'}
+      ${pct != null ? `<div class="sp-bar"><i style="width:${pct}%"></i></div><div class="sp-sub">${b.key === 'living' ? '목표(한 달치에 여유 20%)' : '목표(3개월치)'} ${fmtShort(b.target)} 중 ${pct}%</div>` : '<div class="sp-sub">생활비와 비상금을 채우고 남는 돈</div>'}
     </div>`;
   }).join('');
   const name = { living: '생활비 통장', emergency: '비상금 통장', saving: '저축, 투자 통장' };

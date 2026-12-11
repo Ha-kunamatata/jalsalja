@@ -208,7 +208,7 @@ function _renderCategoryTrend() {
     .sort((a, b) => b[1] - a[1]).slice(0, 6).map(([cat]) => cat);
 
   if (!topCats.length) {
-    chipsEl.innerHTML = '<div style="font-size:12px;color:var(--text3)">데이터 없음</div>';
+    chipsEl.innerHTML = '<div style="font-size:var(--fs-caption);color:var(--text3)">데이터 없음</div>';
     chartEl.innerHTML = '';
     return;
   }
@@ -228,7 +228,7 @@ function _renderTrendChart() {
   if (!chartEl) return;
   const months = window._trendMonths;
   if (!months?.length || !_trendSelectedCats.length) {
-    chartEl.innerHTML = '<div style="font-size:12px;color:var(--text3);padding:10px 0">카테고리를 선택하세요</div>';
+    chartEl.innerHTML = '<div style="font-size:var(--fs-caption);color:var(--text3);padding:10px 0">카테고리를 선택하세요</div>';
     return;
   }
 
@@ -262,7 +262,7 @@ function _renderTrendChart() {
 
   // 범례
   const legend = _trendSelectedCats.map((cat, ci) =>
-    `<div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text2)"><div style="width:10px;height:3px;background:${COLORS[ci % COLORS.length]};border-radius:2px"></div>${escapeHtml(cat)}</div>`
+    `<div style="display:flex;align-items:center;gap:4px;font-size:var(--fs-micro);color:var(--text2)"><div style="width:10px;height:3px;background:${COLORS[ci % COLORS.length]};border-radius:2px"></div>${escapeHtml(cat)}</div>`
   ).join('');
 
   chartEl.innerHTML = `
@@ -279,7 +279,7 @@ export async function renderWeeklyCoachingCard(force = false) {
   if (!el) return;
 
   if (!hasGeminiKey()) {
-    el.innerHTML = `<div style="font-size:12px;color:var(--text3);padding:4px 0">Gemini API 키를 설정하면 AI 소비 코칭을 받을 수 있어요. 설정 탭에서 키를 입력해 주세요.</div>`;
+    el.innerHTML = `<div style="font-size:var(--fs-caption);color:var(--text3);padding:4px 0">Gemini API 키를 설정하면 AI 소비 코칭을 받을 수 있어요. 설정 탭에서 키를 입력해 주세요.</div>`;
     return;
   }
 
@@ -288,7 +288,7 @@ export async function renderWeeklyCoachingCard(force = false) {
   const TTL = 7 * 24 * 3600 * 1000;
   if (!force && cached && Date.now() - cached.ts < TTL) {
     el.innerHTML = `<div class="ai-coaching-body">${replaceOldCategoryNames(cached.html)}</div>
-      <div style="font-size:11px;color:var(--text3);margin-top:8px">마지막 업데이트: ${new Date(cached.ts).toLocaleDateString('ko-KR')}</div>`;
+      <div style="font-size:var(--fs-micro);color:var(--text3);margin-top:8px">마지막 업데이트: ${new Date(cached.ts).toLocaleDateString('ko-KR')}</div>`;
     return;
   }
 
@@ -299,9 +299,9 @@ export async function renderWeeklyCoachingCard(force = false) {
     const html = renderMarkdown(insight);
     localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), html }));
     el.innerHTML = `<div class="ai-coaching-body">${html}</div>
-      <div style="font-size:11px;color:var(--text3);margin-top:8px">방금 업데이트됨</div>`;
+      <div style="font-size:var(--fs-micro);color:var(--text3);margin-top:8px">방금 업데이트됨</div>`;
   } catch (err) {
-    el.innerHTML = `<div style="font-size:12px;color:var(--text3)">${escapeHtml(err.message || 'AI 분석 실패')}</div>`;
+    el.innerHTML = `<div style="font-size:var(--fs-caption);color:var(--text3)">${escapeHtml(err.message || 'AI 분석 실패')}</div>`;
   }
 }
 
@@ -387,7 +387,7 @@ export function renderReport() {
     const bW = Math.min(mW * 0.3, 16);
     const gap = 5;
 
-    const gridCol  = isLight ? 'color-mix(in srgb, var(--accent) 8%, transparent)'  : 'rgba(255,255,255,0.07)';
+    const gridCol  = isLight ? 'color-mix(in srgb, var(--accent) 8%, transparent)'  : 'var(--c-line)';
     const axisCol  = isLight ? 'color-mix(in srgb, var(--accent) 18%, transparent)'  : 'rgba(255,255,255,0.15)';
     const labelCol = 'var(--c-text3)';
     const incCol   = 'var(--c-pos)';
@@ -528,11 +528,11 @@ export function renderReport() {
       <div style="display:flex;align-items:center;gap:16px;margin-bottom:14px">
         <div class="report-health-circle" style="border-color:${scoreColor}">
           <div style="font-size:var(--fs-title);font-weight:800;color:${scoreColor};font-family:var(--mono)">${score}</div>
-          <div style="font-size:11px;color:var(--text3)">/ 100</div>
+          <div style="font-size:var(--fs-micro);color:var(--text3)">/ 100</div>
         </div>
         <div>
           <div style="font-size:var(--fs-body-lg);font-weight:800;color:${scoreColor}">${hs.grade}등급, ${scoreLabel}</div>
-          <div style="font-size:11px;color:var(--text3);margin-top:3px">재정 건강 지수 (6개 항목)</div>
+          <div style="font-size:var(--fs-micro);color:var(--text3);margin-top:3px">수입, 지출, 할부, 기록, 예산으로 매긴 점수</div>
         </div>
       </div>
       <div class="report-health-items">
@@ -542,22 +542,22 @@ export function renderReport() {
           <span style="font-family:var(--mono);font-weight:700;color:${savingsRate >= 0 ? 'var(--green2)' : 'var(--red2)'}">${savingsRate}%</span>
         </div>
         <div class="report-health-row">
-          <span>지출비율</span>
+          <span>지출 비율</span>
           <div class="report-health-bar-wrap"><div class="report-health-bar" style="width:${Math.min(100,expenseRatio)}%;background:${expenseRatio <= 70 ? 'var(--green2)' : expenseRatio <= 85 ? 'var(--yellow)' : 'var(--red2)'}"></div></div>
           <span style="font-family:var(--mono);font-weight:700">${expenseRatio}%</span>
         </div>
         <div class="report-health-row">
-          <span>할부비중</span>
+          <span>할부 비중</span>
           <div class="report-health-bar-wrap"><div class="report-health-bar" style="width:${halbuPct}%;background:${halbuPct <= 10 ? 'var(--green2)' : halbuPct <= 25 ? 'var(--yellow)' : 'var(--red2)'}"></div></div>
           <span style="font-family:var(--mono);font-weight:700">${halbuPct}%</span>
         </div>
         <div class="report-health-row">
-          <span>기록 스트릭</span>
+          <span>연속 기록</span>
           <div class="report-health-bar-wrap"><div class="report-health-bar" style="width:${Math.min(100, hs.streak / 14 * 100)}%;background:${hs.streak >= 7 ? 'var(--green2)' : hs.streak >= 3 ? 'var(--yellow)' : 'var(--red2)'}"></div></div>
           <span style="font-family:var(--mono);font-weight:700;color:${hs.streak >= 7 ? 'var(--green2)' : hs.streak >= 3 ? 'var(--yellow)' : 'var(--text2)'}">${hs.streak}일</span>
         </div>
         <div class="report-health-row">
-          <span>예산준수</span>
+          <span>예산 지키기</span>
           <div class="report-health-bar-wrap"><div class="report-health-bar" style="width:${hs.budgetCompliance !== null ? hs.budgetCompliance : 50}%;background:${hs.budgetCompliance === null ? 'var(--text3)' : hs.budgetCompliance >= 80 ? 'var(--green2)' : hs.budgetCompliance >= 50 ? 'var(--yellow)' : 'var(--red2)'}"></div></div>
           <span style="font-family:var(--mono);font-weight:700">${hs.budgetCompliance !== null ? hs.budgetCompliance + '%' : '-'}</span>
         </div>
@@ -648,7 +648,7 @@ export function renderAnnualReview() {
       <div><span>가계부에 쓴 돈</span><b>${fmtShort(m.spend)}</b></div>
       <div><span>기록한 날</span><b>${m.recordDays}일</b></div>
       <div><span>가장 많이 쓴 곳</span><b>${top ? escapeHtml(top.category) : '-'}</b></div>
-      <div><span>가장 아낀 달</span><b>${m.bestMonth ? `${m.bestMonth.month}월` : '-'}</b></div>
+      <div><span>가장 아낀 달</span>${m.bestMonth ? `<b>${m.bestMonth.month}월</b>` : '<small class="ar-wait">끝난 달이 쌓이면 알려 드려요</small>'}</div>
     </div>
     ${_annualReviewYear === reviewYearFor(now) && hasStory(now) ? `<button type="button" class="btn btn-primary ar-open ar-story" data-annual-story>${_annualReviewYear}년 결산 스토리 보기</button>` : ''}
     <button type="button" class="btn btn-ghost ar-open" data-annual-open>${_annualReviewYear}년 결산 자세히 보기</button>`;
@@ -674,7 +674,7 @@ export function renderReportCatModal() {
           <div style="flex:1;height:6px;background:rgba(255,255,255,.07);border-radius:6px;overflow:hidden">
             <div style="height:100%;width:${pct}%;background:${col};border-radius:6px;opacity:.85"></div>
           </div>
-          <span style="font-size:11px;color:var(--text3);min-width:30px;text-align:right">${pct}%</span>
+          <span style="font-size:var(--fs-micro);color:var(--text3);min-width:30px;text-align:right">${pct}%</span>
         </div>
       </div>
     </div>`;

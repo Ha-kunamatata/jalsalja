@@ -196,7 +196,7 @@ export function viewFocus(g: GrowthData, t: Timer, today: string) {
     <section class="gr-focus-view ${running ? 'running' : 'paused'}" aria-label="공부 집중 화면">
       <div class="gr-focus-top">
         <span class="gr-focus-subj">${dot(g, t.subjectId)}${esc(t.subjectId ? subjName(g, t.subjectId) : '과목 없음')}</span>
-        <button class="hl-link" data-gact="focus-close">나가기</button>
+        <button class="hl-link" data-gact="focus-close">작게 보기</button>
       </div>
       <div class="gr-focus-mid">
         <span class="hl-badge">${running ? '재는 중' : '멈춤'}</span>
@@ -349,7 +349,7 @@ function sessionsList(g: GrowthData, date: string, title = '오늘 기록', edit
           ${subjectSelect(g, 'subject', s.subjectId).replace('<select name="subject">', '<select name="subject" aria-label="과목">')}
           <label class="gr-sess-min"><input name="minutes" type="number" inputmode="numeric" min="1" max="1440" step="1" required value="${s.minutes}" aria-label="공부한 분">분</label>
           <input name="note" maxlength="60" value="${esc(s.note || '')}" placeholder="메모 (선택)" aria-label="메모" autocomplete="off">
-          ${focusSelect(s.focus, '집중도')}
+          <label class="gr-sess-lbl">집중도${focusSelect(s.focus)}</label>
           ${distrChips(s.distractions)}
           <div class="gr-sess-btns"><button class="hl-btn sm primary">저장</button><button type="button" class="hl-btn sm" data-gact="session-edit-cancel">취소</button></div>
         </form></li>` : `
@@ -445,11 +445,11 @@ function viewStudy(g: GrowthData, ui: UIState, t: string) {
       <div class="hl-cal">${['월', '화', '수', '목', '금', '토', '일'].map((x, i) => `<span class="cal-dow ${i === 6 ? 'sun' : i === 5 ? 'sat' : ''}">${x}</span>`).join('')}${cells.join('')}</div>
       <div class="hl-cal-legend"><span>적게</span>${[0, 1, 2, 3, 4].map((l) => `<i class="sw l${l}"></i>`).join('')}<span>목표 이상</span></div>
     </section>
-    ${sel ? sessionsList(g, sel, `${D.label(sel)} 기록`, ui.editingSession) || `<section class="hl-card">${emptyState({ compact: true, icon: icon('timer'), title: `${D.label(sel)}에는 기록이 없어요` })}</section>` : ''}
+    <div id="gr-day-detail">${sel ? sessionsList(g, sel, `${D.label(sel)} 기록`, ui.editingSession) || `<section class="hl-card">${emptyState({ compact: true, icon: icon('timer'), title: `${D.label(sel)}에는 기록이 없어요` })}</section>` : ''}</div>
     <section class="hl-card">
       <div class="hl-head"><h2>${icon('list')}최근 기록</h2></div>
       ${recent.length ? `<ul class="hl-rec-list">${recent.map((d) => `
-        <li><button class="hl-rec gr-rec" data-gact="sel-day" data-date="${d}">
+        <li><button class="hl-rec gr-rec${d === sel ? ' sel' : ''}" data-gact="sel-day" data-date="${d}" aria-pressed="${d === sel}">
           <span class="d">${D.full(d)}</span>
           <span class="subs">${[...new Set(g.sessions[d].map((s) => s.subjectId))].map((id) => `<span class="sj">${dot(g, id)}${esc(subjName(g, id))}</span>`).join(' ')}</span>
           <span class="w">${fm(A.minutesOn(g, d))}</span></button></li>`).join('')}</ul>
@@ -479,7 +479,7 @@ export function viewStats(g: GrowthData, ui: UIState, links: A.GrowthLink[]) {
   return `
     <div class="hl-seg" role="group" aria-label="기간">${seg}</div>
     <div class="hl-tiles">
-      <div class="hl-tile"><span class="t-label">${icon('timer')}모두</span><span class="t-value">${fm(total)}</span><span class="t-sub">${prevTotal ? `앞 ${ui.range}일보다 ${total >= prevTotal ? '+' : '−'}${fm(Math.abs(total - prevTotal))}` : '처음 기간'}</span></div>
+      <div class="hl-tile"><span class="t-label">${icon('timer')}모두</span><span class="t-value">${fm(total)}</span><span class="t-sub">${prevTotal ? `앞 ${ui.range}일보다 ${total >= prevTotal ? '+' : '−'}${fm(Math.abs(total - prevTotal))}` : '비교할 기록이 없어요'}</span></div>
       <div class="hl-tile"><span class="t-label">${icon('chart')}하루 평균</span><span class="t-value">${fm(total / ui.range)}</span><span class="t-sub">공부한 날만 ${studied ? fm(total / studied) : '—'}</span></div>
       <div class="hl-tile"><span class="t-label">${icon('target')}목표 달성</span><span class="t-value">${hit}<small>일</small></span><span class="t-sub">공부한 날 ${studied}일</span></div>
       <div class="hl-tile hot"><span class="t-label">${icon('flame', 'flame')}연속</span><span class="t-value">${st.current}<small>일</small></span><span class="t-sub">최고 ${st.best}일</span></div>
@@ -527,10 +527,10 @@ function focusCard(g: GrowthData, start: string, end: string) {
       : `한 시간대에 ${F.FOCUS_MIN_N}번 이상 쌓이면 시간대별로 견줘 드려요.`;
   return `
     <section class="hl-card gr-focus-stat">
-      <div class="hl-head"><h2>${icon('brain')}집중도</h2><span class="hl-muted">${f.rated}번 남김</span></div>
+      <div class="hl-head"><h2>${icon('brain')}집중도</h2><span class="hl-muted">기록 ${f.rated}번</span></div>
       <div class="gr-goal-nums"><b>${F.focusText(f.avg!)}</b> / 5 <span class="hl-muted">평균</span></div>
       ${f.buckets.length ? `<ul class="hl-meters">${f.buckets.map((b) => `
-        <li><div class="m-head"><span class="m-name">${b.label}</span><span>${F.focusText(b.avg)} <span class="hl-muted">${b.n}번</span></span></div>
+        <li><div class="m-head"><span class="m-name">${b.label}</span><span>평균 ${F.focusText(b.avg)}점 <span class="hl-muted">${b.n}번</span></span></div>
         <div class="hl-meter"><span class="${f.best?.key === b.key ? 'good' : ''}" style="width:${(b.avg / 5) * 100}%"></span></div></li>`).join('')}</ul>` : ''}
       <p class="hl-hint">${hint} 시작 시각이 있는 기록만 시간대로 나눠요.</p>
     </section>`;
@@ -550,19 +550,19 @@ function distractionCard(g: GrowthData, today: string) {
     phone = `
       <div class="lbl gr-distr-lbl">휴대폰과 집중도</div>
       <ul class="hl-meters">
-        <li><div class="m-head"><span class="m-name">휴대폰 있을 때</span><span>${F.focusText(d.phone.with.avg)} <span class="hl-muted">${d.phone.with.n}번</span></span></div>
+        <li><div class="m-head"><span class="m-name">휴대폰 있을 때</span><span>평균 ${F.focusText(d.phone.with.avg)}점 <span class="hl-muted">${d.phone.with.n}번</span></span></div>
         <div class="hl-meter"><span class="warn" style="width:${(d.phone.with.avg / 5) * 100}%"></span></div></li>
-        <li><div class="m-head"><span class="m-name">휴대폰 없을 때</span><span>${F.focusText(d.phone.without.avg)} <span class="hl-muted">${d.phone.without.n}번</span></span></div>
+        <li><div class="m-head"><span class="m-name">휴대폰 없을 때</span><span>평균 ${F.focusText(d.phone.without.avg)}점 <span class="hl-muted">${d.phone.without.n}번</span></span></div>
         <div class="hl-meter"><span class="good" style="width:${(d.phone.without.avg / 5) * 100}%"></span></div></li>
       </ul>
       <p class="hl-hint">${note}</p>`;
   }
   return `
     <section class="hl-card gr-distr-stat">
-      <div class="hl-head"><h2>${icon('pausec')}공부 방해 요소</h2><span class="hl-muted">최근 30일, ${d.tagged}번 남김</span></div>
+      <div class="hl-head"><h2>${icon('pausec')}공부 방해 요소</h2><span class="hl-muted">최근 30일, 기록 ${d.tagged}번</span></div>
       <ul class="hl-meters">${d.top.slice(0, 4).map((x, i) => `
         <li><div class="m-head"><span class="m-name">${x.label}</span><span>${x.n}번</span></div>
-        <div class="hl-meter"><span class="${i === 0 ? 'bad' : ''}" style="width:${(x.n / max) * 100}%"></span></div></li>`).join('')}</ul>
+        <div class="hl-meter"><span style="width:${(x.n / max) * 100}%"></span></div></li>`).join('')}</ul>
       ${phone}
     </section>`;
 }
@@ -599,7 +599,7 @@ function barChart(days: string[], mins: number[], goal: number) {
   const labels = days.map((d, i) => ((n - 1 - i) % step === 0 ? `<text class="axis" x="${(2 + i * bw + bw / 2).toFixed(1)}" y="${H - 3}" text-anchor="middle">${n <= 7 ? '월화수목금토일'[(D.dow(d) + 6) % 7] : D.short(d)}</text>` : '')).join('');
   return `<div class="hl-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="하루 공부 시간 막대 그래프">
     <line class="grid" x1="0" x2="${W}" y1="${H - pad}" y2="${H - pad}"/>
-    ${bars}<line class="goal-line" x1="0" x2="${W}" y1="${y(goal).toFixed(1)}" y2="${y(goal).toFixed(1)}"/><text class="axis gr-goal-l" x="${W - 2}" y="${(y(goal) - 4).toFixed(1)}" text-anchor="end">목표 ${shortMin(goal)}</text>${labels}</svg></div>`;
+    ${bars}<line class="goal-line" x1="0" x2="${W}" y1="${y(goal).toFixed(1)}" y2="${y(goal).toFixed(1)}"/>${labels}</svg></div>`;
 }
 
 // ═════════ 목표 ═════════
@@ -718,7 +718,7 @@ function syllabusSection(x: Goal, today: string) {
 function goalActions(x: Goal, today: string) {
   const ends = x.kind === 'exam'
     ? `<button class="hl-btn sm grow primary" data-gact="goal-close" data-id="${x.id}" data-v="passed">합격</button><button class="hl-btn sm grow" data-gact="goal-close" data-id="${x.id}" data-v="failed">불합격</button>`
-    : `<button class="hl-btn sm grow primary" data-gact="goal-close" data-id="${x.id}" data-v="done">완료</button>`;
+    : `<button class="hl-btn sm grow" data-gact="goal-close" data-id="${x.id}" data-v="done">${icon('check')}다 이뤘어요</button>`;
   const edit = `<button class="hl-btn sm" data-gact="goal-edit" data-id="${x.id}">${icon('edit')}수정</button>`;
   const drop = `<button class="hl-btn sm" data-gact="goal-close" data-id="${x.id}" data-v="dropped">그만두기</button>`;
   const early = x.kind === 'exam' && x.date != null && x.date > today;
@@ -741,13 +741,14 @@ function goalForm(g: GrowthData, x: Goal | null) {
           <label>날짜 (시험일, 마감)<input name="date" type="date" value="${x?.date || ''}"></label>
           <label>목표 공부 시간<input name="hours" type="number" inputmode="decimal" min="0.5" step="any" value="${x?.targetHours ?? ''}" placeholder="예: 100"></label>
         </div>
-        <div class="two">
-          <label>합격선 (시험만)<input name="pass" type="number" inputmode="decimal" min="0" step="any" value="${x?.passScore ?? ''}" placeholder="예: 60"></label>
-          <label>만점<input name="max" type="number" inputmode="decimal" min="1" step="any" value="${x?.maxScore ?? ''}" placeholder="100"></label>
+        <div class="two exam-only">
+          <label>합격선<input name="pass" type="number" inputmode="decimal" min="0" step="any" value="${x?.passScore ?? ''}" placeholder="예: 60"></label>
+          <label>만점<input name="max" type="number" inputmode="decimal" min="1" step="any" value="${x?.maxScore ?? ''}" placeholder="예: 100"></label>
         </div>
-        <label>과락 기준 % (시험만, 선택)<input name="cut" type="number" inputmode="decimal" min="1" max="99" step="any" value="${x?.cutPct ?? ''}" placeholder="예: 40"></label>
+        <label class="exam-only">과락 기준 % (안 적어도 돼요)<input name="cut" type="number" inputmode="decimal" min="1" max="99" step="any" value="${x?.cutPct ?? ''}" placeholder="예: 40"></label>
         <label>어떤 공부를 셀까요${subjectSelect(g, 'subject', x?.subjectId ?? null, false).replace('<select name="subject">', `<select name="subject"><option value="">모든 공부</option><option value="__new">이름과 같은 새 과목 만들기</option>`)}</label>
-        <p class="hl-hint">합격선을 넣고 모의고사 점수를 쌓으면 합격 확률을 알려 드려요. 과락 기준을 넣으면 과목 점수가 만점의 그 % 아래일 때 과락 위험으로 알려 드려요. 목표를 만든 날부터 이 과목 공부 시간을 모아 목표 시간과 비교해요. 시험 준비 시간은 보통 기사 필기 60~100시간, 토익 900은 150~300시간쯤 잡아요.</p>
+        <p class="hl-hint exam-only">합격선을 넣고 모의고사 점수를 쌓으면 합격 확률을 알려 드려요. 과락 기준을 넣으면 과목 점수가 그 % 아래일 때 알려 드려요.</p>
+        <p class="hl-hint">목표를 만든 날부터 공부 시간을 모아 목표 시간과 비교해요. 보통 기사 필기는 60~100시간, 토익 900은 150~300시간쯤 잡아요.</p>
         <div class="hl-btn-row"><button class="hl-btn primary grow">${x ? '저장' : '목표 추가'}</button><button type="button" class="hl-btn" data-gact="goal-cancel">취소</button></div>
       </form>
     </section>`;

@@ -83,12 +83,14 @@ export function renderWishlist() {
     const isEmpty = !wishlist.length;
     container.innerHTML = `<div class="empty-state">
       <div class="empty-state-icon">${icon(_wishFilter === 'bought' ? 'check' : 'bag', 32, 1.5)}</div>
-      <div class="empty-state-title">${_wishFilter === 'bought' ? '구매 완료 항목 없음' : '위시리스트 비어있음'}</div>
-      <div class="empty-state-desc">${isEmpty ? '사고 싶은 물건을 추가하면<br>구매 가능일과 잔고 영향을 계산해 드려요' : '이 조건에 맞는 항목이 없어요'}</div>
-      ${isEmpty ? '<div class="empty-state-hint">+ 추가 버튼으로 시작하세요</div>' : ''}
+      <div class="empty-state-title">${isEmpty ? '아직 담은 물건이 없어요' : _wishFilter === 'bought' ? '아직 산 물건이 없어요' : '이 조건에 맞는 물건이 없어요'}</div>
+      <div class="empty-state-desc">${isEmpty ? '사고 싶은 물건을 담으면<br>언제 사도 괜찮은지 계산해 드려요' : '다른 조건을 눌러 보세요'}</div>
     </div>`;
+    // 하나도 없으면 거를 것도 없으니 필터 칩을 숨긴다
+    document.querySelector('[data-wish-filter]')?.parentElement?.toggleAttribute('hidden', isEmpty);
     return;
   }
+  document.querySelector('[data-wish-filter]')?.parentElement?.removeAttribute('hidden');
 
   container.innerHTML = filtered.map((w, idx) => {
     const sim = !w.bought ? simulateWishPurchase(w) : null;
@@ -127,12 +129,12 @@ export function renderWishlist() {
           <div style="flex:1;min-width:0">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">
               <span class="wish-priority-badge" style="background:${priColor}20;color:${priColor};border-color:${priColor}40">${escapeHtml(priLabel)}</span>
-              ${w.category ? `<span style="font-size:11px;color:var(--text3)">${escapeHtml(w.category)}</span>` : ''}
-              ${dateStr ? `<span style="font-size:11px;color:var(--text3)">${dateStr}</span>` : ''}
+              ${w.category ? `<span style="font-size:var(--fs-micro);color:var(--text3)">${escapeHtml(w.category)}</span>` : ''}
+              ${dateStr ? `<span style="font-size:var(--fs-micro);color:var(--text3)">${dateStr}</span>` : ''}
             </div>
             <div class="wish-name">${escapeHtml(w.name)}</div>
             <div class="wish-price">${priceStr}</div>
-            ${w.notes ? `<div style="font-size:11px;color:var(--text3);margin-top:3px">${escapeHtml(w.notes)}</div>` : ''}
+            ${w.notes ? `<div style="font-size:var(--fs-micro);color:var(--text3);margin-top:3px">${escapeHtml(w.notes)}</div>` : ''}
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex-shrink:0">
             ${w.url ? `<button class="wish-link-btn" data-url="${escapeHtml(w.url)}" title="링크 열기">${icon('link', 13)} 링크</button>` : ''}

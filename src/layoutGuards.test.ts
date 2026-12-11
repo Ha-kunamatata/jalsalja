@@ -19,6 +19,15 @@ describe('화면 깨짐 방지 규칙', () => {
     expect(flat).toContain('.bs-entry-panel > * { flex-shrink: 0; }');
     expect(flat).toMatch(/\.bs-entry-panel > \.bs-info-rows \{[^}]*overflow-y: auto/);
   });
+  it('펼친 폴더블과 태블릿에서 화면은 720px 단, 가로면 창은 가운데 대화상자', () => {
+    expect(flat).toMatch(/@media \(min-width: 640px\) and \(max-width: 1099px\) \{ body\[data-theme\] \.page \{ max-width: 720px; \}/);
+    expect(flat).toMatch(/\(orientation: landscape\) and \(max-height: 900px\) \{ body\[data-theme\] \.sheet-overlay:not\(\.ai-fullscreen\) \{ align-items: center;/);
+    expect(flat).toMatch(/body\[data-theme\] \.bs-entry-panel \{[^}]*grid-template-areas/);
+  });
+  it('홈 잔고 카드는 좁으면 수입, 지출을 한 줄씩 세우고 잔고 숫자는 카드 폭에 맞춘다', () => {
+    expect(flat).toMatch(/@container \(max-width: 21rem\) \{ body\[data-theme\] \.hero-stats-row \{ flex-direction: column;/);
+    expect(flat).toContain('.balance-display-wrap .balance-amount { font-size: min(var(--fs-hero), 15.5cqi);');
+  });
   it('시트는 화면보다 길면 안에서 스크롤한다 (위가 잘리지 않게)', () => {
     expect(flat).toMatch(/:where\(\.sheet-overlay\) > :where\(\.sheet-panel\) \{ max-height: calc\(100dvh[^}]*overflow-y: auto/);
   });

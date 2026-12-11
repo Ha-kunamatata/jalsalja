@@ -51,7 +51,7 @@ export function renderEntries() {
     summaryBar.innerHTML = `
       <div class="entries-summary-item">
         <div class="entries-summary-label">총 항목</div>
-        <div class="entries-summary-value">${state.entries.length}<span style="font-size:11px;color:var(--text3)">개</span></div>
+        <div class="entries-summary-value">${state.entries.length}<span style="font-size:var(--fs-micro);color:var(--text3)">개</span></div>
       </div>
       <div class="entries-summary-item">
         <div class="entries-summary-label">월 수입</div>
@@ -246,7 +246,7 @@ export function renderCardDefs() {
       <div class="card-def-dot" style="background:${escapeHtml(card.color)}"></div>
       <div style="flex:1">
         <div style="font-size:var(--fs-label);font-weight:700;color:var(--text)">${escapeHtml(card.name)}</div>
-        <div style="font-size:11px;color:var(--text3)">매월 ${card.payDay}일 결제</div>
+        <div style="font-size:var(--fs-micro);color:var(--text3)">매월 ${card.payDay}일 결제</div>
         ${_perfHtml(card)}
       </div>
       <button class="icon-btn edit card-def-edit-btn" data-id="${escapeHtml(card.id)}" title="수정">
@@ -333,9 +333,9 @@ export function renderCardMonths() {
             <div style="font-size:var(--fs-caption);font-weight:700;color:var(--text2)">${escapeHtml(card.name)} <span style="font-weight:400;color:var(--text3)">(${card.payDay}일)</span></div>
             ${totalCard > 0 ? `<span style="margin-left:auto;font-size:var(--fs-caption);font-weight:800;font-family:var(--mono);color:var(--text)">\u2212${fmtShort(totalCard)}</span>` : ''}
           </div>
-          ${fixedAmt > 0 ? `<div style="font-size:11px;color:var(--text3);margin-bottom:3px;padding-left:14px">고정 자동합산: <span style="color:var(--accent2);font-weight:700">${fmtShort(fixedAmt)}</span></div>` : ''}
+          ${fixedAmt > 0 ? `<div style="font-size:var(--fs-micro);color:var(--text3);margin-bottom:3px;padding-left:14px">고정 자동합산: <span style="color:var(--accent2);font-weight:700">${fmtShort(fixedAmt)}</span></div>` : ''}
           ${ledgerAmt > 0 ? `<div style="font-size:var(--fs-micro);color:var(--green2);margin-bottom:3px;padding-left:14px;font-weight:700">가계부 기록: ${fmtShort(ledgerAmt)}</div>` : ''}
-          <div style="font-size:11px;color:var(--text3);margin-bottom:3px;padding-left:14px">이번 달 카드값 (가계부 기록 포함)</div>
+          <div style="font-size:var(--fs-micro);color:var(--text3);margin-bottom:3px;padding-left:14px">이번 달 카드값 (가계부 기록 포함)</div>
           <input class="card-num-input" type="number" value="${varAmt || ''}" placeholder="0" inputmode="numeric"
             data-ym="${ym}" data-card="${escapeHtml(card.id)}"
             style="border-color:${escapeHtml(card.color)};border-width:1.5px">
@@ -346,7 +346,7 @@ export function renderCardMonths() {
     html += `
       <div class="card-month-item ${isCurrent ? 'current' : ''}">
         <div class="card-month-header">
-          <span class="card-month-label">${d.getFullYear()}년 ${m}월 ${isCurrent ? '<span style="font-size:11px;color:var(--accent2)">(이번 달)</span>' : ''}</span>
+          <span class="card-month-label">${d.getFullYear()}년 ${m}월 ${isCurrent ? '<span style="font-size:var(--fs-micro);color:var(--accent2)">(이번 달)</span>' : ''}</span>
           <span class="card-month-total">${grandTotal > 0 ? '\u2212' + fmtShort(grandTotal) : '-'}</span>
         </div>
         <div class="card-inputs" style="flex-direction:column">

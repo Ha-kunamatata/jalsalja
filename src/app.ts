@@ -929,7 +929,7 @@ if (!isDemo()) initAuth(
     maybeStartFirstRun(() => renderAll());
 
     document.getElementById('setting-danger').value = state.dangerLine;
-    document.getElementById('danger-line-input').value = state.dangerLine;
+    document.getElementById('danger-line-input').value = state.dangerLine ? state.dangerLine.toLocaleString('ko-KR') : '';
 
     applyTheme();
     // 이미 저장 데이터로 그려 둔 화면과 같으면 다시 그리지 않는다 (화면이 흔들리지 않게)
@@ -1414,6 +1414,17 @@ document.getElementById('btn-ledger-item-save')?.addEventListener('click', () =>
 });
 document.getElementById('btn-ledger-item-more')?.addEventListener('click', () => saveLedgerItem({ keepOpen: true }));
 document.getElementById('ledger-item-date')?.addEventListener('change', (e) => setLedgerItemDate((e.target as HTMLInputElement).value));
+// 날짜 칸 어디를 눌러도 달력이 뜨게 (입력 칸은 칸 전체를 덮는 투명한 층)
+document.querySelector('.bs-date-row')?.addEventListener('click', (e) => {
+  const input = document.getElementById('ledger-item-date') as HTMLInputElement | null;
+  if (!input || e.target === input) return;
+  e.preventDefault();
+  try { input.showPicker(); } catch { input.focus(); }
+});
+document.getElementById('ledger-item-date')?.addEventListener('click', (e) => {
+  // 마우스로는 날짜 글자를 눌러도 달력이 안 뜨는 브라우저가 있다
+  if (matchMedia('(pointer: fine)').matches) { try { (e.currentTarget as HTMLInputElement).showPicker(); } catch { /* 지원 안 함 */ } }
+});
 document.getElementById('bs-quick-cats')?.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest('button') as HTMLElement | null;
   if (!b) return;
@@ -2141,6 +2152,9 @@ document.getElementById('watchlist-form-overlay')?.addEventListener('click', (e)
   btn.classList.add('active');
   const fields = document.getElementById('fin-form-holding-fields');
   if (fields) fields.classList.toggle('open', btn.dataset.wltype === 'holding');
+  // 새로 추가할 때는 제목도 고른 종류를 따라간다 (수정 중이면 '종목 수정' 그대로)
+  const title = document.getElementById('fin-form-title');
+  if (title && title.textContent !== '종목 수정') title.textContent = btn.dataset.wltype === 'holding' ? '보유종목 추가' : '관심종목 추가';
 });
 
 // 카드 클릭 위임 (fin-main-container)

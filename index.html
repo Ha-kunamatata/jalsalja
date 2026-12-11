@@ -292,7 +292,7 @@
         <div id="fc-est-note"></div>
         <label class="fc-danger-row" for="danger-line-input">
           <span>위험 기준선</span>
-          <span class="setting-input-wrap"><input type="number" inputmode="numeric" id="danger-line-input" class="setting-input"><span class="unit">원</span></span>
+          <span class="setting-input-wrap"><input type="text" inputmode="numeric" id="danger-line-input" class="setting-input" autocomplete="off" enterkeyhint="done"><span class="unit">원</span></span>
         </label>
       </div>
       <section class="card fc-acc" id="fc-accuracy"></section>
@@ -1009,15 +1009,15 @@
       <div class="bs-amount-main">
         <span class="bs-amount-value" id="calc-display-value">0</span>
         <span class="bs-amount-unit">원</span>
+        <span class="bs-amount-words" id="calc-amount-words" aria-hidden="true"></span>
       </div>
-      <div class="bs-amount-words" id="calc-amount-words" aria-hidden="true"></div>
       <div class="bs-amount-underline"></div>
     </div>
 
     <!-- 자주 쓰는 분류: 한 번에 고르기 -->
     <div class="bs-quick-cats" id="bs-quick-cats" role="group" aria-label="자주 쓰는 분류"></div>
 
-    <!-- 정보 행 (카테고리·거래처·결제수단) -->
+    <!-- 정보 행: 분류, 결제수단, 날짜는 한 줄 세 칸, 내용은 그 아래 -->
     <div class="bs-info-rows">
       <button class="bs-info-row" id="btn-open-cat-sheet">
         <span class="bs-info-label">분류</span>
@@ -1046,6 +1046,7 @@
       </label>
       <label class="bs-info-row bs-date-row">
         <span class="bs-info-label">날짜</span>
+        <span class="bs-info-val"><span class="bs-date-text" id="bs-date-text" aria-hidden="true">오늘</span></span>
         <input type="date" class="bs-date-input" id="ledger-item-date" aria-label="날짜">
       </label>
     </div>
@@ -1564,7 +1565,7 @@
       </div>
 
       <!-- 보유 정보 (보유종목 타입일 때만 표시) -->
-      <div id="fin-form-holding-fields" class="fin-form-holding-fields">
+      <div id="fin-form-holding-fields" class="fin-form-holding-fields"><div class="fin-hold-inner">
         <div class="fin-form-divider">보유 정보</div>
         <div class="fin-form-row" style="margin-top:10px">
           <div style="flex:1">
@@ -1576,7 +1577,7 @@
             <input class="form-input" id="wl-qty" type="number" placeholder="0" inputmode="decimal" style="width:100%">
           </div>
         </div>
-      </div>
+      </div></div>
 
       <!-- 메모 -->
       <div style="margin-top:12px">

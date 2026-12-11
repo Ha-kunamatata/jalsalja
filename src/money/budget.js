@@ -111,7 +111,7 @@ export function renderBudget() {
         <span style="flex:1;font-size:var(--fs-caption);font-weight:600;color:var(--text)">${escapeHtml(cat)}</span>
         <div style="flex:1.5;min-width:80px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
-            <span style="font-size:11px;font-family:var(--mono);white-space:nowrap;color:${over ? 'var(--red2)' : 'var(--text2)'}">
+            <span style="font-size:var(--fs-micro);font-family:var(--mono);white-space:nowrap;color:${over ? 'var(--red2)' : 'var(--text2)'}">
               ${fmtShort(a)}${b > 0 ? `<span style="color:var(--text3)">/${fmtShort(b)}</span>` : ''}
             </span>
             ${trendHtml}
@@ -137,25 +137,25 @@ export function renderBudget() {
       <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
         ${gaugeSvg}
         <div style="flex:1">
-          <div style="font-size:var(--fs-micro);font-weight:700;color:var(--text3);letter-spacing:1px;margin-bottom:4px">${budgetYear}년 ${budgetMonth + 1}월 예산</div>
+          <div style="font-size:var(--fs-micro);font-weight:700;color:var(--text3);margin-bottom:4px">${budgetMonth + 1}월에 쓴 돈</div>
           <div style="font-family:var(--mono);font-size:var(--fs-title);font-weight:800;color:var(--text)">${fmtShort(totalActual)}</div>
-          <div style="font-size:12px;color:var(--text3);margin-top:2px">예산 ${fmtShort(totalBudget)} 중</div>
-          ${totalActual > totalBudget && totalBudget > 0 ? `<div class="budget-over" style="margin-top:4px;font-size:11px">예산 초과 ${fmtShort(totalActual - totalBudget)}</div>` : ''}
+          <div style="font-size:var(--fs-caption);color:var(--text3);margin-top:2px">예산 ${fmtShort(totalBudget)} 중</div>
+          ${totalActual > totalBudget && totalBudget > 0 ? `<div class="budget-over" style="margin-top:4px;font-size:var(--fs-micro)">예산 초과 ${fmtShort(totalActual - totalBudget)}</div>` : ''}
         </div>
       </div>
       ${totalBudget > 0 && isCurrentMonth ? `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
         ${remainingDays > 0 ? `
         <div style="background:color-mix(in srgb, var(--accent) 10%, transparent);border-radius:10px;padding:10px">
-          <div style="font-size:11px;color:var(--text3);margin-bottom:2px">오늘부터 일 한도</div>
+          <div style="font-size:var(--fs-micro);color:var(--text3);margin-bottom:2px">오늘부터 일 한도</div>
           <div style="font-size:var(--fs-heading);font-weight:800;color:var(--accent2);font-family:var(--mono)">${fmtShort(dailyAllowance)}</div>
-          <div style="font-size:11px;color:var(--text3);margin-top:1px">오늘 포함 ${remainingDays}일 남았어요</div>
+          <div style="font-size:var(--fs-micro);color:var(--text3);margin-top:1px">오늘 포함 ${remainingDays}일 남았어요</div>
         </div>` : ''}
         ${elapsedDays > 0 && remainingDays > 1 ? `
         <div style="background:${projected > totalBudget ? 'color-mix(in srgb, var(--red2) 8%, transparent)' : 'color-mix(in srgb, var(--green2) 8%, transparent)'};border-radius:10px;padding:10px">
-          <div style="font-size:11px;color:var(--text3);margin-bottom:2px">월말 예상 지출</div>
+          <div style="font-size:var(--fs-micro);color:var(--text3);margin-bottom:2px">월말 예상 지출</div>
           <div style="font-size:var(--fs-heading);font-weight:800;color:${projected > totalBudget ? 'var(--red2)' : 'var(--green2)'};font-family:var(--mono)">${fmtShort(projected)}</div>
-          <div style="font-size:11px;color:var(--text3);margin-top:1px">${projLow !== projHigh ? `${_man(projLow)}~${_man(projHigh)}원 사이` : ''}${projected > totalBudget ? `<br>예산보다 ${fmtShort(projected - totalBudget)} 많을 듯` : ''}</div>
+          <div style="font-size:var(--fs-micro);color:var(--text3);margin-top:1px">${projLow !== projHigh ? `${_man(projLow)}~${_man(projHigh)}원 사이` : ''}${projected > totalBudget ? `<br>예산보다 ${fmtShort(projected - totalBudget)} 더 쓸 것 같아요` : ''}</div>
         </div>` : ''}
       </div>` : ''}
     </div>
@@ -181,7 +181,7 @@ export function renderBudget() {
 
     <div class="card" style="margin-bottom:12px">
       <div class="card-title">카테고리별 예산
-        ${Object.keys(budget).length ? '<button class="btn btn-ghost" id="btn-budget-suggest" style="font-size:11px;padding:4px 10px"><div class="ripple-container"></div>빈 곳 자동 채우기</button>' : ''}
+        ${Object.keys(budget).length ? '<button class="btn btn-ghost" id="btn-budget-suggest" style="font-size:var(--fs-micro);padding:4px 10px"><div class="ripple-container"></div>빈 곳 자동 채우기</button>' : ''}
       </div>
       ${allCats.size === 0 ? '<div class="empty-state" style="padding:20px 0">이번 달 지출이나 예산이 아직 없어요</div>' : catRows}
     </div>
@@ -204,12 +204,12 @@ export function renderBudget() {
             <div style="font-size:var(--fs-micro);font-weight:700;color:var(--text3);letter-spacing:0.5px">전월 미사용 예산 이월</div>
             <div style="font-size:var(--fs-heading);font-weight:800;color:var(--accent2);font-family:var(--mono);margin-top:2px">${fmtShort(totalCarry)}</div>
           </div>
-          <button class="btn ${alreadyApplied ? 'btn-ghost' : ''}" id="btn-budget-carryover" style="font-size:11px;padding:6px 12px" ${alreadyApplied ? 'disabled' : ''}>
+          <button class="btn ${alreadyApplied ? 'btn-ghost' : ''}" id="btn-budget-carryover" style="font-size:var(--fs-micro);padding:6px 12px" ${alreadyApplied ? 'disabled' : ''}>
             <div class="ripple-container"></div>${alreadyApplied ? '이월 적용됨' : '이월 적용'}
           </button>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:5px">
-          ${carryItems.slice(0, 6).map(x => `<span style="font-size:11px;padding:2px 8px;border-radius:6px;background:color-mix(in srgb, var(--accent) 10%, transparent);color:var(--accent2)">${escapeHtml(x.cat)} +${fmtShort(x.leftover)}</span>`).join('')}
+          ${carryItems.slice(0, 6).map(x => `<span style="font-size:var(--fs-micro);padding:2px 8px;border-radius:6px;background:color-mix(in srgb, var(--accent) 10%, transparent);color:var(--accent2)">${escapeHtml(x.cat)} +${fmtShort(x.leftover)}</span>`).join('')}
         </div>
       </div>`;
     })()}

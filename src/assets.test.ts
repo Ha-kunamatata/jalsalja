@@ -27,14 +27,14 @@ describe('getTotalAssets', () => {
 });
 
 describe('getUsableMoney', () => {
-  it('excludes 비상금 and 투자금', () => {
+  it('excludes 비상금, 투자금, 저축', () => {
     const assets = [
       makeAsset({ purpose: '생활비', amount: 500000 }),
       makeAsset({ purpose: '비상금', amount: 1000000 }),
       makeAsset({ purpose: '투자금', amount: 2000000 }),
       makeAsset({ purpose: '저축', amount: 300000 }),
     ];
-    expect(getUsableMoney(assets)).toBe(800000); // 500000 + 300000
+    expect(getUsableMoney(assets)).toBe(500000); // 생활비만
   });
 
   it('returns full amount if all are usable', () => {

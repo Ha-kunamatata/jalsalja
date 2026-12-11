@@ -74,7 +74,7 @@ body.at-app-page #topbar { padding-left: 14px; padding-right: 14px; }
   flex-direction: row; gap: 0; color: var(--c-text3, var(--text3)); position: relative;
 }
 #topbar .sub-nav .nav-btn svg, #topbar .sub-nav .nav-indicator { display: none; }
-#topbar .sub-nav .nav-btn span { font-size: 16px; font-weight: 700; letter-spacing: -.3px; opacity: 1; white-space: nowrap; }
+#topbar .sub-nav .nav-btn span { font-size: 1rem; font-weight: 700; letter-spacing: -.3px; opacity: 1; white-space: nowrap; }
 #topbar .sub-nav .nav-btn.active { color: var(--c-text, var(--text)); }
 #topbar .sub-nav .nav-btn.active span { font-weight: 800; }
 #topbar .sub-nav .nav-btn::after {

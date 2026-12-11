@@ -29,7 +29,7 @@ export async function renderHouseholdSection() {
   const memberStr = (meta.memberNames || []).join(', ') || '-';
   el.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:color-mix(in srgb, var(--accent) 12%, transparent);border:1px solid color-mix(in srgb, var(--accent) 30%, transparent);border-radius:12px;margin-bottom:12px">
-      <span style="font-size:20px"></span>
+      <span style="font-size:var(--fs-title-sm)"></span>
       <div>
         <div style="font-size:var(--fs-caption);font-weight:700;color:var(--accent2)">공유 모드 활성 ${isOwner ? '(방장)' : '(멤버)'}</div>
         <div style="font-size:var(--fs-micro);color:var(--text3);margin-top:2px">코드: <span style="font-family:var(--mono);font-weight:700;color:var(--text);letter-spacing:2px">${code}</span></div>
