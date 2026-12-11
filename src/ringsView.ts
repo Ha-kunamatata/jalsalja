@@ -163,7 +163,7 @@ export function renderRings() {
     ${week.length ? weekStrip(week) : ''}
     <div class="rg-foot">
       <span class="rg-streak">${streakTxt}</span>
-      <button type="button" class="rg-share" data-rg="share">${icon('upload', 15, 2)}공유</button>
+      ${R.RING_ORDER.some((k) => day[k].progress > 0) ? `<button type="button" class="rg-share" data-rg="share">${icon('upload', 15, 2)}공유</button>` : ''}
     </div>`;
 
   justClosed.forEach((k) => {

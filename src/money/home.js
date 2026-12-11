@@ -226,7 +226,7 @@ export function renderHome() {
   const todayKey  = dateKey(today());
   const { expense: todayExp, income: todayInc } = getLedgerDay(todayKey);
   if (todayExp > 0 || todayInc > 0) {
-    const todayChip = `<span class="info-chip" data-chip="today" style="cursor:pointer">${icon('coin', 15)} 오늘 ${todayExp > 0 ? fmtShort(todayExp) + ' 지출' : '무지출'}${todayInc > 0 ? (todayExp > 0 ? ' / ' : '') + fmtShort(todayInc) + ' 수입' : ''}</span>`;
+    const todayChip = `<span class="info-chip" data-chip="today" style="cursor:pointer">${icon('coin', 15)} 오늘 ${todayExp > 0 ? `<span class="bal-amt">${fmtShort(todayExp)}</span> 지출` : '무지출'}${todayInc > 0 ? `${todayExp > 0 ? ', ' : ''}<span class="bal-amt">${fmtShort(todayInc)}</span> 수입` : ''}</span>`;
     if (chipsEl) chipsEl.innerHTML = todayChip + (chipsEl.innerHTML || '');
   }
 

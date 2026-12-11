@@ -416,6 +416,9 @@ function factLines(v: WeekView): WeeklyLine[] {
   return out;
 }
 
+/** 사실 줄의 주제. 후보 문장에 같은 주제가 이미 있으면 사실 줄은 뺀다 */
+const FACT_TOPIC = [/가계부/, /공부|복습/, /운동/, /잤|수면|잠/, /링/];
+
 /** 주 하나의 한 문장과 아래 줄들 */
 export function weeklyResult(data: WeeklyData, week: Week, today: string, opts: { hidden: boolean; lastId: string | null }): WeeklyResult {
   const R = WEEKLY_RULES;
@@ -431,9 +434,14 @@ export function weeklyResult(data: WeeklyData, week: Week, today: string, opts: 
   if (!pick) return empty('sparse', v);
   const say = (c: Candidate) => (opts.hidden ? c.plain : c.text);
   const lines: WeeklyLine[] = pick.more.map((c) => ({ mark: c.marks.length > 1 ? (c.marks.length === 3 ? '링' : c.marks[1]) : c.marks[0], text: say(c) }));
+  // 같은 사실을 두 번 말하지 않게: 위 문장이나 줄에 이미 나온 주제(가계부, 공부, 운동, 잠, 링)는 건너뛴다
+  // (예: "가계부를 5일 모두 적었어요" 아래에 "가계부를 5일 적었어요")
+  const said = [say(pick.head), ...lines.map((l) => l.text)].join(' ');
   for (const f of factLines(v)) {
     if (lines.length >= 5) break;
     if (lines.length >= 3 && lines.some((l) => l.mark === f.mark)) continue;
+    const topic = FACT_TOPIC.find((re) => re.test(f.text));
+    if (topic && topic.test(said)) continue;
     if (!lines.some((l) => l.mark === f.mark && l.text === f.text)) lines.push(f);
   }
   return { week, cut: v.cut, head: pick.head, text: say(pick.head), basis: pick.head.basis || null, lines: lines.slice(0, 5), quiet: null };

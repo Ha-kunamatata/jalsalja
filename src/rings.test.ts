@@ -86,7 +86,7 @@ describe('智 growth ring', () => {
     expect(r.status).toBe('공부 25분, 복습 카드 10장(5분)을 했어요');
     expect(r.value).toBe('30분 / 1시간');
     expect(r.hint).toBe('공부 30분 남았어요');
-    expect(r.short).toBe('30/60분');
+    expect(r.short).toBe('30분 / 1시간');
   });
 });
 

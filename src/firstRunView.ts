@@ -113,7 +113,7 @@ function progress(step: 1 | 2 | 3, sub?: { i: number; n: number }): string {
   const label = step === 1 ? '무엇부터' : step === 2 ? (sub && sub.n > 1 ? `질문 ${sub.i + 1}/${sub.n}` : '질문 하나') : '시작';
   return `<div class="fr-prog" aria-label="3단계 중 ${step}단계">
     ${[1, 2, 3].map((s) => `<i class="${s < step ? 'done' : s === step ? 'on' : ''}"></i>`).join('')}
-    <span>${step}/3 ${label}</span>
+    <span>${label}</span>
   </div>`;
 }
 
@@ -211,9 +211,39 @@ function readAnswer(f: Flow): (() => void) | null {
   return () => setDailyStudyGoal(m);
 }
 
+/** 버튼은 늘 눌리게 두고(꺼 두면 왜 안 되는지 모른다), 맞지 않는 값은 누를 때 이유를 말한다 */
 function validate(f: Flow) {
   const btn = f.el.querySelector<HTMLButtonElement>('[data-fr="answer"]');
-  if (btn) btn.disabled = !readAnswer(f);
+  if (btn) btn.disabled = false;
+  f.el.querySelector('.fr-err')?.remove();
+  f.el.querySelectorAll('[aria-invalid]').forEach((i) => i.removeAttribute('aria-invalid'));
+}
+
+function answerError(f: Flow): { msg: string; id: string } {
+  const v = (id: string) => (f.el.querySelector<HTMLInputElement>(`#${id}`)?.value || '').trim();
+  const space = f.chosen[f.q];
+  if (space === 'money') {
+    if (!(Number(digits(v('fr-balance'))) > 0)) return { msg: '지금 통장에 있는 돈을 적어 주세요', id: 'fr-balance' };
+    return { msg: '월급날은 1일부터 31일까지 적을 수 있어요', id: 'fr-payday' };
+  }
+  if (space === 'health') {
+    const w = Number(v('fr-weight'));
+    return { msg: '체중과 목표는 20kg부터 300kg까지 적을 수 있어요', id: w >= 20 && w <= 300 ? 'fr-goal' : 'fr-weight' };
+  }
+  return { msg: '하루 목표는 5분부터 1440분까지 적을 수 있어요', id: 'fr-study' };
+}
+
+function showAnswerError(f: Flow) {
+  validate(f);
+  const { msg, id } = answerError(f);
+  const input = f.el.querySelector<HTMLInputElement>(`#${id}`);
+  input?.setAttribute('aria-invalid', 'true');
+  const p = document.createElement('p');
+  p.className = 'fr-err';
+  p.setAttribute('role', 'alert');
+  p.textContent = msg;
+  (input?.closest('.fr-field') || f.el.querySelector('[data-fr="answer"]'))?.after(p);
+  input?.focus();
 }
 
 function nextQuestion(f: Flow) {
@@ -283,7 +313,7 @@ function openFlow(uid: string, onDone: () => void) {
     else if (act === 'later') nextQuestion(f);
     else if (act === 'answer') {
       const apply = readAnswer(f);
-      if (!apply) return;
+      if (!apply) { showAnswerError(f); return; }
       try { apply(); } catch (err) { console.warn('첫 설정 저장 실패:', err); }
       nextQuestion(f);
     }
@@ -366,9 +396,12 @@ export function renderFirstInsight(): void {
     slot = document.createElement('section');
     slot.id = 'hub-first';
     slot.setAttribute('aria-labelledby', 'hub-first-h');
-    dash.parentElement.insertBefore(slot, dash);
     slot.addEventListener('click', onInsightClick);
   }
+  // 60초 시작을 끝낸 날에는 방금 넣은 값으로 보이는 것을 맨 위(링 위)에, 그 뒤로는 공간 문 위에 둔다
+  const rings = document.getElementById('hub-rings');
+  const before = startedToday() && rings?.parentElement ? rings : dash;
+  if (slot.nextElementSibling !== before) before.parentElement!.insertBefore(slot, before);
   const setup = onboardActive() && (rec!.spaces || []).includes('money');
   slot.innerHTML = `<div class="hf-hd"><h2 class="hub-h" id="hub-first-h">바로 보이는 것</h2>
       <button type="button" class="hf-x" data-hf="hide" aria-label="첫 발견 닫기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>

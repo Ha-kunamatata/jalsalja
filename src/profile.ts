@@ -146,9 +146,9 @@ export function renderProfile() {
         <button type="button" class="pf-mi" data-pf="whatsnew"><span class="pf-mi-ic">${icon('sparkle', 18)}</span><span>새로 바뀐 점</span><small>${NOTES[0] ? esc(noteDate(NOTES[0].id)) : ''}</small>${icon('chev', 16)}</button>
         <button type="button" class="pf-mi" data-pf="settings"><span class="pf-mi-ic">${icon('palette', 18)}</span><span>설정</span><small>테마, 알림, 백업, 앱 잠금</small>${icon('chev', 16)}</button>
         <a class="pf-mi" href="/privacy.html" target="_blank" rel="noopener"><span class="pf-mi-ic">${icon('shield', 18)}</span><span>개인정보처리방침</span><small></small>${icon('chev', 16)}</a>
-        <button type="button" class="pf-mi danger" data-pf="signout"><span class="pf-mi-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg></span><span>로그아웃</span><small></small></button>
+        <button type="button" class="pf-mi danger" data-pf="signout"><span class="pf-mi-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg></span><span>${document.documentElement.classList.contains('is-demo') ? '둘러보기 끝내기' : '로그아웃'}</span><small></small></button>
       </div>
-      <p class="pf-ver">잘살자 ${esc(appBuild())}</p>
+      <p class="pf-ver">잘살자 ${esc(appBuild().split(' ')[0])}</p>
     </section>`;
 }
 

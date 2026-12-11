@@ -1375,7 +1375,7 @@ body.bal-hidden .hero-stat-val.amt::after { content: '●●●'; font-size: var
 .ms-x { width: 44px; height: 44px; border: 0; border-radius: 14px; display: grid; place-items: center; background: none; color: var(--c-text2); cursor: pointer; }
 .ms-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 20px 12px; display: flex; flex-direction: column; gap: 14px; }
 .ms-frame { flex: 1; min-height: 0; display: grid; place-items: center; }
-.ms-frame img { display: block; max-width: 100%; max-height: calc(100dvh - 260px); aspect-ratio: 9 / 16; border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.18); background: #14784D; }
+.ms-frame img { display: block; max-width: 100%; max-height: calc(100dvh - 360px); aspect-ratio: 9 / 16; border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.18); background: #14784D; }
 .ms-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--c-surface2); cursor: pointer; }
 .ms-row b { display: block; font-size: var(--fs-body); font-weight: 700; color: var(--c-text); }
 .ms-row small { display: block; font-size: var(--fs-label); color: var(--c-text3); margin-top: 2px; }
@@ -2120,3 +2120,69 @@ body[data-theme] .budget-cat-row.bcr > .budget-cat-edit-btn { background: transp
     padding-right: max(14px, calc((100vw - 560px) / 2 + 14px));
   }
 }
+
+/* 검색 시트: 입력칸 기본 최소 폭 때문에 '취소'가 화면 밖으로 밀렸다 */
+.search-input-wrap { min-width: 0; }
+#search-input { min-width: 0; width: 100%; }
+.search-cancel-btn { flex: none; min-height: 44px; padding: 0 4px; font-size: var(--fs-body-sm); }
+/* 시트 닫기 버튼이 글꼴 배율을 따르게 */
+.sheet-close-btn { font-size: var(--fs-body); font-weight: 700; }
+/* 누르는 곳 44px */
+.rg-share, .rg-format button { min-height: 44px; }
+.seal-intro-x, .yr-banner-x { width: 44px; height: 44px; }
+.rg-legend { max-width: 18rem; }
+.rg-mini.future circle { stroke: var(--c-line2); }
+
+/* 설정 > 데이터: 목록 줄(그림, 제목, 설명, 꺾쇠). 지우기는 따로 맨 아래 카드 */
+.data-list { display: grid; }
+.data-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 0; border: 0; border-top: 1px solid var(--c-line); background: none; color: var(--c-text); font: inherit; text-align: left; cursor: pointer; }
+.data-row:first-child { border-top: 0; }
+.data-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--c-surface2); color: var(--c-text2); }
+.data-tx { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.data-tx b { font-size: var(--fs-body); font-weight: 700; }
+.data-tx small { font-size: var(--fs-label); color: var(--c-text3); line-height: 1.4; }
+.data-chev { flex: none; color: var(--c-text4); }
+.data-row:active { opacity: .7; }
+@media (hover: hover) and (pointer: fine) { .data-row:hover .data-chev { color: var(--c-text2); } }
+.data-danger .card-title { color: var(--c-neg); }
+.data-danger .setting-sub { margin: 0 0 10px; line-height: 1.6; }
+.data-danger .setting-sub:last-child { margin: 10px 0 0; }
+.data-danger-btn { display: block; width: 100%; min-height: 48px; margin-top: 8px; border: 1px solid color-mix(in srgb, var(--c-neg) 35%, transparent); border-radius: 12px; background: transparent; color: var(--c-neg); font: inherit; font-size: var(--fs-body-sm); font-weight: 700; cursor: pointer; }
+.data-danger-btn:active { background: color-mix(in srgb, var(--c-neg) 8%, transparent); }
+
+/* 설정: 숨은 줄 앞의 빈 구분선, 좁은 화면의 위험 기준선 줄, 테마 칩 한 줄 */
+.setting-row:has(+ [hidden]) { border-bottom: 0; }
+@media (max-width: 400px) {
+  .setting-row:has(#setting-danger) { flex-direction: column; align-items: stretch; }
+  .setting-row:has(#setting-danger) .setting-input-wrap { align-self: stretch; }
+}
+.theme-option b { white-space: nowrap; font-size: var(--fs-caption); }
+/* 프로필 나의 기록: 세 칸 고른 격자 */
+.pf-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; }
+.pf-fact b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-edit { min-height: 44px; }
+.advanced-summary { padding-block: 12px; margin-block: -12px; }
+
+/* 잔고 숨김이 좁은 화면 글자 크기 규칙(@container)에 밀려 금액이 드러났다: 맨 뒤에서 다시 가린다 */
+body.bal-hidden[data-theme] .hero-stats-row .hero-stat-val.amt,
+body.bal-hidden[data-theme] .hero-stat-val.amt { font-size: 0 !important; }
+.bs-entry-panel.typing :is(.bs-numpad, .bs-quick-cats) { display: none !important; }
+
+/* 로그인: 시작 버튼 두 개는 항상 첫 화면 아래에 붙어 보이게. 글은 위로 넘겨 읽는다 */
+.lg-foot { position: sticky; bottom: 0; z-index: 1; padding-bottom: calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--c-bg) 24px); }
+@media (max-height: 880px) {
+  .lg-wrap { padding-top: calc(28px + env(safe-area-inset-top)); }
+  .lg-mark { width: 52px; height: 52px; border-radius: 14px; }
+  .lg-title { margin-top: 16px; font-size: var(--fs-display); }
+  .lg-tag { font-size: var(--fs-title-sm); }
+  .lg-props { padding-top: 22px; gap: 12px; }
+  .lg-foot { padding-top: 22px; }
+  .lg-link { display: none; }
+}
+@media (max-height: 820px) { .lg-lead { display: none; } }
+.fr-err { margin: 6px 0 0; font-size: var(--fs-label); font-weight: 600; color: var(--c-neg); }
+.fr-input:has([aria-invalid="true"]) { border-color: var(--c-neg) !important; }
+
+/* 시트 손잡이: 끌어 내려 닫는다. 보이는 막대는 그대로, 잡는 영역만 넓게 */
+.sheet-handle, .form-handle { position: relative; touch-action: none; cursor: grab; }
+.sheet-handle::before, .form-handle::before { content: ''; position: absolute; left: -60px; right: -60px; top: -18px; bottom: -18px; }

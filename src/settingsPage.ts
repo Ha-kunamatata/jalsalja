@@ -44,4 +44,6 @@ export function openSettings(): void {
   initWeeklySettings();
   paintWeeklySettings();
   void renderHouseholdSection();
+  // 알림 권한은 브라우저에서 바뀔 수 있어 열 때마다 다시 맞춘다 (app.ts가 듣는다)
+  document.dispatchEvent(new Event('settings:open'));
 }

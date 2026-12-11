@@ -95,7 +95,7 @@ export function saveGoal() {
   save();
   closeSheet('goal-sheet');
   renderModule.renderGoals();
-  showBadge('목표 저장됨');
+  toast('목표를 저장했어요');
 }
 
 export function deleteGoal(id) {
@@ -271,7 +271,7 @@ export function submitBalanceSheet() {
   }
 
   closeSheet('balance-sheet');
-  showBadge('잔고가 수정됐어요');
+  showBadge('잔고를 고쳤어요');
 }
 
 // ── 프로필 시트 ────────────────────────────────────────
@@ -481,7 +481,7 @@ export function saveEntry() {
   hideForm();
   save();
   renderModule.renderAll();
-  showBadge('저장됨');
+  showBadge('저장했어요');
 }
 
 export function editEntry(id) {
@@ -1224,6 +1224,7 @@ export function saveLedgerItem(opts: { keepOpen?: boolean } = {}) {
   if (!amt) {
     const disp = document.getElementById('calc-amount-display');
     if (disp) { disp.style.animation = 'none'; disp.offsetHeight; disp.style.animation = 'shake 0.3s ease'; }
+    toast('금액을 먼저 넣어 주세요');
     return;
   }
   if (!_ledgerItemDate) return;
@@ -1286,6 +1287,8 @@ export function saveLedgerItem(opts: { keepOpen?: boolean } = {}) {
 
   syncLedgerToBalance();
   save();
+  const isNew = !_ledgerItemId;
+  const savedDate = _ledgerItemDate;
 
   if (opts.keepOpen && !_ledgerItemId) {
     // 계속 입력: 날짜, 지출/수입, 결제 수단은 그대로 두고 금액과 내용만 비운다
@@ -1304,7 +1307,16 @@ export function saveLedgerItem(opts: { keepOpen?: boolean } = {}) {
   renderModule.renderLedger();
   renderModule.renderHome();
   if (document.getElementById('page-report')?.classList.contains('active')) renderModule.renderReport?.();
-  showBadge('가계부 저장됨');
+  // 무엇을 얼마 적었는지 말하고, 새로 적은 것은 바로 되돌릴 수 있게 (한 줄 기록과 같은 모양)
+  const what = `${item.memo || item.category} ${fmtShort(item.amount)}`;
+  if (isNew) {
+    showUndo(`${what} 적었어요`, () => {
+      const list = (state.ledgerData?.[savedDate] || []).filter((i) => i.id !== item.id);
+      if (list.length) state.ledgerData[savedDate] = list;
+      else delete state.ledgerData[savedDate];
+      _afterLedgerChange(savedDate, item);
+    });
+  } else toast(`${what}으로 고쳤어요`);
 }
 
 function _afterLedgerChange(dateStr, item) {
@@ -1420,13 +1432,25 @@ export function deleteLedgerCurrentDayItem(itemId) {
 }
 
 // ── 데이터 관리 ────────────────────────────────────────
-export function exportData() {
+/** 파일을 내려받게 하고, 어디에 저장했는지 알린다 (주소는 잠시 뒤 풀어 준다) */
+function saveFile(blob: Blob, name: string, what: string) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(
-    new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })
-  );
-  a.download = `jalsalja_${dateKey(today())}.json`;
+  a.href = url;
+  a.download = name;
   a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast(`${what}을 ${name} 파일로 저장했어요`);
+}
+
+/**
+ * 백업 내보내기. 자금(state)만이 아니라 건강과 성장 기록까지 한 파일에 담는다
+ * (예전 파일은 자금만 있어서, 계정을 지우기 전 백업으로 믿으면 몸과 공부 기록을 잃었다).
+ */
+export async function exportData() {
+  const [{ getHealth }, { getGrowth }] = await Promise.all([import('./health/store'), import('./growth')]);
+  const payload = { app: 'jalsalja', version: 2, exportedAt: new Date().toISOString(), money: state, health: getHealth(), growth: getGrowth() };
+  saveFile(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), `jalsalja_${dateKey(today())}.json`, '백업');
 }
 
 export function exportCsvData() {
@@ -1444,10 +1468,7 @@ export function exportCsvData() {
       rows.push(`${dk},${dow},${type},"${cat}",${item.amount},"${memo}",${item.tag || ''}`);
     }
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([BOM + rows.join('\n')], { type: 'text/csv;charset=utf-8;' }));
-  a.download = `jalsalja_${dateKey(today())}.csv`;
-  a.click();
+  saveFile(new Blob([BOM + rows.join('\n')], { type: 'text/csv;charset=utf-8;' }), `jalsalja_${dateKey(today())}.csv`, '가계부 표');
 }
 
 export function addQuickLedgerItem(item: { type: string; category: string; amount: number; memo?: string }) {
@@ -1457,7 +1478,7 @@ export function addQuickLedgerItem(item: { type: string; category: string; amoun
   state.ledgerData[dk].push({ id: uid(), type: item.type, category: item.category, amount: item.amount, memo: item.memo || '' });
   syncLedgerToBalance();
   save();
-  showBadge(`${item.category} ${fmtShort(item.amount)} 오늘 추가됨`);
+  showBadge(`${item.category} ${fmtShort(item.amount)} 오늘 적었어요`);
 }
 
 export function applyBudgetCarryover(year?: number, month?: number) {
@@ -1473,7 +1494,7 @@ export function applyBudgetCarryover(year?: number, month?: number) {
   if (!state.budgetCarryover) state.budgetCarryover = {};
 
   const ym = `${y}-${String(m + 1).padStart(2, '0')}`;
-  if (state.budgetCarryover[ym]) { showBadge('이미 이월이 적용된 달입니다'); return; }
+  if (state.budgetCarryover[ym]) { showBadge('이미 이월한 달이에요'); return; }
 
   let applied = false;
   for (const [cat, budgeted] of Object.entries(prevBudget)) {
@@ -1505,45 +1526,77 @@ export function convertWishToGoal(wishId: string) {
     if (amtEl) amtEl.value = String(goalAmount);
     if (emojiEl) emojiEl.value = '🎯';
   }, 80);
-  showBadge('위시리스트에서 목표로 전환');
+  showBadge('위시리스트를 목표로 옮겼어요');
 }
 
 export function importDataClick() {
   document.getElementById('import-file').click();
 }
 
+/** 자금 백업 한 덩어리를 지금 앱이 읽을 수 있는 모양으로 맞춘다 */
+function cleanMoneyBackup(imported) {
+  if (typeof imported !== 'object' || imported === null || Array.isArray(imported)) throw new Error('invalid');
+  if (!Array.isArray(imported.entries)) imported.entries = [];
+  if (typeof imported.cardData !== 'object' || imported.cardData === null) imported.cardData = {};
+  if (typeof imported.checkData !== 'object' || imported.checkData === null) imported.checkData = {};
+  if (typeof imported.ledgerData !== 'object' || imported.ledgerData === null) imported.ledgerData = {};
+  if (typeof imported.balance !== 'number') delete imported.balance;
+  if (!Array.isArray(imported.assets)) imported.assets = [];
+  if (!Array.isArray(imported.loans)) imported.loans = [];
+  if (typeof imported.budgets !== 'object' || imported.budgets === null || Array.isArray(imported.budgets)) imported.budgets = {};
+  if (!Array.isArray(imported.badges)) imported.badges = [];
+  if (typeof imported.streak !== 'object' || imported.streak === null || Array.isArray(imported.streak)) imported.streak = { count: 0, lastDate: '' };
+  return imported;
+}
+
+/**
+ * 백업 불러오기. 새 파일(자금, 건강, 성장)과 예전 파일(자금만) 둘 다 읽는다.
+ * 지금 기록을 덮어쓰므로 먼저 묻고, 바꾼 뒤에도 되돌릴 수 있게 한다.
+ */
 export function importData(e) {
-  const file = e.target.files[0];
+  const input = e.target;
+  const file = input.files[0];
+  input.value = ''; // 같은 파일을 다시 골라도 반응하게
   if (!file) return;
 
   const reader = new FileReader();
-
-  reader.onload = (ev) => {
-    try {
-      const imported = JSON.parse(ev.target.result);
-      if (typeof imported !== 'object' || imported === null || Array.isArray(imported)) {
-        throw new Error('invalid');
-      }
-      if (!Array.isArray(imported.entries)) imported.entries = [];
-      if (typeof imported.cardData !== 'object' || imported.cardData === null) imported.cardData = {};
-      if (typeof imported.checkData !== 'object' || imported.checkData === null) imported.checkData = {};
-      if (typeof imported.ledgerData !== 'object' || imported.ledgerData === null) imported.ledgerData = {};
-      if (typeof imported.balance !== 'number') delete imported.balance;
-      if (!Array.isArray(imported.assets)) imported.assets = [];
-      if (!Array.isArray(imported.loans)) imported.loans = [];
-      if (typeof imported.budgets !== 'object' || imported.budgets === null || Array.isArray(imported.budgets)) imported.budgets = {};
-      if (!Array.isArray(imported.badges)) imported.badges = [];
-      if (typeof imported.streak !== 'object' || imported.streak === null || Array.isArray(imported.streak)) imported.streak = { count: 0, lastDate: '' };
-      Object.assign(state, imported);
+  reader.onload = async (ev) => {
+    let raw;
+    try { raw = JSON.parse(String(ev.target.result)); } catch { raw = null; }
+    const full = raw && raw.app === 'jalsalja' && raw.money;
+    let money;
+    try { money = cleanMoneyBackup(full ? raw.money : raw); } catch {
+      toast('파일 형식이 맞지 않아요. 잘살자 백업 파일인지 확인해 주세요');
+      return;
+    }
+    const scope = full ? [raw.health && '건강', raw.growth && '성장'].filter(Boolean) : [];
+    const ok = await confirmDialog({
+      title: '백업으로 바꿀까요?',
+      body: `지금 ${['자금', ...scope].join(', ')} 기록이 백업 파일 내용으로 바뀌어요. 바꾼 뒤에도 잠깐 되돌릴 수 있어요.`,
+      ok: '바꾸기',
+      danger: true,
+    });
+    if (!ok) return;
+    const [{ getHealth, replaceHealth }, { normalizeHealth }, { getGrowth, replaceGrowth }] = await Promise.all([
+      import('./health/store'), import('./health/model'), import('./growth'),
+    ]);
+    const before = { money: JSON.stringify(state), health: JSON.stringify(getHealth()), growth: JSON.stringify(getGrowth()) };
+    const apply = (m, h, g) => {
+      Object.assign(state, m);
       migrateCategoryNames(state);
       save();
+      if (h) replaceHealth(normalizeHealth(h));
+      if (g) replaceGrowth(g);
       renderModule.renderAll();
-      showBadge('가져오기 완료');
-    } catch (err) {
-      toast('파일 형식이 맞지 않아요. 백업 파일인지 확인해 주세요');
-    }
+    };
+    apply(money, full ? raw.health : null, full ? raw.growth : null);
+    toast('백업을 불러왔어요', {
+      action: {
+        label: '되돌리기',
+        run: () => { apply(JSON.parse(before.money), JSON.parse(before.health), JSON.parse(before.growth)); toast('불러오기 전으로 되돌렸어요'); },
+      },
+    });
   };
-
   reader.readAsText(file);
 }
 
@@ -1601,7 +1654,7 @@ export function saveGeminiKey() {
   const val = input?.value?.trim() || '';
 
   // 마스킹된 값은 그대로 유지
-  if (val === '••••••••••••••••••••') { showBadge('ℹ️ 변경사항 없음'); return; }
+  if (val === '••••••••••••••••••••') { showBadge('바뀐 게 없어요'); return; }
 
   setGeminiKey(val);
   // state에도 저장(배지 판정 등에 사용) — 단, save()가 Firebase로 보낼 때는
@@ -2020,7 +2073,7 @@ export function saveAsset() {
   save();
   closeSheet('asset-form-sheet');
   renderModule.renderAssets();
-  showBadge('자산 저장됨');
+  showBadge('자산을 저장했어요');
 }
 
 export function deleteAsset(id) {
@@ -2059,7 +2112,7 @@ export function saveBudgetItem() {
   save();
   closeSheet('budget-editor-sheet');
   renderModule.renderBudget();
-  showBadge('예산 저장됨');
+  showBadge('예산을 저장했어요');
 }
 
 export function applyBudgetSuggestion() {
@@ -2176,7 +2229,7 @@ export async function generateGoalShareCode(goalId) {
   // 클립보드 복사
   try {
     await navigator.clipboard.writeText(goal.sharedCode);
-    showBadge(`코드 복사됨: ${goal.sharedCode}`);
+    showBadge(`코드를 복사했어요: ${goal.sharedCode}`);
   } catch {
     showBadge(`공유 코드: ${goal.sharedCode}`);
   }
@@ -2574,7 +2627,7 @@ export async function handleReceiptOCR(file) {
     });
 
     _showOcrOverlay(dataUrl);
-    if (btn) btn.innerHTML = '<span style="animation:spin 0.8s linear infinite;display:inline-block">⏳</span>';
+    if (btn) btn.innerHTML = '<span class="imp-spin" aria-label="읽는 중"></span>';
 
     const base64 = dataUrl.split(',')[1];
     const result = await analyzeReceipt(base64, file.type || 'image/jpeg');
@@ -2606,9 +2659,12 @@ export async function handleReceiptOCR(file) {
     }
 
     const filled = [result.amount > 0 ? '금액' : '', result.memo ? '메모' : '', result.date ? '날짜' : ''].filter(Boolean);
-    showBadge(`읽어서 ${filled.join(', ')}을 채웠어요`);
-  } catch (err) {
-    showBadge(`${err.message || 'OCR 실패'}`);
+    if (filled.length) {
+      const last = filled[filled.length - 1];
+      toast(`영수증에서 ${filled.join(', ')}${josa(last, '을', '를').slice(last.length)} 채웠어요`);
+    } else toast('영수증에서 금액을 찾지 못했어요. 직접 적어 주세요');
+  } catch {
+    toast('영수증을 읽지 못했어요. 밝은 곳에서 다시 찍어 주세요');
   } finally {
     _hideOcrOverlay();
     if (btn) btn.innerHTML = origText;
