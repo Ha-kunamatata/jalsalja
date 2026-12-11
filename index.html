@@ -738,20 +738,21 @@
     </div>
     <div class="settings-col">
       <div class="card">
-        <div class="card-title">데이터 관리</div>
-        <div style="display:flex;flex-direction:column;gap:8px">
-          <button class="btn" id="btn-settings-import-bank" style="padding:12px;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:12px;font-size:var(--fs-label);font-family:var(--font);display:flex;align-items:center;gap:8px;justify-content:center"><div class="ripple-container"></div>은행 내역 불러오기 (엑셀, CSV, 문자)</button>
-          <button class="btn" id="btn-export" style="padding:12px;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:12px;font-size:var(--fs-label);font-family:var(--font);display:flex;align-items:center;gap:8px;justify-content:center"><div class="ripple-container"></div>백업 파일 내보내기 (JSON)</button>
-          <button class="btn" id="btn-export-csv" style="padding:12px;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:12px;font-size:var(--fs-label);font-family:var(--font);display:flex;align-items:center;gap:8px;justify-content:center"><div class="ripple-container"></div>엑셀용 내보내기 (CSV)</button>
-          <button class="btn" id="btn-import" style="padding:12px;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:12px;font-size:var(--fs-label);font-family:var(--font);display:flex;align-items:center;gap:8px;justify-content:center"><div class="ripple-container"></div>백업 파일 불러오기</button>
-          <input type="file" id="import-file" accept=".json" style="display:none">
-          <button class="btn" id="btn-reset" style="padding:12px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.2);color:var(--red2);border-radius:12px;font-size:var(--fs-label);font-family:var(--font);display:flex;align-items:center;gap:8px;justify-content:center"><div class="ripple-container"></div>자금 기록 전체 초기화</button>
+        <div class="card-title">데이터</div>
+        <div class="data-list">
+          <button type="button" class="data-row" id="btn-settings-import-bank"><span class="data-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7 8.5l5-5 5 5"/><path d="M4 14.5V19a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-4.5"/></svg></span><span class="data-tx"><b>은행 내역 불러오기</b><small>엑셀, CSV 파일이나 결제 문자로 한 번에</small></span><svg class="data-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button type="button" class="data-row" id="btn-export"><span class="data-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5V15M7 10l5 5 5-5"/><path d="M4 14.5V19a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-4.5"/></svg></span><span class="data-tx"><b>백업 내보내기</b><small>자금, 건강, 성장 기록을 파일 하나로 저장해요</small></span><svg class="data-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button type="button" class="data-row" id="btn-import"><span class="data-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span><span class="data-tx"><b>백업 불러오기</b><small>내보낸 파일로 기록을 되살려요</small></span><svg class="data-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button type="button" class="data-row" id="btn-export-csv"><span class="data-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M4 14.5h16M10 9v11.5"/></svg></span><span class="data-tx"><b>가계부를 엑셀로</b><small>날짜, 분류, 금액, 메모를 표로 저장해요</small></span><svg class="data-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <input type="file" id="import-file" accept=".json,application/json" hidden>
         </div>
       </div>
-      <div class="card">
-        <div class="card-title">계정</div>
-        <div class="setting-sub" style="line-height:1.6;margin-bottom:10px">계정을 삭제하면 가계부, 건강 기록, 공유 목표 등 클라우드에 저장된 모든 데이터와 로그인 정보가 영구히 지워져요. 필요하면 먼저 위에서 백업을 내보내 주세요.</div>
-        <button class="btn" id="btn-delete-account" style="width:100%;padding:12px;background:transparent;border:1px solid rgba(239,68,68,0.35);color:var(--red2);border-radius:12px;font-size:var(--fs-label);font-weight:700;font-family:var(--font)">계정 삭제</button>
+      <div class="card data-danger">
+        <div class="card-title">기록 지우기</div>
+        <p class="setting-sub">지운 기록은 되살릴 수 없어요. 먼저 위에서 백업을 내보내 두세요.</p>
+        <button type="button" class="data-danger-btn" id="btn-reset">자금 기록 모두 지우기</button>
+        <button type="button" class="data-danger-btn" id="btn-delete-account">계정 삭제</button>
+        <p class="setting-sub">계정을 삭제하면 가계부, 건강, 성장 기록과 공유 목표처럼 클라우드에 저장된 모든 데이터와 로그인 정보가 영구히 지워져요.</p>
       </div>
     </div>
   </div>
@@ -912,7 +913,7 @@
   <div class="sheet-panel">
     <div class="sheet-handle"></div>
     <div class="sheet-title">로그아웃할까요?</div>
-    <div class="sheet-sub">현재 계정에서 로그아웃됩니다.</div>
+    <div class="sheet-sub">이 기기에서 로그아웃해요. 기록은 계정에 그대로 남아요.</div>
     <div class="sheet-actions">
       <button class="sheet-secondary-btn" id="btn-signout-cancel">취소</button>
       <button class="sheet-danger-btn" id="btn-signout-confirm">로그아웃</button>
@@ -988,7 +989,7 @@
 </div>
 
 <!-- ── 가계부 항목 폼 시트 (뱅크샐러드 스타일) ── -->
-<input type="file" id="receipt-photo-input" accept="image/*" capture="environment" style="display:none">
+<input type="file" id="receipt-photo-input" accept="image/*" style="display:none">
 <div class="sheet-overlay sheet-overlay-top" id="ledger-item-sheet">
   <div class="bs-entry-panel">
     <div class="sheet-handle"></div>
@@ -1622,7 +1623,7 @@
   <div class="search-header">
     <div class="search-input-wrap">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="flex-shrink:0;color:var(--text3)"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="search-input" type="search" placeholder="카테고리, 메모, 금액으로 검색..." autocomplete="off" spellcheck="false">
+      <input id="search-input" type="search" placeholder="가계부에서 찾기: 분류, 메모, 금액" autocomplete="off" spellcheck="false">
       <button id="btn-search-clear" style="display:none;background:none;border:none;color:var(--text3);cursor:pointer;padding:4px;line-height:1">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>

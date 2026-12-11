@@ -335,7 +335,43 @@ export function openSheet(id: string): void {
   }
 }
 
+/**
+ * 손잡이를 아래로 끌어 시트 닫기. 손잡이(와 그 위아래 넓힌 영역)를 잡고 90px 넘게 내리거나
+ * 빠르게 튕기면 닫고, 아니면 제자리로 돌아간다. 맨 위 시트만 반응한다.
+ */
+function _bindSheetDrag(): void {
+  let drag: { id: string; panel: HTMLElement; y0: number; t0: number; dy: number; pid: number } | null = null;
+  document.addEventListener('pointerdown', (e) => {
+    const handle = (e.target as HTMLElement | null)?.closest?.('.sheet-handle, .form-handle') as HTMLElement | null;
+    const id = _sheetStack[_sheetStack.length - 1];
+    if (!handle || !id) return;
+    const overlay = document.getElementById(id);
+    if (!overlay?.contains(handle)) return;
+    const panel = _panelOf(overlay);
+    drag = { id, panel, y0: e.clientY, t0: performance.now(), dy: 0, pid: e.pointerId };
+    panel.style.transition = 'none';
+    try { handle.setPointerCapture(e.pointerId); } catch { /* 지원 안 함 */ }
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    drag.dy = Math.max(0, e.clientY - drag.y0);
+    drag.panel.style.transform = `translateY(${drag.dy}px)`;
+  });
+  const end = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    const { id, panel, dy, t0 } = drag;
+    drag = null;
+    const fast = dy > 30 && dy / Math.max(1, performance.now() - t0) > 0.6;
+    panel.style.transition = '';
+    panel.style.transform = '';
+    if (dy > 90 || fast) closeSheet(id);
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+}
+
 if (typeof window !== 'undefined') {
+  if (typeof document !== 'undefined') _bindSheetDrag();
   window.addEventListener('popstate', () => {
     if (_ignoreNextPop) {
       _ignoreNextPop = false;

@@ -178,7 +178,7 @@ export function sealIntroHTML(today: string): string {
   const rec = readIntro();
   if (!showSealIntro(today, rec)) return '';
   if (!rec) writeIntro({ first: today });
-  const tx = `<b><span aria-hidden="true">${sealInk('growth')} 공부, ${sealInk('money')} 돈, ${sealInk('health')} 몸을 뜻해요</span><span class="seal-sr">세 그림은 성장, 자금, 건강 공간의 표시예요</span></b><small>그림을 길게 누르면 뜻이 나와요</small>`;
+  const tx = `<b><span aria-hidden="true">${sealInk('growth')} 공부, ${sealInk('money')} 돈, ${sealInk('health')} 몸이에요</span><span class="seal-sr">세 그림은 성장, 자금, 건강 공간의 표시예요</span></b><small>그림을 길게 누르면 뜻이 나와요</small>`;
   return `<div class="seal-intro" role="note">
     <span class="seal-intro-marks">${SEAL_ORDER.map((k) => seal(k, { size: 's' })).join('')}</span>
     <span class="seal-intro-tx">${tx}</span>

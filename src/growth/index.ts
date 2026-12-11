@@ -33,6 +33,8 @@ const store = createDocStore<GrowthData>({
 const g = () => store.get();
 /** 다른 화면(월간 결산 등)에서 읽기만 할 때 */
 export const getGrowth = (): GrowthData => store.get();
+/** 백업 불러오기용: 성장 기록 전체를 바꾼다 (모양은 normalizeGrowth로 맞춘다) */
+export const replaceGrowth = (raw: unknown) => { store.replace(normalizeGrowth(raw)); if (isOpen()) render(); };
 /** 첫 실행 안내가 클라우드 첫 동기화를 기다릴 때 */
 export const getGrowthSyncState = () => store.syncState();
 /** 첫 실행 안내에서: 하루 목표 공부 시간(분)을 정한다 */

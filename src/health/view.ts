@@ -267,7 +267,7 @@ function weightCard(h: HealthData, ui: UIState) {
   return `
     <section class="hl-card hl-weight ${w != null ? 'saved' : ''}" id="hl-c-weight">
       <div class="hl-head"><h2>${icon('scale')}체중</h2>${chip}</div>
-      <form class="hl-weight-form" data-hform="weight" data-saved="${w ?? ''}">
+      <form class="hl-weight-form" data-hform="weight" data-saved="${w ?? ''}" novalidate>
         <button type="button" class="hl-step" data-hact="w-step" data-n="-0.1" aria-label="0.1kg 빼기">${icon('minus')}</button>
         <label class="hl-w-field">
           <input name="w" type="number" inputmode="decimal" step="0.1" min="20" max="400" enterkeyhint="done"
@@ -284,7 +284,7 @@ function weightCard(h: HealthData, ui: UIState) {
       </div>
       <details class="hl-body" ${hasBody ? 'open' : ''}>
         <summary>체성분과 둘레 ${hasBody ? '<span class="hl-muted">기록됨</span>' : '<span class="hl-muted">더 적기</span>'}</summary>
-        <form class="hl-body-form" data-hform="body">
+        <form class="hl-body-form" data-hform="body" novalidate>
           ${field('fat', '체지방률', '%', b.fat, '0.1')}
           ${field('muscle', '골격근량', 'kg', b.muscle, '0.1')}
           ${field('waist', '허리둘레', 'cm', b.waist, '0.5')}

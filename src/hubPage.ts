@@ -14,6 +14,7 @@ import { state } from './state';
 import { getHealth } from './health/store';
 import { getGrowth, openGrowth, openStudyTimer } from './growth';
 import { openHealth, openHealthCard, openWeightEntry, openWorkoutEntry, healthRunInfo } from './health';
+import { icon as hlIcon } from './health/view';
 import { buildForecast } from './forecast';
 import { upcomingCardBills } from './cardBills';
 import { upcomingLoanPayments } from './loans';
@@ -229,24 +230,27 @@ export function renderHub() {
   ];
   const { rows, more } = DB.pickTodos(todos);
   const did = didSomethingToday();
-  const fresh = !todos.length && safe(startedToday, false);
-  const sum = fresh ? { text: '잘살자를 시작했어요', tone: 'calm' as const } : H.summaryLine(todos, did);
-  const sumEl = $('hub-summary');
-  if (sumEl) {
-    sumEl.className = `hub-summary tone-${sum.tone}`;
-    const sub = rows.length ? '' : fresh ? '위 링을 하나씩 채우면서 하루를 기록해 봐요' : DB.doneState(did).sub;
-    sumEl.innerHTML = `<span class="hub-dot" aria-hidden="true">${sum.tone === 'done' ? icon('check', 12, 3) : ''}</span><span><b>${escapeHtml(sum.text)}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span>`;
-  }
-
   const cards: Record<DB.SpaceKey, DB.SpaceCard | null> = {
     growth: g ? safe(() => DB.growthCard(g, tk), null) : null,
     money: safe(() => DB.moneyCard(moneyCardInput()), null),
     health: h ? safe(() => DB.healthCard(h, tk), null) : null,
   };
+  // 세 공간 모두 기록이 없으면, 둘째 날에도 "여유 있는 하루" 대신 첫 기록을 권한다
+  const allEmpty = Object.values(cards).every((c) => !c || c.state === 'empty');
+  const fresh = !todos.length && (allEmpty || safe(startedToday, false));
+  const sum = fresh
+    ? { text: allEmpty ? '첫 기록을 남겨 볼까요?' : '잘살자를 시작했어요', tone: 'calm' as const }
+    : H.summaryLine(todos, did);
+  const sumEl = $('hub-summary');
+  if (sumEl) {
+    sumEl.className = `hub-summary tone-${sum.tone}`;
+    const sub = rows.length ? '' : fresh ? '아래 + 기록에서 하나만 적어도 링이 차기 시작해요' : DB.doneState(did).sub;
+    sumEl.innerHTML = `<span class="hub-dot" aria-hidden="true">${sum.tone === 'done' ? icon('check', 12, 3) : ''}</span><span><b>${escapeHtml(sum.text)}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span>`;
+  }
 
   const list = rows.length
     ? `<section class="dash-todo" aria-labelledby="dash-todo-h">
-        <h2 class="hub-h" id="dash-todo-h">오늘 할 일</h2>
+        <h2 class="hub-h sr-only" id="dash-todo-h">오늘 할 일</h2>
         <ul class="dash-list">${rows.map(todoRow).join('')}</ul>${more ? `<p class="dash-more">이 밖에 ${more}개는 각 공간에서 볼 수 있어요</p>` : ''}
       </section>`
     : '';
@@ -266,6 +270,11 @@ export function renderHub() {
   if (news) news.innerHTML = safe(() => whatsNewCardHTML(isDemo()), '');
   const yr = $('hub-yr-banner');
   if (yr) yr.innerHTML = safe(() => yearReviewBanner('home'), '');
+  // 결산으로 가는 길은 한 자리만: 연간 배너나 주간 카드가 보이면, 또 기록이 없으면 작은 '결산 보기' 링크는 숨긴다
+  const rvEl = $('hub-review-entry');
+  if (rvEl?.classList.contains('rv-entry-link-wrap')) {
+    rvEl.hidden = allEmpty || !!yr?.innerHTML.trim() || !!$('hub-weekly')?.innerHTML.trim();
+  } else if (rvEl) rvEl.hidden = false;
   renderFinding(dateKey(now));
   safe(renderFirstInsight, undefined);
 }
@@ -335,7 +344,8 @@ function go(action: DB.DashAction) {
 
 // ───────── + 기록 ─────────
 
-interface RecordOpt { id: string; space: DB.SpaceKey; title: string; sub: string; run: () => void }
+/** pic: 건강처럼 한 공간에 항목이 여럿이면 도장 대신 항목 그림 (같은 體 도장 넷이 나란히 있으면 고를 수 없다) */
+interface RecordOpt { id: string; space: DB.SpaceKey; title: string; sub: string; pic?: string; run: () => void }
 
 function recordOptions(): RecordOpt[] {
   const g = safe(getGrowth, null);
@@ -346,21 +356,21 @@ function recordOptions(): RecordOpt[] {
   const timerOn = (() => { try { return !!localStorage.getItem(`jalsalja_growth_timer_${localStorage.getItem('cashflow_uid') || 'local'}`); } catch { return false; } })();
   return [
     {
-      id: 'money', space: 'money', title: '지출, 수입', sub: '가계부에 한 줄',
+      id: 'money', space: 'money', title: '지출, 수입', sub: '가계부에',
       run: () => openLedgerItemForm(D.today(), null),
     },
     {
-      id: 'study', space: 'growth', title: '공부', sub: timerOn ? '재는 중인 타이머로' : (g?.subjects.length ? '타이머로 시간 재기' : '타이머로 시작하기'),
+      id: 'study', space: 'growth', title: '공부', sub: timerOn ? '재는 중인 타이머로' : '타이머로 재기',
       run: openStudyTimer,
     },
-    { id: 'workout', space: 'health', title: '운동', sub: '체크나 세트 기록', run: openWorkoutEntry },
-    { id: 'weight', space: 'health', title: '체중', sub: '오늘 몸무게', run: openWeightEntry },
+    { id: 'workout', space: 'health', title: '운동', sub: '세트 기록', pic: 'dumbbell', run: openWorkoutEntry },
+    { id: 'weight', space: 'health', title: '체중', sub: '오늘 몸무게', pic: 'scale', run: openWeightEntry },
     {
-      id: 'water', space: 'health', title: '물', sub: water ? `오늘 ${water}잔 마셨어요` : '한 잔씩 더하기',
+      id: 'water', space: 'health', title: '물', pic: 'drop', sub: water ? `오늘 ${water}잔` : '한 잔 더하기',
       run: () => openHealthCard('water'),
     },
     {
-      id: 'sleep', space: 'health', title: '수면', sub: sleep != null ? `어젯밤 ${fmtHours(sleep)}` : '어젯밤 잔 시간',
+      id: 'sleep', space: 'health', title: '수면', pic: 'moon', sub: sleep != null ? `어젯밤 ${fmtHours(sleep)}` : '잔 시간',
       run: () => openHealthCard('sleep'),
     },
   ];
@@ -373,7 +383,7 @@ export function openRecordSheet(prefill = '') {
   resetOneLine(prefill);
   grid.innerHTML = recordOptions().map((o) => `
     <button type="button" class="hub-rec sp-${o.space}" data-rec="${o.id}">
-      ${seal(o.space, { size: 'l', cls: 'dash-seal', mark: 'auto' })}
+      ${o.pic ? `<span class="hub-rec-pic" aria-hidden="true">${hlIcon(o.pic)}</span>` : seal(o.space, { size: 'l', cls: 'dash-seal', mark: 'auto' })}
       <span class="hub-rec-tx"><b>${o.title}</b><small>${o.sub}</small></span>
     </button>`).join('');
   openSheet(RECORD_SHEET);

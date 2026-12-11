@@ -10,6 +10,8 @@ import { recentErrors, errorsText } from './errorLog';
 
 export const FEEDBACK_TO = 'hhhhhy96@naver.com';
 const SHEET = 'feedback-sheet';
+/** 쓰던 의견 (보내면 비운다) */
+let draft = '';
 const KINDS = [
   { key: 'bug', label: '오류가 있어요' },
   { key: 'hard', label: '쓰기 불편해요' },
@@ -92,12 +94,14 @@ function paint() {
   if (!body) return;
   const errs = recentErrors().length;
   body.innerHTML = `
-    <p class="fb-lead">테스트해 주셔서 고마워요. 짧게 적어도 큰 도움이 돼요.</p>
+    <p class="fb-lead">불편한 점이나 바라는 점을 알려 주세요. 짧게 적어도 큰 도움이 돼요.</p>
     <div class="cd-spaces fb-kinds" role="radiogroup" aria-label="의견 종류">${KINDS.map((k) =>
       `<label class="cd-chip"><input type="radio" name="fb-kind" value="${k.key}"${k.key === kind ? ' checked' : ''}><span>${k.label}</span></label>`).join('')}</div>
-    <label class="cd-f"><span>내용</span><textarea id="fb-text" rows="6" maxlength="1500" placeholder="어떤 화면에서 무엇을 했을 때 어떻게 됐는지 적어 주세요. 캡처는 메일 앱에서 붙이면 돼요."></textarea></label>
+    <label class="cd-f"><span>내용</span><textarea id="fb-text" rows="6" maxlength="1500" placeholder="어떤 화면에서 무엇을 했을 때 어떻게 됐는지 적어 주세요. 캡처는 메일 앱에서 붙이면 돼요.">${esc(draft)}</textarea></label>
     <label class="cd-tg fb-info"><input type="checkbox" id="fb-info" checked><span class="cd-tg-ui" aria-hidden="true"></span><span class="cd-tg-tx">${errs ? `버전, 기기 정보, 최근 오류 ${errs}개 같이 보내기` : '버전과 기기 정보 같이 보내기'}</span></label>
-    <p class="cd-note">메일 앱이 열려요. 가계부 금액이나 기록 내용은 붙지 않아요. 받는 곳: ${esc(FEEDBACK_TO)}</p>`;
+    <p class="cd-note">메일 앱이 열려요. 가계부 금액이나 기록 내용은 붙지 않아요.</p>`;
+  // 시트를 닫았다 열어도 쓰던 글이 남게
+  body.querySelector('#fb-text')?.addEventListener('input', (e) => { draft = (e.target as HTMLTextAreaElement).value; });
 }
 
 function send() {
@@ -113,6 +117,7 @@ function send() {
     : `----\n버전: ${appBuild()}`;
   const errs = withInfo ? errorsText(recentErrors()) : '';
   location.href = feedbackMailto(kind, text, errs ? `${info}\n${errs}` : info);
+  draft = '';
   setTimeout(() => {
     closeSheet(SHEET);
     toast(`메일 앱에서 보내기를 눌러야 전달돼요. 메일 앱이 없으면 ${FEEDBACK_TO}로 보내 주세요`);

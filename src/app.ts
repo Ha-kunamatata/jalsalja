@@ -548,10 +548,16 @@ async function requestNotificationPermission() {
   const perm = await Notification.requestPermission().catch(() => 'denied');
   _updateNotificationSettingsUI();
   if (perm === 'granted') {
-    showBadge('알림이 켜졌어요');
+    toast('알림이 켜졌어요');
     _checkNotifications();
+  } else if (perm === 'denied') {
+    toast('알림이 막혀 있어요. 브라우저 설정에서 이 사이트의 알림을 허용해 주세요');
   }
 }
+document.addEventListener('settings:open', _updateNotificationSettingsUI);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && document.getElementById('page-settings')?.classList.contains('active')) _updateNotificationSettingsUI();
+});
 
 document.getElementById('btn-enable-notifications')?.addEventListener('click', requestNotificationPermission);
 
@@ -2316,6 +2322,20 @@ document.getElementById('ledger-templates-chips')?.addEventListener('click', (e)
 
 document.getElementById('btn-save-template')?.addEventListener('click', saveCurrentAsTemplate);
 document.getElementById('btn-open-import')?.addEventListener('click', () => openImportSheet());
+// 가계부 입력: 내용 칸에 글을 쓰는 동안은 화면 키보드가 숫자 패드 자리를 대신하므로 패드와 분류 칩을 접는다
+// (안 접으면 내용 칸이 키보드와 저장 줄 밑에 가려졌다)
+{
+  const panel = document.querySelector<HTMLElement>('#ledger-item-sheet .bs-entry-panel');
+  const isText = (el: EventTarget | null) => el instanceof HTMLInputElement && el.type === 'text';
+  panel?.addEventListener('focusin', (e) => {
+    if (!isText(e.target)) return;
+    panel.classList.add('typing');
+    setTimeout(() => (e.target as HTMLElement).scrollIntoView({ block: 'nearest' }), 250);
+  });
+  panel?.addEventListener('focusout', (e) => {
+    if (isText(e.target) && !isText(e.relatedTarget)) panel.classList.remove('typing');
+  });
+}
 document.getElementById('btn-ledger-doctor')?.addEventListener('click', () => { void import('./money/ledgerDoctorSheet').then((m) => m.openLedgerDoctor()); });
 document.getElementById('btn-ledger-clear')?.addEventListener('click', () => { void import('./money/ledgerClear').then((m) => m.openLedgerClear()); });
 document.getElementById('btn-settings-import-bank')?.addEventListener('click', () => openImportSheet());

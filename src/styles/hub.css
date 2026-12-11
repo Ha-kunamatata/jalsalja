@@ -222,3 +222,12 @@ body[data-theme] .topbar-up .topbar-title { font-size: var(--fs-heading); color:
 .wn-note h3 span { font-size: var(--fs-caption); font-weight: 700; color: var(--text3); }
 .wn-note.latest h3 span { color: var(--c-accent-text, var(--c-accent)); }
 .wn-note ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: var(--fs-body-sm); line-height: 1.5; color: var(--text2, var(--text)); }
+
+/* ── 다듬기: 금액이 스파크보다 먼저, 기록 시트 부제는 두 줄까지 ── */
+.door-val { flex: 1 0 auto; }
+.door-main .dash-spark { flex: 0 1 42%; width: auto; min-width: 56px; }
+.door { container-type: inline-size; }
+@container (max-width: 19rem) { .door-main .dash-spark { display: none; } }
+.hub-rec-tx small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
+.hub-rec-pic { flex: none; width: var(--seal-size-l, 40px); height: var(--seal-size-l, 40px); border-radius: 12px; display: grid; place-items: center; color: var(--sp); background: color-mix(in srgb, var(--sp) 14%, transparent); }
+.hub-rec-pic .hl-i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

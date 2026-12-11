@@ -250,7 +250,7 @@ describe('space cards', () => {
     const c = DB.healthCard(h, today);
     expect(c.label).toBe('체중 7일 평균');
     expect(c.value).toBe('72.5');
-    expect(c.sub).toBe('지난주보다 −0.6kg');
+    expect(c.sub).toBe('지난주보다 0.6kg 줄었어요');
     expect(c.spark).toEqual([73, 73.2, 72.6, 72.4]);
     expect(c.action).toBe('h:today');
 

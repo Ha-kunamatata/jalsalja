@@ -233,7 +233,7 @@ export function pickTodos(all: Todo[], max = MAX_TODOS): { rows: Todo[]; more: n
 export function doneState(didSomething: boolean): { title: string; sub: string } {
   return didSomething
     ? { title: '오늘 챙길 일을 다 했어요', sub: '새로 생기면 여기에 알려 드릴게요' }
-    : { title: '지금 급한 일은 없어요', sub: '여유 있는 하루 보내세요' };
+    : { title: '지금 급한 일은 없어요', sub: '오늘은 여유롭게 보내요' };
 }
 
 // ───────── 공간 카드 ─────────
@@ -336,7 +336,7 @@ export function healthCard(h: HealthData, today: string): SpaceCard {
     const spark = series.filter((p) => p.date > D.add(today, -30)).map((p) => p.w);
     return {
       space: 'health', state: 'data', label: '체중 7일 평균', value: cur.toFixed(1), unit: 'kg',
-      sub: diff == null ? `최근 7일 ${last7.length}번 쟀어요` : diff === 0 ? '지난주와 같아요' : `지난주보다 ${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(1)}kg`,
+      sub: diff == null ? `최근 7일 ${last7.length}번 쟀어요` : diff === 0 ? '지난주와 같아요' : `지난주보다 ${Math.abs(diff).toFixed(1)}kg ${diff > 0 ? '늘었어요' : '줄었어요'}`,
       fact: healthFact(h, today),
       spark, sparkKind: 'line', action: 'h:today',
     };

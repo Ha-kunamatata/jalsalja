@@ -279,6 +279,7 @@ export function openWeightEntry() {
     if (!input) return;
     input.scrollIntoView({ block: 'center', behavior: motion() });
     input.focus({ preventScroll: true });
+    input.select(); // 있던 값 뒤에 붙지 않고 새로 쓰게
   });
 }
 

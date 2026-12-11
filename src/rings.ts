@@ -152,7 +152,7 @@ export function growthRing(ctx: RingContext, dk: string): Ring {
     raw,
     closed: raw >= 1,
     value: `${fmtMin(total)} / ${fmtMin(goal)}`,
-    short: `${Math.round(total)}/${goal}분`,
+    short: `${fmtMin(total)} / ${fmtMin(goal)}`,
     status,
     rule: `하루 목표 ${fmtMin(goal)}만큼 공부하면 차요. 복습 카드 2장은 1분으로 치고, 복습만으로는 절반까지 차요`,
     hint: raw >= 1 ? (raw >= 1.2 ? `목표보다 ${fmtMin(total - goal)} 더 했어요` : '오늘 목표를 채웠어요') : `공부 ${fmtMin(left)} 남았어요`,
@@ -302,9 +302,10 @@ export function healthRing(ctx: RingContext, dk: string): Ring {
     : sets ? `근력 ${sets}세트 했어요` : '';
   const careBits = [weight ? '체중' : '', cups ? `물 ${cups}잔` : '', sleep ? '수면' : ''].filter(Boolean);
   const careTxt = careBits.length ? `${careBits.join(', ')}을 적었어요` : '';
+  // 운동과 기록은 서로 다른 말이라 쉼표로 붙이면 "운동 3개가 기다려요, 체중, 물 3잔을…"처럼 뜻이 엉킨다: 문장을 나눈다
   const status = restDay
     ? `오늘은 쉬는 날이에요${careTxt ? `, ${careTxt}` : ''}`
-    : [moveTxt, careTxt].filter(Boolean).join(', ') || '오늘은 아직 몸 기록이 없어요';
+    : [moveTxt, careTxt].filter(Boolean).join('. ') || '오늘은 아직 몸 기록이 없어요';
 
   const careLeft = [weight ? '' : '체중', water >= 1 ? '' : '물', sleep ? '' : '수면'].filter(Boolean);
   let hint = '오늘 몸을 잘 챙겼어요';
@@ -380,8 +381,9 @@ export function ringsSummary(day: DayRings): { title: string; sub: string; mark:
   const sub = next.hint;
   const mark = next.key;
   if (day.closed === 0) {
-    const started = RING_ORDER.some((k) => day[k].progress > 0);
-    return { title: started ? '세 링이 차오르고 있어요' : '오늘의 세 링을 채워 봐요', sub, mark };
+    const top = Math.max(...RING_ORDER.map((k) => day[k].progress));
+    // 0~10%쯤인데 "차오르고 있어요"는 과장이다: 조금이라도 시작했으면 "첫 기록", 30%를 넘으면 "차오르고"
+    return { title: top >= 0.3 ? '세 링이 차오르고 있어요' : top > 0 ? '첫 기록을 시작했어요' : '오늘의 세 링을 채워 봐요', sub, mark };
   }
   return { title: `링 ${day.closed}개를 채웠어요`, sub, mark };
 }
@@ -413,7 +415,8 @@ export function shareLines(ctx: RingContext, day: DayRings, showAmounts: boolean
     } else mLine = within ? '지출을 적고 하루 예산을 지켰어요' : '지출을 적었어요, 예산은 내일 다시';
   }
 
-  const hLine = day.health.closed ? '몸도 잘 챙겼어요' : day.health.status;
+  // 공유 이미지 한 줄은 짧게: 남은 운동만 말하고, 적은 것은 이어 붙이지 않는다
+  const hLine = day.health.closed ? '몸도 잘 챙겼어요' : day.health.status.split('. ')[0];
   return [gLine, mLine, hLine];
 }
 

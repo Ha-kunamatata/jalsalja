@@ -191,6 +191,9 @@ async function shareImage(btn) {
 }
 
 /** 리포트, 홈에 붙는 결산 배너 (12월, 1월에만) */
+/** 그 해가 끝났나 (12월 중에는 아직 "미리 보기") */
+const yearDone = (today, year) => today.getFullYear() > year;
+
 export function yearReviewBanner(where = 'report', today = new Date()) {
   const mo = today.getMonth();
   if (mo !== 11 && mo !== 0) return '';
@@ -204,7 +207,7 @@ export function yearReviewBanner(where = 'report', today = new Date()) {
     <div class="yr-banner" data-where="${where}">
       <button type="button" class="yr-banner-main" data-yr-open>
         <span class="yr-banner-ic">${icon('sparkle', 20)}</span>
-        <span class="yr-banner-txt"><b>${year}년 결산이 준비됐어요</b><span>${story ? '공부, 돈, 몸으로 넘겨 보는 한 해 이야기' : '한 해 동안 쓴 돈과 운동을 돌아봐요'}</span></span>
+        <span class="yr-banner-txt"><b>${yearDone(today, year) ? `${year}년 결산이 준비됐어요` : `${year}년을 미리 돌아봐요`}</b><span>${story ? '공부, 돈, 몸으로 돌아보는 한 해' : '한 해 쓴 돈과 운동 돌아보기'}</span></span>
         ${icon('chev', 18)}
       </button>
       ${where === 'home' ? `<button type="button" class="yr-banner-x" data-yr-hide="${year}" aria-label="결산 배너 닫기">${icon('close', 16)}</button>` : ''}
