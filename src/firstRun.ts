@@ -91,24 +91,32 @@ export interface MoneyInsightInput {
   today: Date;
 }
 
-/** 금: 월급날까지 하루에 쓸 수 있는 돈 */
-export function moneyInsight(i: MoneyInsightInput): Insight | null {
+/** 월급날까지 남은 날과 하루에 쓸 수 있는 돈 (월급날이나 잔고가 없으면 null) */
+export interface PaydayAllowance { days: number; perDay: number; due: number }
+export function paydayAllowance(i: MoneyInsightInput): PaydayAllowance | null {
   if (!i.payday || !(i.balance > 0)) return null;
   const pay = nextPayday(i.today, i.payday);
   const days = daysBetween(i.today, pay);
-  if (days === 0) return { space: 'money', text: '오늘은 월급날이에요', sub: `지금 잔고 ${won(i.balance)}에서 이번 달을 시작해요` };
+  if (days === 0) return { days: 0, perDay: 0, due: 0 };
   // 내일부터 월급날 전날까지 나갈 고정 지출
   let due = 0;
   for (let k = 1; k < days; k++) {
     const d = new Date(i.today.getFullYear(), i.today.getMonth(), i.today.getDate() + k);
     for (const f of i.fixed) if (effectiveDay(f.day, d.getFullYear(), d.getMonth()) === d.getDate()) due += f.amount;
   }
-  const free = i.balance - due;
-  const perDay = Math.floor(free / days / 100) * 100;
-  const subParts = [`${days}일 남았어요`, `잔고 ${won(i.balance)}`];
-  if (due > 0) subParts.push(`고정 지출 ${won(due)} 빼고`);
-  if (perDay <= 0) return { space: 'money', text: `월급날까지 ${days}일, 잔고가 빠듯해요`, sub: subParts.join(', ') };
-  return { space: 'money', text: `월급날까지 하루 ${won(perDay)} 쓸 수 있어요`, sub: subParts.join(', ') };
+  const perDay = Math.max(0, Math.floor((i.balance - due) / days / 100) * 100);
+  return { days, perDay, due };
+}
+
+/** 금: 월급날까지 하루에 쓸 수 있는 돈 */
+export function moneyInsight(i: MoneyInsightInput): Insight | null {
+  const a = paydayAllowance(i);
+  if (!a) return null;
+  if (a.days === 0) return { space: 'money', text: '오늘은 월급날이에요', sub: `지금 잔고 ${won(i.balance)}에서 이번 달을 시작해요` };
+  const subParts = [`${a.days}일 남았어요`, `잔고 ${won(i.balance)}`];
+  if (a.due > 0) subParts.push(`고정 지출 ${won(a.due)} 빼고`);
+  if (a.perDay <= 0) return { space: 'money', text: `월급날까지 ${a.days}일, 잔고가 빠듯해요`, sub: subParts.join(', ') };
+  return { space: 'money', text: `월급날까지 하루 ${won(a.perDay)} 쓸 수 있어요`, sub: subParts.join(', ') };
 }
 
 export interface WeightInsightInput {

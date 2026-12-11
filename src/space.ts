@@ -9,6 +9,7 @@ import './styles/mainnav.css';
 import { seal, sealInk, sealKey } from './seal';
 import { backTarget, type View } from './hub';
 import { onPlainBack } from './utils';
+import { trackUse } from './checkin';
 
 export type Space = 'money' | 'health' | 'growth';
 const ALT: Exclude<Space, 'money'>[] = ['health', 'growth'];
@@ -61,6 +62,7 @@ export function currentView(): View {
 }
 
 function applySpaceUI(space: Space) {
+  if (!atProfile) try { trackUse(space); } catch { /* 쓴 날 기록은 없어도 된다 */ }
   const inSpace = !atHub && !atProfile;
   for (const s of ALT) document.body.classList.toggle(`space-${s}`, inSpace && space === s);
   document.body.classList.toggle('space-alt', inSpace && space !== 'money');

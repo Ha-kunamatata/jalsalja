@@ -2186,3 +2186,19 @@ body.bal-hidden[data-theme] .hero-stat-val.amt { font-size: 0 !important; }
 /* 시트 손잡이: 끌어 내려 닫는다. 보이는 막대는 그대로, 잡는 영역만 넓게 */
 .sheet-handle, .form-handle { position: relative; touch-action: none; cursor: grab; }
 .sheet-handle::before, .form-handle::before { content: ''; position: absolute; left: -60px; right: -60px; top: -18px; bottom: -18px; }
+
+/* 가계부 입력: 자주 적은 것 (한 번 눌러 채우기) */
+.bs-repeats { display: flex; align-items: center; gap: 6px; padding: 10px 22px 0; overflow-x: auto; scrollbar-width: none; }
+.bs-repeats::-webkit-scrollbar { display: none; }
+.bs-repeats[hidden] { display: none; }
+.bs-rep-h { flex: none; font-size: var(--fs-caption); font-weight: 700; color: var(--c-text3, var(--text3)); margin-right: 2px; }
+.bs-rep { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; max-width: 13rem; padding: 0 12px; border-radius: 12px; border: 1px dashed var(--c-line2, var(--border)); background: var(--c-surface2, transparent); color: var(--c-text2, var(--text2)); font: inherit; font-size: var(--fs-label); cursor: pointer; white-space: nowrap; }
+.bs-rep span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.bs-rep b { font-family: var(--mono); font-weight: 700; color: var(--c-text, var(--text)); }
+.bs-rep svg { width: 16px; height: 16px; flex-shrink: 0; }
+.bs-rep.on { border-style: solid; border-color: var(--c-accent); background: var(--c-accent-soft); color: var(--c-accent-text, var(--c-accent)); }
+.bs-entry-panel.typing .bs-repeats { display: none !important; }
+
+/* 일주일 후기 */
+.ck-q { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
+.ck-q legend { padding: 0; margin-bottom: 8px; font-size: var(--fs-body-sm); font-weight: 700; color: var(--c-text, var(--text)); }

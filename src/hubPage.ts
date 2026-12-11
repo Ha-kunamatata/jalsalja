@@ -33,9 +33,10 @@ import { icon } from './money/icons';
 import type { ForecastDay } from './types';
 import { renderRings, initRings } from './ringsView';
 import { renderWeeklyCard, initWeeklyHub, scheduleWeeklyRefresh } from './weeklyView';
-import { orderDoors, renderFirstInsight, startedToday } from './firstRunView';
+import { orderDoors, renderFirstInsight, startedToday, paydayAllowanceNow } from './firstRunView';
 import { seal, sealInk, sealIntroHTML, MARK_EVENT } from './seal';
 import { whatsNewCardHTML, openWhatsNew, markSeen } from './whatsNew';
+import { checkinCardHTML, openCheckin, laterCheckin, trackUse } from './checkin';
 import { isDemo } from './demo/mode';
 
 const SPACE_NAME: Record<DB.SpaceKey, string> = { growth: '성장', money: '자금', health: '건강' };
@@ -96,6 +97,7 @@ function moneyCardInput(): DB.MoneyCardInput {
     todayCount: todayItems.length,
     setup: setupProgress(),
     hidden: isBalanceHidden(),
+    allowance: safe(paydayAllowanceNow, null),
   };
 }
 
@@ -267,7 +269,9 @@ export function renderHub() {
   scheduleWeeklyRefresh();
   void import('./spaceNotesView').then((m) => m.scheduleSpaceNotes()).catch(() => {});
   const news = $('hub-news');
-  if (news) news.innerHTML = safe(() => whatsNewCardHTML(isDemo()), '');
+  // 새 소식과 일주일 후기는 한 자리: 새 소식이 먼저
+  safe(() => trackUse(), undefined);
+  if (news) news.innerHTML = safe(() => whatsNewCardHTML(isDemo()), '') || safe(() => checkinCardHTML(isDemo()), '');
   const yr = $('hub-yr-banner');
   if (yr) yr.innerHTML = safe(() => yearReviewBanner('home'), '');
   // 결산으로 가는 길은 한 자리만: 연간 배너나 주간 카드가 보이면, 또 기록이 없으면 작은 '결산 보기' 링크는 숨긴다
@@ -424,6 +428,12 @@ export function initHub() {
     else go(action);
   });
   $('hub-news')?.addEventListener('click', (e) => {
+    const ck = (e.target as HTMLElement).closest<HTMLElement>('[data-ck]');
+    if (ck) {
+      if (ck.dataset.ck === 'open') openCheckin();
+      else { laterCheckin(); const news = $('hub-news'); if (news) news.innerHTML = ''; }
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-wn]');
     if (!b) return;
     if (b.dataset.wn === 'open') openWhatsNew();
