@@ -30,6 +30,7 @@ import { migrateCategoryNames, migrateCategoryList, replaceOldCategoryNames } fr
 import { krwWords } from './krwWords';
 import { NON_SPENDING } from './insights';
 import type { LedgerItem } from './types';
+import { frequentEntries, type FreqItem } from './money/frequent';
 
 const _sameId = (a, b) => a?.id === b?.id;
 /** state[key] 목록에서 지우고 '실행 취소'를 띄운다 (확인 창 없이) */
@@ -717,6 +718,7 @@ export function openLedgerItemForm(dateStr, itemId) {
   _renderTagButtons();
   _renderItemFormType();
   renderLedgerTemplates();
+  _renderRepeats();
   openSheet('ledger-item-sheet');
 }
 
@@ -745,6 +747,7 @@ export function setLedgerItemType(type) {
     _ledgerCategory = LEDGER_INCOME_CATEGORIES.includes(_ledgerCategory) ? _ledgerCategory : LEDGER_INCOME_CATEGORIES[0];
   }
   _renderItemFormType();
+  _renderRepeats();
   const memo = (document.getElementById('ledger-item-memo') as HTMLInputElement | null)?.value || '';
   if (memo) autoCategoryFromMemo(memo);
 }
@@ -959,6 +962,42 @@ function _renderQuickCats() {
   el.innerHTML = _quickCats().map((c) => `<button type="button" class="bs-qcat${c === _ledgerCategory ? ' on' : ''}" data-qcat="${escapeHtml(c)}" aria-pressed="${c === _ledgerCategory}">${subIcon(c, 16)}<span>${escapeHtml(c)}</span></button>`).join('')
     + `<button type="button" class="bs-qcat bs-qcat-all" data-qcat-all>전체</button>`;
   el.scrollLeft = 0; // 고른 분류는 맨 앞에 오므로, 옆으로 밀어 둔 줄을 처음으로 되돌려 보이게 한다
+}
+/** 자주 적은 것: 새 지출일 때 최근 45일에서 두 번 넘게 똑같이 적은 것 */
+let _repeats: FreqItem[] = [];
+function _renderRepeats() {
+  const el = document.getElementById('bs-repeats');
+  if (!el) return;
+  _repeats = !_ledgerItemId && _ledgerItemType === 'expense'
+    ? frequentEntries(state.ledgerData || {}, dateKey(today()))
+    : [];
+  el.hidden = !_repeats.length;
+  el.innerHTML = _repeats.length
+    ? `<span class="bs-rep-h">자주 적은 것</span>` + _repeats.map((f, i) => `<button type="button" class="bs-rep" data-rep="${i}">${subIcon(f.category, 16)}<span>${escapeHtml(f.memo || f.category)}</span><b>${fmtShort(f.amount)}</b></button>`).join('')
+    : '';
+  el.scrollLeft = 0;
+}
+/** 자주 적은 것 하나를 눌러 분류, 내용, 금액, 카드를 채운다 (저장은 직접) */
+export function applyRepeat(i: number) {
+  const f = _repeats[i];
+  if (!f) return;
+  _ledgerItemType = 'expense';
+  _ledgerCategory = f.category;
+  for (const [grp, cats] of Object.entries(LEDGER_CATEGORIES)) {
+    if (cats.includes(f.category)) { _ledgerCatGroup = grp; break; }
+  }
+  _catTouched = true;
+  _setAutoCatHint('');
+  const memoEl = document.getElementById('ledger-item-memo') as HTMLInputElement | null;
+  if (memoEl) memoEl.value = f.memo;
+  _calcAmountStr = String(f.amount);
+  _calcLeft = 0;
+  _calcOp = null;
+  _ledgerCardId = f.cardId && (state.cards?.length ? state.cards : DEFAULT_CARDS).some((c) => c.id === f.cardId) ? f.cardId : null;
+  _renderItemFormType();
+  _updateCalcDisplay();
+  document.querySelectorAll('#bs-repeats .bs-rep').forEach((b, j) => b.classList.toggle('on', j === i));
+  if (navigator.vibrate) navigator.vibrate(8);
 }
 /** 칩에서 분류를 바로 고른다 */
 export function pickQuickCat(cat: string) {

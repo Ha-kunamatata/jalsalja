@@ -84,8 +84,8 @@ export function maybeStartFirstRun(onDone: () => void): void {
 // ───────── 60초 시작 화면 ─────────
 
 const PICKS: { key: SpaceKey; name: string; desc: string }[] = [
+  { key: 'money', name: '돈', desc: '월급날까지 하루에 쓸 돈, 1년 잔고 흐름' },
   { key: 'growth', name: '공부', desc: '공부 시간, 복습 카드, 자격증' },
-  { key: 'money', name: '돈', desc: '잔고, 월급날까지 쓸 돈, 1년 흐름' },
   { key: 'health', name: '몸', desc: '체중 추세, 운동, 물과 잠' },
 ];
 
@@ -355,16 +355,26 @@ function openFlow(uid: string, onDone: () => void) {
 
 // ───────── 허브의 첫 발견 ─────────
 
+/** 지금 잔고와 월급날, 매월 고정 지출로 만든 계산 재료 */
+function moneyInput(rec: FR.FirstRunRecord | null): FR.MoneyInsightInput {
+  const salary = (state.entries || []).find((e) => e.type === 'income' && e.category === '월급' && e.repeat === '매월' && e.day);
+  const fixed = (state.entries || [])
+    .filter((e) => e.type === 'expense' && e.repeat === '매월' && e.day)
+    .map((e) => ({ day: Number(e.day), amount: Number(e.amount) || 0 }));
+  return { balance: state.balance || 0, payday: Number(salary?.day) || rec?.payday || null, fixed, today: new Date() };
+}
+
+/** 홈 자금 카드: 월급날까지 하루에 쓸 돈 (월급날이나 잔고를 모르면 null) */
+export function paydayAllowanceNow(): FR.PaydayAllowance | null {
+  return FR.paydayAllowance(moneyInput(readRecord()));
+}
+
 function insights(rec: FR.FirstRunRecord): FR.Insight[] {
   const out: FR.Insight[] = [];
   const tk = D.today();
   for (const s of rec.spaces || []) {
     if (s === 'money') {
-      const salary = (state.entries || []).find((e) => e.type === 'income' && e.category === '월급' && e.repeat === '매월' && e.day);
-      const fixed = (state.entries || [])
-        .filter((e) => e.type === 'expense' && e.repeat === '매월' && e.day)
-        .map((e) => ({ day: Number(e.day), amount: Number(e.amount) || 0 }));
-      const i = FR.moneyInsight({ balance: state.balance || 0, payday: salary?.day ?? rec.payday ?? null, fixed, today: new Date() });
+      const i = FR.moneyInsight(moneyInput(rec));
       if (i) out.push(i);
     } else if (s === 'health') {
       const h = getHealth();

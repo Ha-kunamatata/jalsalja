@@ -204,6 +204,7 @@ import {
   setLedgerPeer,
   openCatSheet,
   pickQuickCat,
+  applyRepeat,
   setLedgerItemDate,
   closeCatSheet,
   openPaymentSheet,
@@ -1442,6 +1443,10 @@ document.querySelector('.bs-date-row')?.addEventListener('click', (e) => {
 document.getElementById('ledger-item-date')?.addEventListener('click', (e) => {
   // 마우스로는 날짜 글자를 눌러도 달력이 안 뜨는 브라우저가 있다
   if (matchMedia('(pointer: fine)').matches) { try { (e.currentTarget as HTMLInputElement).showPicker(); } catch { /* 지원 안 함 */ } }
+});
+document.getElementById('bs-repeats')?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('[data-rep]') as HTMLElement | null;
+  if (b) applyRepeat(Number(b.dataset.rep));
 });
 document.getElementById('bs-quick-cats')?.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest('button') as HTMLElement | null;

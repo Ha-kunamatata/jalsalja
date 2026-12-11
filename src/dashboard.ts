@@ -369,6 +369,8 @@ export interface MoneyCardInput {
   setup?: { done: number; total: number } | null;
   /** 잔고 숨기기 */
   hidden: boolean;
+  /** 월급날까지 남은 날과 하루에 쓸 돈 (월급날, 잔고를 알 때만) */
+  allowance?: { days: number; perDay: number } | null;
 }
 
 /** 金 두 번째 줄: 시작하기가 남았으면 그 진행, 아니면 오늘 쓴 돈 (숨김이면 건수만) */
@@ -383,6 +385,17 @@ export function moneyFact(m: MoneyCardInput): string {
 export function moneyCard(m: MoneyCardInput): SpaceCard {
   if (!m.hasData) return empty('money', '자금', '지출을 적어 봐요', 'm:home');
   const base = { space: 'money' as const, state: 'data' as const, spark: m.daily, sparkKind: 'bar' as const, action: 'm:home' as const, fact: moneyFact(m) };
+  // 대표 숫자: 월급날까지 하루에 쓸 돈 (월급날 당일은 이달 흐름으로)
+  const a = m.allowance;
+  if (a && a.days > 0) {
+    return {
+      ...base, label: '월급날까지 하루',
+      value: m.hidden ? '●●●' : a.perDay > 0 ? fmtShort(a.perDay).replace(/원$/, '') : '0',
+      unit: m.hidden ? '' : '원',
+      sub: a.perDay > 0 ? `${a.days}일 남았어요` : `${a.days}일 남았는데 잔고가 빠듯해요`,
+      tone: a.perDay > 0 ? undefined : 'warn',
+    };
+  }
   if (m.income > 0) {
     const net = m.income - m.expense;
     return {

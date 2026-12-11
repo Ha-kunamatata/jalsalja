@@ -190,6 +190,18 @@ describe('masked balance', () => {
     expect(c.label).toBe('이달 지출');
     expect(c.value).toBe('23만');
   });
+
+  it('leads with the daily allowance until payday', () => {
+    const base = { hasData: true, income: 0, expense: 230_000, savingsRate: null, daily: [], todayExpense: 0, todayCount: 0, hidden: false };
+    const c = DB.moneyCard({ ...base, allowance: { days: 12, perDay: 25_000 } });
+    expect(c.label).toBe('월급날까지 하루');
+    expect(c.value).toBe('2.5만');
+    expect(c.sub).toBe('12일 남았어요');
+    const tight = DB.moneyCard({ ...base, allowance: { days: 5, perDay: 0 } });
+    expect(tight.tone).toBe('warn');
+    expect(DB.moneyCard({ ...base, allowance: { days: 3, perDay: 9000 }, hidden: true }).value).toBe('●●●');
+    expect(DB.moneyCard({ ...base, allowance: { days: 0, perDay: 0 } }).label).toBe('이달 지출');
+  });
 });
 
 describe('space cards', () => {
