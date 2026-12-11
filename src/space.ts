@@ -346,9 +346,25 @@ export const SPACE_INFO: Record<Space, { han: string; name: string; lines: strin
 const lastLine: Partial<Record<Space, number>> = {};
 let introTimer: ReturnType<typeof setTimeout> | null = null;
 
+const INTRO_PER_DAY = 2;
+function introAllowedToday(space: Space): boolean {
+  try {
+    const d = new Date();
+    const today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    const key = `jalsalja_si_${space}`;
+    const [day, n] = (localStorage.getItem(key) || '').split('|');
+    const count = day === today ? Number(n) || 0 : 0;
+    if (count >= INTRO_PER_DAY) return false;
+    localStorage.setItem(key, `${today}|${count + 1}`);
+  } catch { /* 저장소가 없으면 그냥 보여 준다 */ }
+  return true;
+}
+
 /** 공간 전환 때 도장처럼 찍히는 한자와 한 줄 소개. 화면 조작은 막지 않는다 */
 export function showSpaceIntro(space: Space) {
   const info = SPACE_INFO[space];
+  // 들어올 때마다 2.5초씩 탭과 첫 카드를 가렸다: 공간마다 하루 두 번까지만
+  if (!introAllowedToday(space)) return;
   // 같은 줄이 연달아 나오지 않게
   let i = Math.floor(Math.random() * info.lines.length);
   if (i === lastLine[space]) i = (i + 1) % info.lines.length;
@@ -381,7 +397,9 @@ export function showSpaceIntro(space: Space) {
       lineEl.appendChild(s);
     });
   }
-  el.addEventListener('click', () => el.classList.add('out'));
+  // 배너는 누름을 가로채지 않는다. 화면 어디든 누르면 바로 걷힌다
+  const dismiss = () => { el.classList.add('out'); setTimeout(() => el.remove(), 400); };
+  document.addEventListener('pointerdown', dismiss, { once: true, capture: true });
   document.body.appendChild(el);
   if (introTimer) clearTimeout(introTimer);
   introTimer = setTimeout(() => {

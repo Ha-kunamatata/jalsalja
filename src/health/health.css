@@ -1043,3 +1043,18 @@ body[data-theme="dark"] .hl-rest.done .ic, body[data-theme="dark"] .hl-rest.done
 .hl-chip b { white-space: nowrap; }
 .hl-rec .d .dl { white-space: nowrap; font-weight: inherit; }
 @media (max-width: 400px) { .hl-wk-end { display: none; } }
+
+/* 검진: 정상 항목은 칩 없이, 요약 한 줄 */
+.hl-ck-sum { margin: 0 0 8px; font-size: var(--fs-label); color: var(--text2); }
+.hl-ck-sum b { color: var(--hl-s2, var(--c-warn)); }
+.hl-ck-sum.good { color: color-mix(in srgb, var(--hl-good) 80%, var(--text)); font-weight: 600; }
+.hl-meal-stats .hl-facts { margin-top: 0; border-top: 0; }
+.hl-meal-meter { display: block; height: 6px; margin: 8px 0 0 auto; width: 100%; max-width: 14rem; }
+
+/* 체중: 저장된 값 그대로면 버튼 대신 작은 상태 줄, 값을 바꾸면 저장 버튼 */
+.hl-w-saved { display: none; grid-column: 1 / -1; margin: 2px 0 0; justify-content: center; align-items: center; gap: 6px; font-size: var(--fs-label); font-weight: 700; color: color-mix(in srgb, var(--hl-good) 85%, var(--text)); }
+.hl-w-saved .hl-i { width: 16px; height: 16px; stroke-width: 3; }
+.hl-weight.saved .hl-w-saved { display: flex; }
+.hl-weight.saved .save-btn { display: none; }
+.hl-ck-row { grid-template-columns: minmax(0, 1fr) auto; }
+.hl-ck-row .main strong .hl-bp { margin-left: 4px; vertical-align: 2px; }

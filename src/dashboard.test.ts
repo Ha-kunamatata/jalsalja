@@ -210,7 +210,7 @@ describe('space cards', () => {
     study(g, today, 60);
     const c = DB.growthCard(g, today);
     expect(c.label).toBe('이번 주 공부');
-    expect(`${c.value}${c.unit}`).toBe('2.5시간');
+    expect(`${c.value}${c.unit}`).toBe('2시간 30분');
     expect(c.sub).toBe('지난주보다 1시간 30분 더');
     expect(c.spark).toHaveLength(14);
     // 문은 그 공간의 오늘로 들어간다
@@ -279,6 +279,7 @@ describe('doneState and helpers', () => {
     expect(DB.iGa('보험료')).toBe('보험료가');
     expect(DB.iGa('적금')).toBe('적금이');
     expect(DB.minParts(45)).toEqual({ value: '45', unit: '분' });
-    expect(DB.minParts(150)).toEqual({ value: '2.5', unit: '시간' });
+    expect(DB.minParts(150)).toEqual({ value: '2', unit: '시간 30분' });
+    expect(DB.minParts(120)).toEqual({ value: '2', unit: '시간' });
   });
 });

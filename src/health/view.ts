@@ -275,7 +275,8 @@ function weightCard(h: HealthData, ui: UIState) {
           <span class="w-unit">kg</span>
         </label>
         <button type="button" class="hl-step" data-hact="w-step" data-n="0.1" aria-label="0.1kg 더하기">${icon('plus')}</button>
-        <button class="hl-btn primary block save-btn" type="submit">${w != null ? `${icon('check')}기록됨` : '기록하기'}</button>
+        <button class="hl-btn primary block save-btn" type="submit">${w != null ? '수정 저장' : '기록하기'}</button>
+        <p class="hl-w-saved" aria-live="polite">${icon('check')}이 날 체중을 기록했어요</p>
       </form>
       <div class="hl-weight-foot">
         <p class="hl-hint">${hint}</p>
@@ -945,14 +946,14 @@ function mealStatsCard(h: HealthData) {
   const facts: [string, string][] = [];
   if (pa.avg != null) {
     const pc = Math.round(pa.rate! * 100);
-    facts.push(['최근 7일 단백질 평균', `<b class="${pc >= 100 ? 'good-text' : ''}">${pa.avg}g</b> <span class="hl-muted">목표 ${pa.goal}g의 ${pc}%, ${pa.n}일 기록</span>`]);
+    // 막대는 무엇의 진행률인지 바로 보이게 이 줄 안에 둔다
+    facts.push(['최근 7일 단백질 평균', `<b class="${pc >= 100 ? 'good-text' : ''}">${pa.avg}g</b> <span class="hl-muted">목표 ${pa.goal}g의 ${pc}%, ${pa.n}일 기록</span>
+      <span class="hl-meter hl-meal-meter" role="img" aria-label="목표의 ${pc}%"><span style="width:${Math.min(100, pc)}%"></span></span>`]);
   }
   if (bs.counted) facts.push(['최근 14일 아침 거른 날', `${bs.skipped}일 <span class="hl-muted">끼니를 적은 ${bs.counted}일 중</span>`]);
-  const meter = pa.avg != null ? `<div class="hl-meter" role="img" aria-label="단백질 평균 ${pa.avg}g, 목표 ${pa.goal}g"><span style="width:${Math.min(100, pa.rate! * 100)}%"></span></div>` : '';
   return `
     <section class="hl-card hl-meal-stats">
       <div class="hl-head"><h2>${icon('bowl')}식사와 단백질</h2></div>
-      ${meter}
       <dl class="hl-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     </section>`;
 }
@@ -1099,7 +1100,14 @@ function checkupCard(h: HealthData, ui: UIState) {
     </section>`;
   }
   const c = h.checkups[latest];
-  const rows = Ck.CHECKUP_ITEMS.filter((it) => c[it.key] != null).map((it) => {
+  const shown = Ck.CHECKUP_ITEMS.filter((it) => c[it.key] != null);
+  // 정상인 항목은 칩 없이 두고, 벗어난 항목만 칩으로 눈에 띄게 한다. 몇 개가 정상인지는 위 한 줄로
+  const lv = shown.map((it) => Ck.classify(it.key, c[it.key]!).level);
+  const off = lv.filter((l) => l > 0).length;
+  const sum = off
+    ? `<p class="hl-ck-sum">${shown.length}개 중 <b>${off}개</b>가 참고 범위를 벗어났어요</p>`
+    : `<p class="hl-ck-sum good">${shown.length}개 모두 참고 범위 안이에요</p>`;
+  const rows = shown.map((it) => {
     const v = c[it.key]!;
     const cl = Ck.classify(it.key, v);
     const prev = Ck.prevValue(h, it.key, latest);
@@ -1107,9 +1115,8 @@ function checkupCard(h: HealthData, ui: UIState) {
     const note = Ck.levelNote(it.key, cl.level);
     return `
       <li class="hl-ck-row">
-        <div class="main"><strong>${it.label}</strong><span class="hl-muted">${note ? `${esc(note)}, ` : ''}정상 ${Ck.refText(it.key)}</span></div>
+        <div class="main"><strong>${it.label}${cl.level ? ` ${ckBadge(cl.level, cl.label)}` : ''}</strong><span class="hl-muted">${note ? `${esc(note)}, ` : ''}정상 ${Ck.refText(it.key)}</span></div>
         <div class="val"><span><b>${Ck.fmtValue(it.key, v)}</b><small>${it.unit}</small></span>${ch ? `<span class="hl-ck-ch${ch.better === true ? ' better' : ch.better === false ? ' worse' : ''}" title="${D.full(prev!.date)} ${Ck.fmtValue(it.key, prev!.value)}에서">${esc(ch.text)}</span>` : ''}</div>
-        ${ckBadge(cl.level, cl.label)}
       </li>`;
   }).join('');
   const hist = [...dates].reverse().map((d) => {
@@ -1125,6 +1132,7 @@ function checkupCard(h: HealthData, ui: UIState) {
   }).join('');
   return `
     <section class="hl-card hl-checkup" id="hl-c-checkup">${head}
+      ${sum}
       <ul class="hl-ck-list">${rows}</ul>
       ${dates.length > 1 ? '<p class="hl-hint">화살표는 그 항목을 마지막으로 잰 지난 검진과 견준 차이예요.</p>' : ''}
       <details class="hl-body">
@@ -1339,14 +1347,22 @@ function groupSets(sets: HealthData['lifts'][string]) {
   return [...groups.values()];
 }
 
-function sugBox(sg: L.Suggestion, title: string) {
-  const head = sg.kind === 'none' ? '첫 기록'
-    : sg.kind === 'reps' ? `맨몸 ${sg.reps}회 × ${sg.sets}세트`
-      : `${L.fmtKg(sg.kg)}kg × ${sg.reps}회, ${sg.sets}세트`;
+/**
+ * 오늘 제안 상자. 루틴을 하는 중이면 세트와 횟수는 루틴 목표를 따르고(입력칸과 같은 값),
+ * 무게만 기록에서 제안한다. 기록대로의 횟수가 다르면 그 사실을 한 줄로 덧붙인다.
+ */
+function sugBox(sg: L.Suggestion, title: string, target?: { sets: number; reps: number }) {
+  const sets = target ? target.sets : sg.kind !== 'none' ? sg.sets : 0;
+  const reps = target ? target.reps : sg.kind !== 'none' ? sg.reps : 0;
+  const head = sg.kind === 'none' ? (target ? `${reps}회 × ${sets}세트` : '첫 기록')
+    : sg.kind === 'reps' ? `맨몸 ${reps}회 × ${sets}세트`
+      : `${L.fmtKg(sg.kg)}kg × ${reps}회, ${sets}세트`;
   const tag = { up: '증량', same: '유지', deload: '디로드', reps: '횟수 늘리기', none: '' }[sg.kind];
+  const diff = target && sg.kind !== 'none' && sg.reps !== target.reps
+    ? `<p class="hl-muted">루틴 목표에 맞춘 값이에요. 기록만 보면 ${sg.reps}회를 권해요.</p>` : '';
   return `<div class="hl-lift-sug ${sg.kind}">
     <div class="t"><span class="hl-muted">${title}</span>${tag ? `<span class="tag">${tag}</span>` : ''}</div>
-    <b>${head}</b><p>${esc(sg.reason)}</p></div>`;
+    <b>${head}</b><p>${esc(sg.reason)}</p>${diff}</div>`;
 }
 
 function liftLogger(h: HealthData, ui: UIState) {
@@ -1383,10 +1399,10 @@ function liftLogger(h: HealthData, ui: UIState) {
     curHtml = `
       <div class="hl-lift-cur">
         <div class="hl-lift-cur-head">
-          <div class="nm"><strong>${esc(cur)}</strong>${runItem ? `<span class="hl-muted">목표 ${runItem.item.sets}세트 × ${runItem.item.reps}회</span>` : ''}</div>
+          <div class="nm"><strong>${esc(cur)}</strong>${runItem ? `<span class="hl-muted">루틴 ${runItem.done}/${runItem.item.sets}세트 했어요</span>` : ''}</div>
           ${before.length || todaySets.length ? `<button type="button" class="hl-link" data-hact="lift-detail" data-move="${esc(cur)}">${icon('chart')}기록 보기</button>` : ''}
         </div>
-        ${sugBox(sg, isToday ? '오늘 제안' : '이 날 제안')}
+        ${sugBox(sg, isToday ? '오늘 제안' : '이 날 제안', runItem ? { sets: runItem.item.sets, reps: runItem.item.reps } : undefined)}
         ${last ? `<div class="hl-lift-last">
           <div class="tx"><span class="hl-muted">지난번 ${D.short(last.date)}</span><span class="sets">${last.sets.map(setTxt).join(', ')}</span></div>
           <button type="button" class="hl-btn sm" data-hact="lift-copy">${icon('copy')}그대로 복사</button>
