@@ -326,9 +326,12 @@
 
 <div class="page" id="page-entries">
   <!-- 서브탭 -->
-  <div class="ledger-sub-tabs" style="margin-bottom:12px">
-    <button class="ledger-sub-tab active" data-entries-tab="fixed">고정 항목</button>
-    <button class="ledger-sub-tab" data-entries-tab="cards">카드 관리</button>
+  <div class="ledger-sub-tabs" role="tablist" aria-label="가계부 화면">
+    <button type="button" class="ledger-sub-tab" data-goto-ledger="calendar">기록</button>
+    <button type="button" class="ledger-sub-tab" data-goto-ledger="stats">월별 요약</button>
+    <button type="button" class="ledger-sub-tab" data-goto-ledger="budget">예산</button>
+    <button type="button" class="ledger-sub-tab active" data-entries-tab="fixed">고정 항목</button>
+    <button type="button" class="ledger-sub-tab" data-entries-tab="cards">카드</button>
   </div>
 
   <!-- 고정항목 패널 -->
@@ -379,10 +382,12 @@
 
 <div class="page" id="page-ledger">
   <!-- 서브탭 (4개) -->
-  <div class="ledger-sub-tabs">
-    <button class="ledger-sub-tab active" data-tab="calendar">기록</button>
-    <button class="ledger-sub-tab" data-tab="stats">월별 요약</button>
-    <button class="ledger-sub-tab" data-tab="budget">예산</button>
+  <div class="ledger-sub-tabs" role="tablist" aria-label="가계부 화면">
+    <button type="button" class="ledger-sub-tab active" data-tab="calendar">기록</button>
+    <button type="button" class="ledger-sub-tab" data-tab="stats">월별 요약</button>
+    <button type="button" class="ledger-sub-tab" data-tab="budget">예산</button>
+    <button type="button" class="ledger-sub-tab" data-goto-entries="fixed">고정 항목</button>
+    <button type="button" class="ledger-sub-tab" data-goto-entries="cards">카드</button>
   </div>
 
   <!-- ── 달력 뷰 ── -->
@@ -393,16 +398,22 @@
       <svg class="imp-entry-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
     <div class="card">
-      <div class="ledger-month-nav" style="margin-bottom:14px">
-        <button type="button" class="ledger-month-nav-arrow" id="btn-ledger-prev" title="이전 달" aria-label="이전 달">
-          <div class="ripple-container"></div>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-        </button>
-        <div id="btn-ledger-month-label" class="ledger-month-nav-label"></div>
-        <button type="button" class="ledger-month-nav-arrow" id="btn-ledger-next" title="다음 달" aria-label="다음 달">
-          <div class="ripple-container"></div>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-        </button>
+      <div class="ledger-cal-head">
+        <div class="ledger-month-nav">
+          <button type="button" class="ledger-month-nav-arrow" id="btn-ledger-prev" title="이전 달" aria-label="이전 달">
+            <div class="ripple-container"></div>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div id="btn-ledger-month-label" class="ledger-month-nav-label"></div>
+          <button type="button" class="ledger-month-nav-arrow" id="btn-ledger-next" title="다음 달" aria-label="다음 달">
+            <div class="ripple-container"></div>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+        <div class="bs-seg ledger-mode-seg" role="group" aria-label="보기 방식">
+          <button type="button" class="bs-seg-btn on" data-lmode="cal" aria-pressed="true" aria-label="달력으로 보기" title="달력"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></button>
+          <button type="button" class="bs-seg-btn" data-lmode="list" aria-pressed="false" aria-label="내역으로 보기" title="내역"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
+        </div>
       </div>
       <div class="ledger-cal-summary">
         <div class="ledger-cal-sum-item"><span class="ledger-cal-sum-lbl">지출</span><span class="ledger-cal-sum-val red" id="ledger-total-spend">-</span></div>
@@ -412,10 +423,6 @@
       </div>
       <div id="ledger-cal-budget-bar" style="display:none;margin-bottom:10px"></div>
       <div id="ledger-cal-cat-strip" style="display:none;margin-bottom:10px"></div>
-      <div class="bs-seg ledger-mode-seg" role="group" aria-label="보기 방식">
-        <button type="button" class="bs-seg-btn on" data-lmode="cal" aria-pressed="true">달력</button>
-        <button type="button" class="bs-seg-btn" data-lmode="list" aria-pressed="false">내역</button>
-      </div>
       <div id="ledger-cal-wrap">
         <div class="ledger-weekdays"><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="sat">토</div><div class="sun">일</div></div>
         <div id="ledger-calendar-grid" class="ledger-calendar-grid"></div>

@@ -33,7 +33,7 @@ body .space-switch button:not(.on), body[data-theme] .space-switch button:not(.o
   display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; border-radius: 18px;
   background: var(--c-surface, var(--bg2)); color: var(--c-text, var(--text));
   border: 1px solid var(--c-border, var(--border)); box-shadow: 0 10px 30px rgba(0,0,0,.14);
-  animation: siIn .32s cubic-bezier(.2,.9,.3,1.2) both; cursor: pointer;
+  animation: siIn .32s cubic-bezier(.2,.9,.3,1.2) both; pointer-events: none; /* 아래 탭과 카드를 그대로 누를 수 있게 */
 }
 .space-intro.out { animation: siOut .35s ease-in both; }
 @keyframes siIn { from { opacity: 0; transform: translate(-50%, -14px) scale(.96); } }

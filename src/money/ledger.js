@@ -36,7 +36,7 @@ export function setSelectedLedgerDate(dk) {
 
 export function setLedgerSubTab(tab) {
   _ledgerSubTab = tab;
-  document.querySelectorAll('#page-ledger .ledger-sub-tab').forEach(btn =>
+  document.querySelectorAll('#page-ledger .ledger-sub-tab[data-tab]').forEach(btn =>
     btn.classList.toggle('active', btn.dataset.tab === tab)
   );
   const cal      = document.getElementById('ledger-view-calendar');

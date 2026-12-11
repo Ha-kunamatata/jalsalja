@@ -130,7 +130,8 @@ let _curNavPage = 'home';
 function renderSectionSwitch(page: string, pageEl: HTMLElement) {
   pageEl.querySelector(':scope > .section-switch')?.remove();
   const group = NAV_GROUPS[groupOf(page)];
-  if (!group || group.pages.length < 2) return;
+  // 가계부 탭은 화면 안 칩 줄(기록, 월별 요약, 예산, 고정 항목, 카드)이 전환을 맡는다
+  if (!group || group.pages.length < 2 || group.tab === 'ledger') return;
   const bar = document.createElement('div');
   bar.className = 'section-switch';
   bar.setAttribute('role', 'tablist');

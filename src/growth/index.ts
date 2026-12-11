@@ -296,6 +296,10 @@ function render() {
   };
   root.innerHTML = views[ui.tab]();
   if (open.size) root.querySelectorAll<HTMLDetailsElement>('details[data-k]').forEach((d) => { if (open.has(d.dataset.k)) d.open = true; });
+  // 과목 칩 줄은 옆으로 넘기는 한 줄이라, 다시 그린 뒤에도 고른 과목이 보이게 한다
+  const row = root.querySelector<HTMLElement>('.gr-subj-chips');
+  const onChip = row?.querySelector<HTMLElement>('.gr-chip.on');
+  if (row && onChip && onChip.offsetLeft + onChip.offsetWidth > row.clientWidth) row.scrollLeft = onChip.offsetLeft - 48;
   document.querySelectorAll<HTMLElement>('#growth-nav [data-gtab]').forEach((b) => {
     const on = b.dataset.gtab === ui.tab;
     b.classList.toggle('active', on);

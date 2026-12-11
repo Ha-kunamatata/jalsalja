@@ -1289,9 +1289,21 @@ function _initSwipeDelete(container, onDelete) {
 }
 
 // 가계부 서브탭 (모두 인라인 — 예측도 페이지 이동 없이 표시)
-document.querySelectorAll('#page-ledger .ledger-sub-tab').forEach(btn =>
+document.querySelectorAll<HTMLElement>('#page-ledger .ledger-sub-tab[data-tab]').forEach(btn =>
   btn.addEventListener('click', () => setLedgerSubTab(btn.dataset.tab))
 );
+// 가계부와 고정 항목은 한 칩 줄로 오간다 (가운데 전환 버튼 없이)
+document.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-goto-ledger],[data-goto-entries]');
+  if (!b) return;
+  if (b.dataset.gotoLedger) {
+    navigate('ledger');
+    setLedgerSubTab(b.dataset.gotoLedger);
+  } else {
+    navigate('entries');
+    document.querySelector<HTMLElement>(`[data-entries-tab="${b.dataset.gotoEntries}"]`)?.click();
+  }
+});
 
 // 가계부 예측 뷰 기간 버튼
 document.addEventListener('click', (e) => {

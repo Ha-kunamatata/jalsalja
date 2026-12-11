@@ -101,34 +101,34 @@ export function renderBudget() {
     if (p > 0 && a > 0) {
       const trendPct = Math.round(((a - p) / p) * 100);
       const trendUp = trendPct > 0;
-      trendHtml = `<span title="지난달 같은 기간 대비" style="font-size:var(--fs-micro);color:${trendUp ? 'var(--red2)' : 'var(--green2)'};font-weight:700;margin-left:4px;white-space:nowrap">지난달 ${trendUp ? '▲' : '▼'}${Math.abs(trendPct)}%</span>`;
+      trendHtml = `<span class="bcr-trend ${trendUp ? 'up' : 'down'}" title="지난달 같은 기간 대비">지난달보다 ${trendUp ? '▲' : '▼'}${Math.abs(trendPct)}%</span>`;
     }
+    const projHtml = (() => {
+      const pc = projCat.get(cat);
+      if (!pc || !b || remainingDays <= 1 || over) return '';
+      if (pc.projected <= b) return '';
+      return `<div class="budget-proj warn">월말 ${fmtShort(pc.projected)} 예상${pc.perDay >= 1000 ? `, 남은 날 하루 ${fmtShort(pc.perDay)}면 맞춰요` : ', 이번 달은 더 안 쓰는 게 좋아요'}</div>`;
+    })();
+    const safeCat = escapeHtml(cat);
 
+    // 이름과 금액은 한 줄 양 끝, 막대(또는 예산 정하기)는 그 아래 전체 폭, 보조 정보는 맨 아래
     return `
-      <div class="budget-cat-row" id="budget-row-${escapeHtml(cat)}" data-cat="${escapeHtml(cat)}"
-        style="${over ? 'background:color-mix(in srgb, var(--red2) 6%, transparent);border-radius:10px;margin:2px -4px;padding:6px 4px;' : ''}">
+      <div class="budget-cat-row bcr${over ? ' over' : ''}" id="budget-row-${safeCat}" data-cat="${safeCat}">
         <span class="lstat-cat-dot" style="background:${col}"></span>
-        <span style="flex:1;font-size:var(--fs-caption);font-weight:600;color:var(--text)">${escapeHtml(cat)}</span>
-        <div style="flex:1.5;min-width:80px">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
-            <span style="font-size:var(--fs-micro);font-family:var(--mono);white-space:nowrap;color:${over ? 'var(--red2)' : 'var(--text2)'}">
-              ${fmtShort(a)}${b > 0 ? `<span style="color:var(--text3)">/${fmtShort(b)}</span>` : ''}
-            </span>
-            ${trendHtml}
+        <div class="bcr-main">
+          <div class="bcr-top">
+            <span class="bcr-name">${safeCat}</span>
+            <span class="bcr-amt">${fmtShort(a)}${b > 0 ? `<span class="bcr-of">/${fmtShort(b)}</span>` : ''}</span>
           </div>
-          <div class="budget-progress">
-            <div class="budget-progress-fill" style="width:${pct}%;background:${fillColor}"></div>
-          </div>
-          ${(() => {
-            const pc = projCat.get(cat);
-            if (!pc || !b || remainingDays <= 1 || over) return '';
-            if (pc.projected <= b) return '';
-            return `<div class="budget-proj warn">월말 ${fmtShort(pc.projected)} 예상${pc.perDay >= 1000 ? `, 남은 날 하루 ${fmtShort(pc.perDay)}면 맞춰요` : ', 이번 달은 더 안 쓰는 게 좋아요'}</div>`;
-          })()}
+          ${b > 0
+            ? `<div class="budget-progress"><div class="budget-progress-fill" style="width:${pct}%;background:${fillColor}"></div></div>`
+            : `<button type="button" class="bcr-set budget-cat-edit-btn" data-cat="${safeCat}">+ 예산 정하기</button>`}
+          ${trendHtml ? `<div class="bcr-sub">${trendHtml}</div>` : ''}
+          ${projHtml}
         </div>
-        <button class="icon-btn edit budget-cat-edit-btn" data-cat="${escapeHtml(cat)}" style="margin-left:6px">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4z"/></svg>
-        </button>
+        ${b > 0 ? `<button type="button" class="icon-btn edit budget-cat-edit-btn" data-cat="${safeCat}" aria-label="${safeCat} 예산 고치기">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4z"/></svg>
+        </button>` : ''}
       </div>`;
   }).join('');
 

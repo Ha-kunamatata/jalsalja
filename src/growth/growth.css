@@ -616,3 +616,15 @@ body.space-growth.gr-focus .topbar-right { display: none !important; }
 .gr-sess-lbl select { flex: 1; min-width: 0; }
 /* 목표 만들기: 시험이 아닐 때는 합격선, 만점, 과락 칸을 숨긴다 */
 form[data-gform="goal"]:has(select[name="kind"] option[value="exam"]:not(:checked)) .exam-only { display: none; }
+
+/* 타이머 과목 칩: 한 줄로 두고 넘치면 옆으로 넘긴다. 좁으면 '+ 과목'은 + 만 */
+.gr-subj-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding: 2px 4px; scroll-padding-inline: 4px; }
+.gr-subj-chips::-webkit-scrollbar { display: none; }
+.gr-subj-chips > .gr-chip { flex: none; }
+.hl-card:has(.gr-subj-chips) { container-type: inline-size; }
+@container (max-width: 24rem) {
+  .gr-subj-chips > .gr-chip.add { order: -1; width: 44px; padding-inline: 0; justify-content: center; }
+  .gr-subj-chips > .gr-chip.add .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+.gr-subj-chips:has(> form) { flex-wrap: wrap; overflow: visible; }
+.gr-subj-chips > form { flex: 1 1 100%; }

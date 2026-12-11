@@ -258,12 +258,16 @@ export interface SpaceCard {
 const empty = (space: SpaceKey, label: string, sub: string, action: DashAction): SpaceCard =>
   ({ space, state: 'empty', label, value: '', unit: '', sub, fact: '', spark: [], sparkKind: 'line', action });
 
-/** 분 → 큰 숫자와 단위 (카드가 좁아 한 단위로만) */
+/**
+ * 분 → 큰 숫자와 단위. 성장 화면과 같은 "5시간 15분" 꼴로 맞춘다
+ * (예전엔 "5.3시간"이라 같은 값이 두 모양으로 보였다). 큰 숫자는 시간, 분은 단위 쪽에 작게.
+ */
 export function minParts(min: number): { value: string; unit: string } {
   const m = Math.round(min);
   if (m < 60) return { value: String(m), unit: '분' };
-  const h = Math.round((m / 60) * 10) / 10;
-  return { value: String(h), unit: '시간' };
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return { value: String(h), unit: r ? `시간 ${r}분` : '시간' };
 }
 
 function minDiffText(diff: number): string {

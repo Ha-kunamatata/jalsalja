@@ -997,7 +997,8 @@ function onInput(e: Event) {
   const v = numOf(input.value);
   const same = saved != null && v != null && Math.abs(saved - v) < 0.05;
   form.closest('.hl-weight')?.classList.toggle('saved', same);
-  btn.innerHTML = same ? `${V.icon('check')}기록됨` : saved != null ? '수정 저장' : '기록하기';
+  // 저장된 값 그대로면 버튼 대신 "기록했어요" 줄이 보인다 (health.css .hl-weight.saved)
+  btn.textContent = saved != null ? '수정 저장' : '기록하기';
 }
 
 function onChange(e: Event) {

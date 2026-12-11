@@ -143,8 +143,9 @@ function subjectChips(g: GrowthData, ui: UIState) {
   const chips = subs.map((s) => `<button type="button" class="gr-chip ${ui.subject === s.id ? 'on' : ''}" data-gact="pick-subject" data-id="${s.id}" aria-pressed="${ui.subject === s.id}"><span class="gr-dot c${s.color}"></span>${esc(s.name)}</button>`).join('');
   const add = ui.addSubject
     ? `<form class="gr-subject-form" data-gform="subject"><input name="name" maxlength="20" placeholder="예: 영어, 정보처리기사" aria-label="새 과목 이름" autocomplete="off"><button class="hl-btn sm primary">추가</button><button type="button" class="hl-btn sm" data-gact="cancel-subject">취소</button></form>`
-    : `<button type="button" class="gr-chip add" data-gact="add-subject">${icon('plus')}과목</button>`;
-  return `<div class="gr-chips">${chips}${add}</div>`;
+    : `<button type="button" class="gr-chip add" data-gact="add-subject" aria-label="과목 추가">${icon('plus')}<span class="t">과목</span></button>`;
+  // 한 줄로 두고 옆으로 넘긴다 (과목이 셋이면 '+ 과목'만 아랫줄로 떨어졌다)
+  return `<div class="gr-chips gr-subj-chips">${chips}${add}</div>`;
 }
 
 function timerCard(g: GrowthData, ui: UIState, t: Timer | null) {
@@ -475,9 +476,17 @@ export function viewStats(g: GrowthData, ui: UIState, links: A.GrowthLink[]) {
   const wkMax = Math.max(1, ...wk);
   const best = A.bestHours(g, start, t);
   const ws = D.weekStart(t);
+  // 기간 안에 기록이 하나도 없으면 0으로 가득한 숫자판 대신 안내 한 장
+  const ever = Object.values(g.sessions).some((l) => l.length);
+  const emptyStats = `
+    <section class="hl-card"><div class="hl-empty-state">${icon('chart', 'big')}
+      <p>${ever ? `<b>최근 ${ui.range}일엔 공부 기록이 없어요</b><br>기간을 늘려 보거나 오늘 타이머를 켜 보세요.` : '<b>아직 공부 기록이 없어요</b><br>오늘 탭에서 타이머를 켜면 여기에 쌓여요.'}</p>
+      <button type="button" class="hl-btn primary" data-gact="tab" data-tab="today">${icon('timer')}타이머 켜러 가기</button>
+    </div></section>`;
   const seg = ([7, 30, 90] as const).map((r) => `<button class="hl-seg-btn ${ui.range === r ? 'on' : ''}" data-gact="range" data-v="${r}" aria-pressed="${ui.range === r}">${r}일</button>`).join('');
   return `
     <div class="hl-seg" role="group" aria-label="기간">${seg}</div>
+    ${total ? `
     <div class="hl-tiles">
       <div class="hl-tile"><span class="t-label">${icon('timer')}모두</span><span class="t-value">${fm(total)}</span><span class="t-sub">${prevTotal ? `앞 ${ui.range}일보다 ${total >= prevTotal ? '+' : '−'}${fm(Math.abs(total - prevTotal))}` : '비교할 기록이 없어요'}</span></div>
       <div class="hl-tile"><span class="t-label">${icon('chart')}하루 평균</span><span class="t-value">${fm(total / ui.range)}</span><span class="t-sub">공부한 날만 ${studied ? fm(total / studied) : '—'}</span></div>
@@ -489,6 +498,7 @@ export function viewStats(g: GrowthData, ui: UIState, links: A.GrowthLink[]) {
       ${barChart(days, mins, g.profile.dailyMin)}
       <div class="hl-legend"><span><i class="hl-key gr-key"></i>공부 시간</span><span><i class="hl-key goal"></i>하루 목표 ${fm(g.profile.dailyMin)}</span></div>
     </section>
+` : emptyStats}
     ${memoryCard(g, t)}
     ${subs.length ? `
     <section class="hl-card">

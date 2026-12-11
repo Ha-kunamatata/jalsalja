@@ -341,7 +341,7 @@ export function renderReport() {
       return `<span style="font-size:var(--fs-micro);color:${col};font-weight:700;margin-left:4px">${arrow}${Math.abs(pct)}%</span>`;
     };
     headerEl.innerHTML = `
-      <div class="report-hdr-top"><div class="report-hdr-title">${now.getFullYear()}년 ${now.getMonth() + 1}월</div><button type="button" class="ms-open" data-ms-open>${icon('chart', 15)}결산</button></div>
+      <div class="report-hdr-top"><div class="report-hdr-title">${now.getFullYear()}년 ${now.getMonth() + 1}월</div><button type="button" class="ms-open" data-ms-open>${icon('chart', 15)}월 결산</button></div>
       <div class="report-hdr-grid">
         <div class="report-hdr-cell">
           <div class="report-hdr-label">수입</div>
@@ -650,8 +650,10 @@ export function renderAnnualReview() {
       <div><span>가장 많이 쓴 곳</span><b>${top ? escapeHtml(top.category) : '-'}</b></div>
       <div><span>가장 아낀 달</span>${m.bestMonth ? `<b>${m.bestMonth.month}월</b>` : '<small class="ar-wait">끝난 달이 쌓이면 알려 드려요</small>'}</div>
     </div>
-    ${_annualReviewYear === reviewYearFor(now) && hasStory(now) ? `<button type="button" class="btn btn-primary ar-open ar-story" data-annual-story>${_annualReviewYear}년 결산 스토리 보기</button>` : ''}
-    <button type="button" class="btn btn-ghost ar-open" data-annual-open>${_annualReviewYear}년 결산 자세히 보기</button>`;
+    ${_annualReviewYear === reviewYearFor(now) && hasStory(now)
+      // 스토리 마지막 카드에서 자세한 결산으로 이어지므로 버튼은 하나만 둔다
+      ? `<button type="button" class="btn btn-ghost ar-open ar-story" data-annual-story>${_annualReviewYear}년 돌아보기</button>`
+      : `<button type="button" class="btn btn-ghost ar-open" data-annual-open>${_annualReviewYear}년 돌아보기</button>`}`;
 }
 
 export function renderReportCatModal() {
