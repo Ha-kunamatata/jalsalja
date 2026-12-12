@@ -125,7 +125,7 @@ export function renderEntries() {
       ? `<span class="badge ${isEnded ? 'ended' : 'halbu'}">${isEnded ? '종료' : endMonthLabel}</span>`
       : '';
 
-    const repeatInfo = e.repeat === '매월' ? `매월 ${e.day}일` : e.repeat === '1회성' ? escapeHtml(e.date) : '격주';
+    const repeatInfo = e.repeat === '매월' ? `매월 ${e.day}일` : e.repeat === '1회성' ? escapeHtml(e.date) : e.repeat === '매년' ? yearlyLabel(e.date) : '격주';
     const got = e.repeat === '매월' ? (matched.get(e.id) || []).find((o) => o.month === curMk) : null;
     const gotBadge = got
       ? `<span class="entry-got">${+got.dk.slice(5, 7)}/${+got.dk.slice(8, 10)} ${e.type === 'income' ? '들어옴' : '나감'}${got.amount !== e.amount ? ` ${fmtShort(got.amount)}` : ''}</span>`
@@ -167,6 +167,11 @@ export function renderCards() {
 
 // ── 연말정산 카드 공제 어림 ──
 let _taxEdit = false;
+/** 매년 항목의 날짜 표시: 2026-03-15 → 매년 3월 15일 */
+const yearlyLabel = (date) => {
+  const m = String(date || '').match(/^\d{4}-(\d{2})-(\d{2})/);
+  return m ? `매년 ${Number(m[1])}월 ${Number(m[2])}일` : '매년';
+};
 const _won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
 
 export function renderCardTax() {

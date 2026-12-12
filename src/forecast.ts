@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════
 import { today, addDays, dateKey, keyDate, yyyymm } from './utils';
 import { buildSpendModel, type SpendModel } from './spendModel';
-import { effectiveDay, settledInMonth, biweeklySettled } from './fixedSync';
+import { effectiveDay, settledInMonth, biweeklySettled, yearlyOn } from './fixedSync';
 import { ledgerOnly } from './assets';
 import { state, DEFAULT_CARDS } from './state';
 import { loanPaymentsBetween, loanStatus, paidThisMonth } from './loans';
@@ -143,6 +143,12 @@ export function buildForecast(
           else expense += v;
         });
       } else if (e.repeat === '1회성' && e.date && String(e.date).slice(0, 10) === dk) {
+        pushEvent(e, amt, events, (v) => {
+          if (e.type === 'income') income += v;
+          else expense += v;
+        });
+      } else if (e.repeat === '매년' && e.date && yearlyOn(String(e.date).slice(0, 10), d.getFullYear(), d.getMonth() + 1, dom)) {
+        if (biweeklySettled(state.ledgerData, e, dk)) continue;
         pushEvent(e, amt, events, (v) => {
           if (e.type === 'income') income += v;
           else expense += v;

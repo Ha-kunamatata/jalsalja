@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
 import {
+  cardIssuer, cardForIssuer, pairCancels,
   bytesToRows, csvToRows, htmlToRows, rowsToTransactions, parseAmount, parseDateTime,
   parseMessages, merchantKey, classify, buildImportPlan, learnHistory, ImportError, detectColumns,
 } from './bankImport';
@@ -255,5 +256,41 @@ describe('카드 명세서 열', () => {
     expect(cols?.balance).toBe(-1);
     const tx = rowsToTransactions(rows, new Date('2026-12-10'));
     expect(tx[0]).toMatchObject({ date: '2026-04-02', type: 'expense', amount: 20500, balance: null });
+  });
+});
+
+describe('card issuer from messages', () => {
+  it('reads the card company from a payment text', () => {
+    const [tx] = parseMessages('[Web발신]\n신한카드(1234)승인 홍*동 12,000원(일시불)12/03 12:30 스타벅스', new Date(2026, 11, 4));
+    expect(tx.issuer).toBe('신한');
+    expect(cardIssuer('KB국민체크(5678) 승인')).toBe('');
+    expect(cardIssuer('[KB국민카드] 5,000원 승인')).toBe('KB국민');
+    expect(cardIssuer('NH농협카드 승인')).toBe('NH농협');
+  });
+  it('matches only when one of my cards has that name', () => {
+    const cards = [{ id: 'a', name: '신한 Deep Dream' }, { id: 'b', name: '국민 톡톡' }, { id: 'c', name: '삼성1' }, { id: 'd', name: '삼성2' }];
+    expect(cardForIssuer(cards, '신한')).toBe('a');
+    expect(cardForIssuer(cards, 'KB국민')).toBe('b');
+    expect(cardForIssuer(cards, '삼성')).toBeNull();
+    expect(cardForIssuer(cards, '현대')).toBeNull();
+  });
+});
+
+describe('cancel and refund messages', () => {
+  const ref = new Date(2026, 11, 10);
+  it('drops a payment and its cancel when both come in together', () => {
+    const txs = parseMessages('신한카드 승인 18,000원 12/03 쿠팡\n\n신한카드 취소 18,000원 12/05 쿠팡', ref);
+    const plan = buildImportPlan(txs, { ledger: {}, rules: {}, entries: [] });
+    expect(plan.rows.map((r) => r.include)).toEqual([false, false]);
+  });
+  it('points at the earlier ledger payment to remove', () => {
+    const ledger = { '2026-11-28': [{ id: 'x1', type: 'expense', category: '쇼핑', amount: 32000, memo: '무신사' }] } as LedgerData;
+    const plan = buildImportPlan(parseMessages('현대카드 취소 32,000원 12/02 무신사', ref), { ledger, rules: {}, entries: [] });
+    expect(plan.rows[0].cancelOf).toEqual({ dk: '2026-11-28', id: 'x1' });
+  });
+  it('keeps an unmatched refund as income', () => {
+    const plan = buildImportPlan(parseMessages('환불 9,900원 12/02 넷플릭스', ref), { ledger: {}, rules: {}, entries: [] });
+    expect(plan.rows[0]).toMatchObject({ type: 'income', category: '환급', include: true });
+    expect(pairCancels).toBeTypeOf('function');
   });
 });

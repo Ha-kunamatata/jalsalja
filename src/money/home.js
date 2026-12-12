@@ -127,16 +127,17 @@ export function renderHome() {
   const heroStatsEl = document.getElementById('hero-month-stats');
   if (heroStatsEl) {
     const cf = getMonthCashflow(today().getFullYear(), today().getMonth());
+    const heroPend = (v) => (v > 0 ? `<div class="hero-stat-pend">예정 ${fmtShort(v)} 포함</div>` : '');
     heroStatsEl.innerHTML = `
       <div class="hero-stats-row">
         <div class="hero-stat-item">
           <div class="hero-stat-lbl">이번 달 수입</div>
-          <div class="hero-stat-val pos amt">${fmtShort(cf.income)}</div>
+          <div class="hero-stat-val pos amt">${fmtShort(cf.income)}</div>${heroPend(cf.pendingIncome)}
         </div>
         <div class="hero-stat-sep"></div>
         <div class="hero-stat-item">
           <div class="hero-stat-lbl">이번 달 지출</div>
-          <div class="hero-stat-val amt">${fmtShort(cf.expense)}</div>
+          <div class="hero-stat-val amt">${fmtShort(cf.expense)}</div>${heroPend(cf.pendingExpense)}
         </div>
         <div class="hero-stat-sep"></div>
         <div class="hero-stat-item">

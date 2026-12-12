@@ -57,7 +57,7 @@ export function liquidAssets(assets: Asset[] | null | undefined): number {
   return (assets || []).filter((a) => LIQUID_TYPES.has(a.type) || (a.purpose === '비상금' && a.type !== 'real_estate')).reduce((s, a) => s + (Number(a.amount) || 0), 0);
 }
 
-/** 한 달에 꼭 나가는 고정 지출 (매월 + 격주를 한 달로 환산) */
+/** 한 달에 꼭 나가는 고정 지출 (매월, 격주, 매년을 한 달로 환산) */
 export function monthlyFixedExpense(entries: Entry[] | null | undefined, ym: number): number {
   let s = 0;
   for (const e of entries || []) {
@@ -65,6 +65,7 @@ export function monthlyFixedExpense(entries: Entry[] | null | undefined, ym: num
     if (e.type !== 'expense' || !fixedActiveIn(e, ym)) continue;
     if (e.repeat === '매월') s += Number(e.amount) || 0;
     else if (e.repeat === '격주') s += ((Number(e.amount) || 0) * 26) / 12;
+    else if (e.repeat === '매년') s += (Number(e.amount) || 0) / 12;
   }
   return Math.round(s);
 }

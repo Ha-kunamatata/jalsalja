@@ -11,8 +11,8 @@ export interface Entry {
   category: string;
   name: string;
   amount: number;
-  date?: string; // 'YYYY-MM-DD' (1회성/격주 항목의 기준일)
-  repeat?: '매월' | '1회성' | '격주';
+  date?: string; // 'YYYY-MM-DD' (1회성, 격주, 매년 항목의 기준일)
+  repeat?: '매월' | '1회성' | '격주' | '매년';
   day?: number; // 매월 며칠 (repeat='매월')
   endMonth?: string; // 'YYYYMM' — 할부 종료월
   startMonth?: string; // 'YYYYMM' — 이 달부터 센다 (없으면 가계부 첫 기록 달부터)

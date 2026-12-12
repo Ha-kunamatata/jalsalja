@@ -17,6 +17,8 @@ export interface BankTx {
   desc: string;
   balance: number | null;
   order: number; // 파일 안에서의 순서 (같은 날 정렬용)
+  issuer?: string; // 카드 문자에서 알아본 카드사 (예: 신한)
+  cancel?: boolean; // 결제 취소, 환불 문자
 }
 
 export interface ImportRow extends BankTx {
@@ -26,6 +28,7 @@ export interface ImportRow extends BankTx {
   duplicate: boolean;
   include: boolean;
   note: string; // 사용자에게 보여 줄 짧은 설명 (예: 카드 대금)
+  cancelOf?: { dk: string; id: string }; // 취소: 가계부에 있던 원래 결제 (넣을 때 그 기록을 지운다)
 }
 
 export interface RecurringSuggestion {
@@ -401,6 +404,28 @@ export function rowsToTransactions(rows: string[][], refDate = new Date()): Bank
 // ── 3. 결제 문자, 알림 붙여넣기 ──────────────────────
 
 /** 카드 승인 문자, 은행 입출금 알림, '스타벅스 5600' 같은 줄을 거래로 */
+// 카드사 이름과 문자에 나오는 다른 이름 (앞의 것이 대표 이름)
+const CARD_ISSUERS: string[][] = [
+  ['KB국민', '국민', 'KB'], ['신한'], ['삼성'], ['현대'], ['롯데'], ['우리'], ['하나'],
+  ['NH농협', '농협', 'NH'], ['BC', '비씨'], ['씨티'], ['IBK', '기업'], ['카카오뱅크', '카카오'], ['토스뱅크', '토스'],
+];
+
+/** 카드 문자에서 카드사 (예: '신한카드(1234)승인' → 신한). 못 찾으면 '' */
+export function cardIssuer(text: string): string {
+  const m = /(KB국민|국민|KB|신한|삼성|현대|롯데|우리|하나|NH농협|농협|NH|BC|비씨|씨티|IBK|기업|카카오뱅크|카카오|토스뱅크|토스)\s*(?:체크|신용)?\s*카드/i.exec(text);
+  if (!m) return '';
+  const w = m[1].toUpperCase();
+  return CARD_ISSUERS.find((names) => names.some((n) => n.toUpperCase() === w))?.[0] || '';
+}
+
+/** 그 카드사 이름이 들어간 내 카드가 딱 하나면 그 카드 id (여럿이거나 없으면 null) */
+export function cardForIssuer(cards: { id: string; name: string }[], issuer: string): string | null {
+  const names = CARD_ISSUERS.find((n) => n[0] === issuer);
+  if (!names) return null;
+  const hits = cards.filter((c) => names.some((n) => String(c.name || '').toUpperCase().includes(n.toUpperCase())));
+  return hits.length === 1 ? hits[0].id : null;
+}
+
 export function parseMessages(text: string, refDate = new Date()): BankTx[] {
   const refYear = refDate.getFullYear();
   const todayKey = `${refYear}-${p2(refDate.getMonth() + 1)}-${p2(refDate.getDate())}`;
@@ -468,7 +493,12 @@ export function parseMessages(text: string, refDate = new Date()): BankTx[] {
       const tokens = cleaned.split(' ').filter((t) => t.length > 1 && !/^\d+$/.test(t));
       desc = tokens.slice(-2).join(' ') || (type === 'income' ? '입금' : '결제');
     }
-    out.push({ date, time, type, amount, desc: desc.slice(0, 40), balance: null, order });
+    const tx: BankTx = { date, time, type, amount, desc: desc.slice(0, 40), balance: null, order };
+    // 카드로 쓴 돈이면 어느 카드사인지 (가져올 때 내 카드에 붙인다)
+    const issuer = type === 'expense' ? cardIssuer(flat) : '';
+    if (issuer) tx.issuer = issuer;
+    if (cancel) tx.cancel = true;
+    out.push(tx);
   });
   return out;
 }
@@ -631,6 +661,8 @@ export function buildImportPlan(
     };
   });
 
+  pairCancels(rows, opts.ledger || {});
+
   const withBal = sorted.filter((t) => t.balance != null);
   const latestBalance = withBal.length ? withBal[withBal.length - 1].balance : null;
 
@@ -641,6 +673,51 @@ export function buildImportPlan(
     latestBalance,
     recurring: findRecurring(rows, opts.entries || []),
   };
+}
+
+/**
+ * 취소, 환불 문자를 원래 결제와 짝짓는다. 60일 안에 같은 금액으로 나간 결제를 찾는다 (가게 이름이 같으면 먼저).
+ * 이번에 같이 넣는 결제면 둘 다 빼고, 가계부에 있던 결제면 그 기록을 지우게 표시한다. 짝이 없으면 환급 수입으로 둔다.
+ */
+export function pairCancels(rows: ImportRow[], ledger: LedgerData): void {
+  const usedRows = new Set<ImportRow>();
+  const usedItems = new Set<string>();
+  for (const r of rows) {
+    if (!r.cancel || r.duplicate) continue;
+    const [y, m, d] = r.date.split('-').map(Number);
+    const f = new Date(y, m - 1, d - 60);
+    const from = `${f.getFullYear()}-${p2(f.getMonth() + 1)}-${p2(f.getDate())}`;
+    const score = (k: string) => (r.key.length >= 2 && (k === r.key || k.includes(r.key) || r.key.includes(k)) ? 0 : 1);
+    // 1) 이번에 같이 넣는 결제
+    const inRows = rows
+      .filter((o) => o !== r && !o.cancel && o.type === 'expense' && o.include && !usedRows.has(o) && o.amount === r.amount && o.date >= from && o.date <= r.date)
+      .sort((a, b) => score(a.key) - score(b.key) || b.date.localeCompare(a.date));
+    if (inRows[0] && (score(inRows[0].key) === 0 || inRows.length === 1)) {
+      const o = inRows[0];
+      usedRows.add(o);
+      o.include = false; o.note = '취소된 결제';
+      r.include = false; r.note = '취소된 결제';
+      continue;
+    }
+    // 2) 가계부에 있던 결제
+    const cands: { dk: string; id: string; k: string }[] = [];
+    for (const [dk, items] of Object.entries(ledger)) {
+      if (dk < from || dk > r.date) continue;
+      for (const it of items || []) {
+        if (it.type !== 'expense' || Number(it.amount) !== r.amount || usedItems.has(it.id)) continue;
+        cands.push({ dk, id: it.id, k: merchantKey(it.memo || '') });
+      }
+    }
+    cands.sort((a, b) => score(a.k) - score(b.k) || b.dk.localeCompare(a.dk));
+    if (cands[0] && (score(cands[0].k) === 0 || cands.length === 1)) {
+      usedItems.add(cands[0].id);
+      r.cancelOf = { dk: cands[0].dk, id: cands[0].id };
+      r.note = `${+cands[0].dk.slice(5, 7)}/${+cands[0].dk.slice(8, 10)} 결제를 지워요`;
+      continue;
+    }
+    r.category = '환급';
+    r.note = '환불';
+  }
 }
 
 /** 두 달 이상, 비슷한 날짜에, 비슷한 금액으로 나간(들어온) 항목 */

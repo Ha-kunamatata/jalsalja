@@ -1058,3 +1058,5 @@ body[data-theme="dark"] .hl-rest.done .ic, body[data-theme="dark"] .hl-rest.done
 .hl-weight.saved .save-btn { display: none; }
 .hl-ck-row { grid-template-columns: minmax(0, 1fr) auto; }
 .hl-ck-row .main strong .hl-bp { margin-left: 4px; vertical-align: 2px; }
+.hl-lift-sets button.w { background: none; border: 0; padding: 6px 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.hl-lift-sets button.w:focus-visible { outline: 2px solid var(--c-accent, var(--accent)); outline-offset: 2px; }

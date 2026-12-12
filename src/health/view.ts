@@ -1450,7 +1450,7 @@ function liftLogger(h: HealthData, ui: UIState) {
     const rows = g.sets.map((s, i) => `
       <li class="${prs.has(s.id) ? 'pr' : ''} ${ui.liftFlash === s.id ? 'flash' : ''}">
         <span class="no">${i + 1}</span>
-        <span class="w">${s.kg > 0 ? `<b>${L.fmtKg(s.kg)}</b>kg × <b>${s.reps}</b>회` : `맨몸 <b>${s.reps}</b>회`}${s.rpe ? `<small>RPE ${s.rpe}</small>` : ''}${s.note ? `<small class="note">${esc(s.note)}</small>` : ''}</span>
+        <button type="button" class="w" data-hact="lift-edit" data-id="${esc(s.id)}" aria-label="${esc(g.name)} ${i + 1}세트 고치기">${s.kg > 0 ? `<b>${L.fmtKg(s.kg)}</b>kg × <b>${s.reps}</b>회` : `맨몸 <b>${s.reps}</b>회`}${s.rpe ? `<small>RPE ${s.rpe}</small>` : ''}${s.note ? `<small class="note">${esc(s.note)}</small>` : ''}</button>
         ${prs.has(s.id) ? `<span class="hl-pr">${icon('trophy')}최고 기록</span>` : ''}
         <button type="button" class="hl-icon-btn ghost sm danger" data-hact="lift-del" data-id="${esc(s.id)}" aria-label="${esc(g.name)} ${i + 1}세트 삭제">${icon('trash')}</button>
       </li>`).join('');
