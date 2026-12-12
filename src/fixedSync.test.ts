@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { effectiveDay, dayDist, matchEntries, reviewEntries, findNewRecurring, settledThisMonth, nextDue, fixedForDate, ledgerFloorYm, thisStartMonth } from './fixedSync';
+import { effectiveDay, dayDist, matchEntries, reviewEntries, findNewRecurring, settledThisMonth, nextDue, fixedForDate, ledgerFloorYm, thisStartMonth, fixedPendingAfter, canSplitFromThisMonth, splitFromThisMonth } from './fixedSync';
 import type { Card, Entry, LedgerData, LedgerItem } from './types';
 
 const today = new Date(2026, 11, 4); // 12/4
@@ -168,5 +168,52 @@ describe('고정 항목 시작 달', () => {
   it('thisStartMonth는 YYYYMM 문자열', () => {
     expect(thisStartMonth(new Date(2026, 0, 5))).toBe('202601');
     expect(thisStartMonth(new Date(2026, 11, 31))).toBe('202612');
+  });
+});
+
+describe('fixedPendingAfter', () => {
+  it('lists fixed items still to come after a day this month', () => {
+    const rent: Entry = { id: 'rent', type: 'expense', category: '주거', name: '월세', amount: 500000, repeat: '매월', day: 1 };
+    const got = fixedPendingAfter([salary, rent], {}, 202612, 4);
+    expect(got.map((e) => e.id)).toEqual(['sal']);
+    expect(fixedPendingAfter([salary, rent], {}, 202612, 25)).toEqual([]);
+  });
+});
+
+describe('yearly fixed items', () => {
+  const tax: Entry = { id: 'tax', type: 'expense', category: '세금', name: '자동차세', amount: 300000, repeat: '매년', date: '2026-06-30' };
+  it('comes on the same day every year from its date', () => {
+    expect(fixedForDate([tax], '2026-06-30').map((e) => e.id)).toEqual(['tax']);
+    expect(fixedForDate([tax], '2027-06-30').map((e) => e.id)).toEqual(['tax']);
+    expect(fixedForDate([tax], '2025-06-30')).toEqual([]);
+    expect(fixedForDate([tax], '2027-07-30')).toEqual([]);
+  });
+  it('moves Feb 29 to the end of February', () => {
+    const leap: Entry = { ...tax, id: 'leap', date: '2028-02-29' };
+    expect(fixedForDate([leap], '2029-02-28').map((e) => e.id)).toEqual(['leap']);
+  });
+  it('drops out once a matching record is written', () => {
+    const l: LedgerData = {};
+    add(l, '2027-06-29', { memo: '자동차세', amount: 300000, category: '세금' });
+    expect(fixedPendingAfter([tax], l, 202706, 1)).toEqual([]);
+    expect(fixedPendingAfter([tax], {}, 202706, 1).map((e) => e.id)).toEqual(['tax']);
+  });
+});
+
+describe('changing a fixed amount from this month', () => {
+  const rent: Entry = { id: 'rent', type: 'expense', category: '주거', name: '월세', amount: 500000, repeat: '매월', day: 1, startMonth: '202601' };
+  it('offers the split only for an older monthly item whose amount changed', () => {
+    expect(canSplitFromThisMonth(rent, { ...rent, amount: 550000 }, null, today)).toBe(true);
+    expect(canSplitFromThisMonth(rent, { ...rent, name: '집세' }, null, today)).toBe(false);
+    expect(canSplitFromThisMonth({ ...rent, startMonth: '202612' }, { ...rent, amount: 550000 }, null, today)).toBe(false);
+    expect(canSplitFromThisMonth({ ...rent, startMonth: undefined }, { ...rent, amount: 550000 }, 202609, today)).toBe(true);
+    expect(canSplitFromThisMonth({ ...rent, endMonth: '202611' }, { ...rent, amount: 550000 }, null, today)).toBe(false);
+  });
+  it('ends the old item last month and starts a new one this month', () => {
+    const [ended, fresh] = splitFromThisMonth(rent, { ...rent, amount: 550000 }, 'new', today);
+    expect(ended).toMatchObject({ id: 'rent', amount: 500000, endMonth: '202611' });
+    expect(fresh).toMatchObject({ id: 'new', amount: 550000, startMonth: '202612' });
+    const [e2] = splitFromThisMonth(rent, rent, 'x', new Date(2027, 0, 5));
+    expect(e2.endMonth).toBe('202612');
   });
 });

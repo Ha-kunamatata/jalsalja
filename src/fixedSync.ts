@@ -302,7 +302,7 @@ export function nextDue(e: Entry, today: Date, settled = false): Date {
 
 /**
  * 그 날짜(YYYY-MM-DD)에 오는 고정 항목 (끝난 항목 빼고).
- * 매월: 31일 항목은 짧은 달 말일로. 격주: 시작일부터 14일마다 (예측 forecast.ts 와 같은 규칙).
+ * 매월: 31일 항목은 짧은 달 말일로. 격주: 시작일부터 14일마다. 매년: 기준일과 같은 달, 같은 날 (예측 forecast.ts 와 같은 규칙).
  * 1회성은 앞으로 쓸 계획이라 예측에만 넣는다 (실제로 쓰면 가계부에 적히니 달 합계에 또 넣으면 두 번 센다).
  */
 export function fixedForDate(entries: Entry[], dk: string, floorYm: number | null = null): Entry[] {
@@ -319,8 +319,16 @@ export function fixedForDate(entries: Entry[], dk: string, floorYm: number | nul
       const diff = Math.round((day - parse(start).getTime()) / DAY);
       return diff >= 0 && diff % 14 === 0 && !(e.endMonth && parseInt(e.endMonth, 10) < ym);
     }
+    if (e.repeat === '매년') return yearlyOn(start, y, m, d) && !(e.endMonth && parseInt(e.endMonth, 10) < ym);
     return false;
   });
+}
+
+/** 매년 항목이 그 날(y, m 1~12, d)에 오나: 기준일과 같은 달, 같은 날 (29일, 31일은 그 달 말일로), 기준일부터 */
+export function yearlyOn(start: string, y: number, m: number, d: number): boolean {
+  const [sy, sm, sd] = start.split('-').map(Number);
+  if (!sy || sm !== m || y < sy) return false;
+  return effectiveDay(sd, y, m - 1) === d;
 }
 
 /** 그 달(YYYYMM 숫자)에 고정 항목을 셀까: 종료월 전이고, 시작월(없으면 가계부 첫 기록 달) 이후 */
@@ -342,6 +350,27 @@ export function ledgerFloorYm(ledger: LedgerData | null | undefined): number {
 /** 새 고정 항목의 시작 달 ('YYYYMM') */
 export function thisStartMonth(d: Date = new Date()): string {
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * 고정 항목 금액을 이번 달부터만 바꿀 수 있나: 매월 항목이고, 금액이 바뀌었고, 지난달 이전부터 세던 항목.
+ * 그렇게 나누면 지난 달 통계는 옛 금액 그대로 남는다.
+ */
+export function canSplitFromThisMonth(prev: Entry | null | undefined, next: Entry, floorYm: number | null, now: Date = new Date()): boolean {
+  if (!prev || prev.repeat !== '매월' || next.repeat !== '매월') return false;
+  if ((Number(prev.amount) || 0) === (Number(next.amount) || 0)) return false;
+  const cur = Number(thisStartMonth(now));
+  if (prev.endMonth && parseInt(prev.endMonth, 10) < cur) return false;
+  const start = prev.startMonth ? parseInt(prev.startMonth, 10) : floorYm;
+  return !!start && start < cur;
+}
+
+/** 옛 항목은 지난달에 끝내고, 새 항목은 이번 달부터 (새 id) */
+export function splitFromThisMonth(prev: Entry, next: Entry, newId: string, now: Date = new Date()): [Entry, Entry] {
+  const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const ended: Entry = { ...prev, endMonth: thisStartMonth(last) };
+  const fresh: Entry = { ...next, id: newId, startMonth: thisStartMonth(now) };
+  return [ended, fresh];
 }
 
 // ───────────────────────── 고정 항목과 실제 기록 겹침 ─────────────────────────
@@ -395,6 +424,15 @@ export function fixedToCount(entries: Entry[] | null | undefined, ledger: Ledger
   return out;
 }
 
+/** 그 달 고정 항목 중 afterDay일 뒤에 올 것 (아직 안 나가고 안 들어온 예정분) */
+export function fixedPendingAfter(entries: Entry[] | null | undefined, ledger: LedgerData | null | undefined, ym: number, afterDay: number, floorYm: number | null = null): Entry[] {
+  const y = Math.floor(ym / 100), m = ym % 100;
+  const dim = daysIn(y, m - 1);
+  const out: Entry[] = [];
+  for (let d = afterDay + 1; d <= dim; d++) out.push(...fixedCountForDate(entries, ledger, `${y}-${pad(m)}-${pad(d)}`, floorYm));
+  return out;
+}
+
 export interface FixedRow { e: Entry; settled: Occ | null }
 
 /** 그 날짜의 고정 항목과, 실제 기록으로 들어왔으면 그 기록 (합계에는 settled 가 없는 것만 센다) */
@@ -405,7 +443,7 @@ export function fixedRowsForDate(entries: Entry[] | null | undefined, ledger: Le
   const settled = settledInMonth(ledger, entries, ym);
   // 매월 항목과 짝지어진 기록은 격주 짝으로 다시 쓰지 않는다
   const used = new Set<LedgerItem>([...settled.values()].map((o) => o.item));
-  return list.map((e) => ({ e, settled: e.repeat === '격주' ? biweeklySettled(ledger, e, dk, used) : settled.get(e.id) || null }));
+  return list.map((e) => ({ e, settled: e.repeat === '격주' || e.repeat === '매년' ? biweeklySettled(ledger, e, dk, used) : settled.get(e.id) || null }));
 }
 
 /**

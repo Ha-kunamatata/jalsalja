@@ -2,7 +2,7 @@
 // ui.ts — 폼 / 시트 / 네비게이션 / 인터랙션
 // ════════════════════════════════════════════════════════
 // @ts-nocheck
-import { effectiveDay, fixedRowsForDate, ledgerFloorYm, thisStartMonth } from './fixedSync';
+import { effectiveDay, fixedRowsForDate, ledgerFloorYm, thisStartMonth, canSplitFromThisMonth, splitFromThisMonth } from './fixedSync';
 import { settledNote } from './money/ledgerList';
 import { cardPerf } from './cardPerf';
 import { savingsCalc } from './savings';
@@ -432,13 +432,16 @@ function updateCatOptions(type, selected) {
 export function onRepeatChange() {
   const rep = document.getElementById('f-repeat').value;
 
-  document.getElementById('day-label').textContent =
-    rep === '1회성' ? '기준일' : rep === '격주' ? '시작일' : '기준일 (매월 며칠)';
-
+  document.getElementById('day-label').textContent = '기준일 (매월 며칠)';
+  // 매월이 아니면 날짜 하나로 정한다 (1회성은 그날, 격주는 시작일, 매년은 해마다 같은 날)
+  const dayRow = document.getElementById('day-row');
+  if (dayRow) dayRow.style.display = rep === '매월' ? '' : 'none';
+  const dateLabel = document.getElementById('date-label');
+  if (dateLabel) dateLabel.textContent = rep === '격주' ? '시작일 (여기서부터 2주마다)' : rep === '매년' ? '날짜 (해마다 이 날에)' : '날짜';
   document.getElementById('date-wrap').style.display = rep !== '매월' ? 'block' : 'none';
 }
 
-export function saveEntry() {
+export async function saveEntry() {
   const name = document.getElementById('f-name').value.trim();
   const amount = Number(document.getElementById('f-amount').value);
 
@@ -453,6 +456,10 @@ export function saveEntry() {
   const dayIn = parseInt(document.getElementById('f-day').value, 10);
   if (document.getElementById('f-repeat').value === '매월' && dayIn && (dayIn < 1 || dayIn > 31)) {
     toast('날짜는 1일에서 31일 사이로 적어 주세요');
+    return;
+  }
+  if (document.getElementById('f-repeat').value !== '매월' && !document.getElementById('f-date').value) {
+    toast('날짜를 골라 주세요');
     return;
   }
   // 종료월: 2027-03, 2027.3, 2027/3, 202703 모두 받아 YYYYMM으로 맞춘다
@@ -485,6 +492,25 @@ export function saveEntry() {
     endMonth,
     date: document.getElementById('f-date').value || null,
   };
+
+  // 금액만 바뀐 오래된 매월 항목: 지난 달 기록은 그대로 두고 이번 달부터 바꿀지 묻는다
+  if (prev && canSplitFromThisMonth(prev, entry, ledgerFloorYm(state.ledgerData), now)) {
+    const fromNow = await confirmDialog({
+      title: '이번 달부터 바꿀까요?',
+      body: `지난 달까지는 ${fmtShort(prev.amount)}으로 두고, 이번 달부터 ${fmtShort(amount)}으로 셀게요. 처음부터 바꾸려면 "전부 바꾸기"를 눌러 주세요.`,
+      ok: '이번 달부터',
+      cancel: '전부 바꾸기',
+    });
+    if (fromNow) {
+      const [ended, fresh] = splitFromThisMonth(prev, entry, uid(), now);
+      state.entries = state.entries.flatMap((e) => (e.id === prev.id ? [ended, fresh] : [e]));
+      hideForm();
+      save();
+      renderModule.renderAll();
+      showBadge('이번 달부터 바꿨어요');
+      return;
+    }
+  }
 
   if (state.editId) {
     state.entries = state.entries.map((e) => (e.id === state.editId ? entry : e));
@@ -642,7 +668,7 @@ function _renderDaySheet() {
         ${catIcon(e.category, e.name, e.type)}
         <div class="bs-tx-body">
           <div class="bs-tx-name">${escapeHtml(e.name || e.category)}</div>
-          <div class="bs-tx-meta"><span class="bs-tx-cat">${settled ? escapeHtml(sNote) : `${e.repeat === '격주' ? '2주마다' : `매월 ${e.day}일`}, ${escapeHtml(e.category || '')}`}</span></div>
+          <div class="bs-tx-meta"><span class="bs-tx-cat">${settled ? escapeHtml(sNote) : `${e.repeat === '격주' ? '2주마다' : e.repeat === '매년' ? '매년' : `매월 ${e.day}일`}, ${escapeHtml(e.category || '')}`}</span></div>
         </div>
         <div class="bs-tx-right"><span class="bs-tx-amount ${e.type === 'expense' ? 'red' : 'green'}">${sign}${fmtShort(e.amount)}</span></div>
       </div>`;

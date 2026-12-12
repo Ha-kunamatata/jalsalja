@@ -2227,3 +2227,6 @@ html:has(body[data-theme="dark"]), html[data-boot-theme="dark"] { color-scheme: 
 .bs-day-nav { display: flex; align-items: center; gap: 4px; }
 .bs-day-step { width: 44px; height: 44px; border-radius: 12px; border: 0; background: transparent; color: var(--c-text2, var(--text2)); font-size: 1.6rem; line-height: 1; cursor: pointer; }
 .bs-day-step:active { background: var(--c-surface2, var(--bg3)); }
+.lsum-pending { display: block; margin-top: 1px; font-family: inherit; font-size: var(--fs-micro); font-weight: 600; color: var(--c-text3, var(--text3)); letter-spacing: 0; }
+.hero-stat-pend { margin-top: 1px; font-size: var(--fs-micro); font-weight: 600; opacity: .72; }
+body.bal-hidden .hero-stat-pend { display: none; }

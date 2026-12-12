@@ -324,9 +324,11 @@ function renderLedgerCalendar() {
   // 요약 상단 수치 (오늘, 월별 요약과 같은 기준: 고정 항목, 카드, 가계부)
   const cf = getMonthCashflow(y, m);
   const te = document.getElementById('ledger-total-spend');
-  if (te) te.textContent = fmtShort(cf.expense);
+  // 아직 안 나간(안 들어온) 고정 항목이 들어 있으면 작게 알려 준다
+  const pend = (v) => (v > 0 ? `<small class="lsum-pending">예정 ${fmtShort(v)} 포함</small>` : '');
+  if (te) te.innerHTML = `${fmtShort(cf.expense)}${pend(cf.pendingExpense)}`;
   const ti = document.getElementById('ledger-total-income');
-  if (ti) ti.textContent = fmtShort(cf.income);
+  if (ti) ti.innerHTML = `${fmtShort(cf.income)}${pend(cf.pendingIncome)}`;
   const tn = document.getElementById('ledger-total-net');
   if (tn) {
     const net = cf.net;

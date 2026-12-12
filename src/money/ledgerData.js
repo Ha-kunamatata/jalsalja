@@ -4,7 +4,7 @@
 import { p2 } from '../utils';
 import { state } from '../state';
 import { isSpendItem, isEarnItem } from '../insights';
-import { fixedToCount, ledgerFloorYm } from '../fixedSync';
+import { fixedToCount, fixedPendingAfter, ledgerFloorYm } from '../fixedSync';
 import { cardExtra } from '../monthSpend';
 
 // ── 가계부 헬퍼 ──────────────────────────────────────
@@ -73,5 +73,11 @@ export function getMonthCashflow(year, month) {
   const income = fixedIncome + led.income;
   const expense = fixedExpense + cardExtraAmt + led.expense;
   const savingsRate = income > 0 ? Math.round(((income - expense) / income) * 100) : null;
-  return { income, expense, net: income - expense, savingsRate, fixedIncome, fixedExpense, ledgerIncome: led.income, ledgerExpense: led.expense, catTotals: led.catTotals, ym };
+  // 이번 달이면 오늘 뒤에 올 고정 항목은 '예정'으로 따로 알려 준다 (합계에는 들어 있다)
+  const now = new Date();
+  const pending = year === now.getFullYear() && month === now.getMonth()
+    ? fixedPendingAfter(state.entries, state.ledgerData, ym, now.getDate(), floor) : [];
+  const pendingIncome = pending.filter((e) => e.type === 'income').reduce((s, e) => s + e.amount, 0);
+  const pendingExpense = pending.filter((e) => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
+  return { income, expense, net: income - expense, savingsRate, fixedIncome, fixedExpense, ledgerIncome: led.income, ledgerExpense: led.expense, catTotals: led.catTotals, ym, pendingIncome, pendingExpense };
 }

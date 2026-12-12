@@ -3,16 +3,16 @@
 //  고르기 → 확인(분류 고치기, 고정 항목, 잔고 맞추기) → 완료(되돌리기)
 // 모든 처리는 기기 안에서만 한다. 파일은 어디에도 보내지 않는다.
 // ════════════════════════════════════════════════════════
-import { state, save, syncLedgerToBalance, cardPrepaidNow, ledgerDayRaw } from '../state';
+import { state, save, syncLedgerToBalance, cardPrepaidNow, ledgerDayRaw, syncCardAuto } from '../state';
 import { thisStartMonth } from '../fixedSync';
 import { uid, escapeHtml as esc, fmtFull, fmtShort, openSheet, closeSheet, showBadge, isPastOrToday } from '../utils';
 import { LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES } from '../config';
 import { icon, catIcon } from './icons';
 import { renderAll } from './all';
-import { buildForecast } from '../forecast';
+import { buildForecast, getCards } from '../forecast';
 import { ledgerAsset, accountAssets, markSelfTransfers, ledgerOnly, ASSET_TYPES } from '../assets';
 import {
-  bytesToRows, rowsToTransactions, parseMessages, buildImportPlan, entryCategoryFor, ImportError,
+  bytesToRows, rowsToTransactions, parseMessages, buildImportPlan, entryCategoryFor, ImportError, cardForIssuer,
 } from '../bankImport';
 
 const SHEET_ID = 'import-sheet';
@@ -275,6 +275,8 @@ function doneHtml() {
   const r = ui.result;
   const lines = [];
   if (r.count) lines.push(`가계부에 <b>${r.count}건</b>을 넣었어요`);
+  if (r.removed?.length) lines.push(`취소된 결제 <b>${r.removed.length}건</b>은 원래 기록을 지웠어요`);
+  if (r.carded) lines.push(`카드 결제 <b>${r.carded}건</b>은 카드사 이름으로 내 카드에 붙였어요`);
   if (r.entries.length) lines.push(`고정 항목 <b>${r.entries.length}개</b>를 추가했어요`);
   if (r.card) lines.push('신용카드 명세서라 잔고는 그대로예요. 통장에서 카드값이 나갈 때 빠져요');
   else if (r.acctTo) lines.push(`${esc(r.acctTo.name)} 금액을 <b>${fmtFull(r.acctTo.amount)}</b>으로 맞췄어요. 가계부 잔고는 그대로예요`);
@@ -544,7 +546,10 @@ function apply() {
   if (!state.ledgerData) state.ledgerData = {};
   if (!state.appliedCheckData) state.appliedCheckData = {};
   // 되돌리기용으로 지금 상태를 기억한다
-  const snapshot = { balance: state.balance, applied: { ...state.appliedCheckData }, assets: (state.assets || []).map((a) => ({ ...a })) };
+  const snapshot = {
+    balance: state.balance, applied: { ...state.appliedCheckData }, assets: (state.assets || []).map((a) => ({ ...a })),
+    cardData: JSON.parse(JSON.stringify(state.cardData || {})), cardAuto: { ...(state.cardAuto || {}) },
+  };
   // 다른 통장 내역이면 그 통장(자산)에 잔액을 반영하고, 가계부 잔고는 건드리지 않는다
   if (!state.assets) state.assets = [];
   let acct = acctTarget();
@@ -554,13 +559,34 @@ function apply() {
   }
 
   const days = new Set();
+  // 카드 문자: 카드사 이름이 들어간 내 카드가 하나뿐이면 그 카드로 적는다 (카드값에 알아서 더해진다)
+  const cards = getCards();
+  const cardMonths = new Set();
+  let carded = 0;
+  const removed = [];
   for (const r of rows) {
-    const item = { id: uid(), type: r.type, category: r.category, amount: r.amount, memo: r.desc.slice(0, 40), tag: null, cardId: null, imp: batch };
+    // 취소 문자: 가계부에 있던 원래 결제를 지운다 (수입으로 넣지 않는다)
+    if (r.cancelOf) {
+      const list = state.ledgerData[r.cancelOf.dk] || [];
+      const at = list.findIndex((it) => it.id === r.cancelOf.id);
+      if (at >= 0) {
+        const [it] = list.splice(at, 1);
+        removed.push({ dk: r.cancelOf.dk, item: it });
+        if (!list.length) delete state.ledgerData[r.cancelOf.dk];
+        if (it.cardId) cardMonths.add(`${r.cancelOf.dk.slice(0, 4)}${r.cancelOf.dk.slice(5, 7)}|${it.cardId}`);
+        days.add(r.cancelOf.dk);
+        continue;
+      }
+    }
+    const cardId = !acct && ui.acct !== 'card' && r.issuer ? cardForIssuer(cards, r.issuer) : null;
+    const item = { id: uid(), type: r.type, category: r.category, amount: r.amount, memo: r.desc.slice(0, 40), tag: null, cardId, imp: batch };
     if (acct) item.acct = acct.id;
     else if (ui.acct === 'card') item.acct = 'card';
     (state.ledgerData[r.date] ||= []).push(item);
     days.add(r.date);
+    if (cardId) { cardMonths.add(`${r.date.slice(0, 4)}${r.date.slice(5, 7)}|${cardId}`); carded++; }
   }
+  for (const k of cardMonths) { const [ym, id] = k.split('|'); syncCardAuto(state, ym, id); }
   const entries = [];
   // 고정 항목은 마지막으로 불러온 달부터 센다. 그 달 몫이 이미 불러온 기록에 있으면 기록과 짝지어져
   // 한 번만 세고(fixedSync.settledInMonth), 아직 안 온 몫(예: 8일까지 불러왔는데 25일 월세)은 예정으로 센다
@@ -604,7 +630,7 @@ function apply() {
   }
 
   ui.result = {
-    batch, count: rows.length, entries, snapshot, balanceTo, acctTo, card: ui.acct === 'card',
+    batch, count: rows.length - removed.length, entries, snapshot, balanceTo, acctTo, card: ui.acct === 'card', carded, removed,
     balanceAfter: state.balance, learned: _learned.size, undone: false,
   };
   // 고정 항목이나 잔고가 생겼으면 1년 흐름을 바로 맛보기로 보여 준다
@@ -632,6 +658,8 @@ function undo() {
   state.balance = r.snapshot.balance;
   state.appliedCheckData = { ...r.snapshot.applied };
   if (r.snapshot.assets) state.assets = r.snapshot.assets;
+  for (const { dk, item } of r.removed || []) (state.ledgerData[dk] ||= []).push(item);
+  if (r.snapshot.cardData) { state.cardData = r.snapshot.cardData; state.cardAuto = r.snapshot.cardAuto; }
   r.undone = true;
   save();
   renderAll();

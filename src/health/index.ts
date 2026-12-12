@@ -23,7 +23,7 @@ import * as V from './view';
 import { linkInsights, type LinkInsight } from '../insights';
 import { state as moneyState } from '../state';
 import { registerSpace, setSpace, resetSpaces } from '../space';
-import { confirmDialog, toast as shellToast } from '../utils';
+import { confirmDialog, promptDialog, toast as shellToast } from '../utils';
 import { isDemo } from '../demo/mode';
 import { holdScreen } from '../wakeLock';
 
@@ -560,6 +560,30 @@ function goRunItem(idx: number) {
 }
 
 // ---------- events ----------
+/** 적은 세트의 무게와 횟수를 고친다 ("60 × 10", 맨몸은 "0 × 10") */
+async function editLift(id: string) {
+  const date = ui.date;
+  const s = (h().lifts[date] || []).find((x) => x.id === id);
+  if (!s) return;
+  const got = await promptDialog({
+    title: `${s.move} 세트 고치기`,
+    body: '무게(kg)와 횟수를 띄어서 적어 주세요 (예: 60 10). 맨몸이면 무게를 0으로 적으면 돼요.',
+    ok: '고치기',
+    input: { value: `${L.fmtKg(s.kg)} × ${s.reps}`, label: '무게와 횟수', placeholder: '예: 60 10', inputMode: 'text', maxLength: 20, required: true },
+  });
+  if (got == null) return;
+  const m = /^\s*(\d+(?:\.\d+)?)\D+(\d+)\s*$/.exec(got.replace(/,/g, ''));
+  const kg = m ? Number(m[1]) : NaN;
+  const reps = m ? Number(m[2]) : NaN;
+  if (!(kg >= 0 && kg <= LIFT_LIMITS.kg) || !(reps >= 1 && reps <= LIFT_LIMITS.reps)) {
+    toast(`"60 × 10"처럼 무게와 횟수를 적어 주세요 (횟수는 1회에서 ${LIFT_LIMITS.reps}회)`);
+    return;
+  }
+  const cur = (h().lifts[date] || []).find((x) => x.id === id);
+  if (!cur) return;
+  undoable(() => { cur.kg = Math.round(kg * 10) / 10; cur.reps = Math.round(reps); }, `${cur.move} 세트를 고쳤어요`);
+}
+
 function onClick(e: Event) {
   const target = e.target as HTMLElement;
   const tabBtn = target.closest<HTMLElement>('[data-htab]');
@@ -877,6 +901,7 @@ function onClick(e: Event) {
       undoable(() => { (data.lifts[date] ||= []).push(...copies); }, `${D.short(last.date)} 세트 ${copies.length}개를 복사했어요`);
       break;
     }
+    case 'lift-edit': void editLift(t.dataset.id || ''); break;
     case 'lift-del': {
       const date = ui.date;
       const list = data.lifts[date] || [];
