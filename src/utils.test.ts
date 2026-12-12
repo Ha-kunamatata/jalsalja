@@ -67,6 +67,7 @@ describe('fmtFull', () => {
 
 describe('fmtShort', () => {
   it('formats numbers under 10,000 as-is', () => expect(fmtShort(9999)).toBe('9,999원'));
+  it('rounds just under one hundred million up to 억', () => expect(fmtShort(99_999_000)).toBe('1억원'));
   it('formats 10,000 as 1만원', () => expect(fmtShort(10000)).toBe('1만원'));
   it('formats 50,000 as 5만원', () => expect(fmtShort(50000)).toBe('5만원'));
   it('formats 100,000,000 as 1억원', () => expect(fmtShort(100_000_000)).toBe('1억원'));

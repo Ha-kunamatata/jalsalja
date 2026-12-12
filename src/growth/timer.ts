@@ -65,3 +65,17 @@ export function focusProgress(todayMin: number, ms: number, goalMin: number): { 
   const goal = Math.max(1, goalMin);
   return { total, left: Math.max(0, goal - total), ratio: Math.min(1, total / goal) };
 }
+
+/**
+ * 자정을 넘긴 타이머를 어제 몫과 오늘 몫으로 나눈다.
+ *  오늘 몫은 지금 도는 구간 중 자정 뒤 부분만 센다 (멈춰 있었으면 0).
+ *  켜 두고 잊어 시간을 직접 고쳤으면 모두 시작한 날로 적는다.
+ */
+export function splitAtMidnight(t: Timer, min: number, now: number, corrected: boolean): { prevMin: number; todayMin: number } {
+  if (corrected) return { prevMin: min, todayMin: 0 };
+  const d = new Date(now);
+  const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const todayMs = t.startedAt != null ? Math.max(0, now - Math.max(t.startedAt, midnight)) : 0;
+  const todayMin = Math.min(min, Math.round(todayMs / 60000));
+  return { prevMin: min - todayMin, todayMin };
+}

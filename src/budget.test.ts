@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getMonthBudget, setMonthBudget, getMonthActual, suggestBudget } from './budget';
+import { getMonthBudget, setMonthBudget, getMonthActual, suggestBudget, inheritedKey } from './budget';
 import type { BudgetMap, LedgerData } from './types';
 
 // Note: month parameter is 0-indexed (0 = January, 11 = December)
@@ -109,5 +109,17 @@ describe('suggestBudget', () => {
     const suggested = suggestBudget(ledger, 2024, 3);
     // total=25000, /3≈8333, ceil(8333/10000)*10000 = 10000
     expect(suggested['외식']).toBe(10000);
+  });
+});
+
+describe('예산 이어받기', () => {
+  it('안 잡은 달은 가장 가까운 지난달 예산을 쓰고, 고치면 그 달 것으로 옮겨 적는다', () => {
+    const b: Record<string, Record<string, number>> = { '2026-10': { 외식: 300000, 카페: 50000 } };
+    expect(getMonthBudget(b, 2026, 11)).toEqual({ 외식: 300000, 카페: 50000 });
+    expect(inheritedKey(b, '2026-12')).toBe('2026-10');
+    setMonthBudget(b, 2026, 11, '카페', 70000);
+    expect(b['2026-12']).toEqual({ 외식: 300000, 카페: 70000 });
+    expect(b['2026-10'].카페).toBe(50000);
+    expect(getMonthBudget(b, 2026, 8)).toEqual({});
   });
 });

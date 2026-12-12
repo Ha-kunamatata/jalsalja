@@ -186,6 +186,13 @@ export function save(): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (_) {}
 
+  // 클라우드에 닿기 전까지는 '안 올린 기록'으로 표시해 둔다: 다음에 켤 때 클라우드가 덮어쓰지 않게
+  // (로그인 확인 전에 적은 것도 포함)
+  const uid = localStorage.getItem('cashflow_uid') || '';
+  const mark = `${uid}:${Date.now()}`;
+  if (uid && !(typeof document !== 'undefined' && document.documentElement.classList.contains('is-demo'))) {
+    try { localStorage.setItem(DIRTY_KEY, mark); } catch (_) {}
+  }
   if (window.firebaseReady && window.saveToFirebase) {
     // API 키는 기기 로컬 전용 — 클라우드로 동기화하지 않음 (household/공유 코드
     // 노출 시 함께 새는 것을 방지)
@@ -196,10 +203,19 @@ export function save(): void {
     const result = window.saveToFirebase(cloudPayload);
     if (result && typeof (result as Promise<boolean>).then === 'function') {
       (result as Promise<boolean>).then((ok) => {
-        if (ok === false) showBadge('동기화하지 못했어요. 인터넷에 연결되면 다시 시도해요');
+        if (ok === false) { showBadge('동기화하지 못했어요. 인터넷에 연결되면 다시 올릴게요'); return; }
+        // 그사이 또 저장했으면 그 표시는 그 저장이 지운다
+        try { if (localStorage.getItem(DIRTY_KEY) === mark) localStorage.removeItem(DIRTY_KEY); } catch (_) {}
       });
     }
   }
+}
+
+/** 클라우드에 아직 못 올린 가계부가 있으면 'uid:시각' */
+export const DIRTY_KEY = 'cashflow_dirty';
+/** 이 계정에 아직 못 올린 가계부가 있나 */
+export function hasUnsent(uid: string): boolean {
+  try { return (localStorage.getItem(DIRTY_KEY) || '').startsWith(`${uid}:`); } catch { return false; }
 }
 
 // ── 상태 유효성 검사 ──────────────────────────────────

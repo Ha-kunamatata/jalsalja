@@ -2,7 +2,7 @@
 // money/budget.js — 예산
 // ════════════════════════════════════════════════════════
 import { LEDGER_CAT_COLORS } from '../config';
-import { getMonthBudget, getMonthActual } from '../budget';
+import { getMonthBudget, getMonthActual, inheritedKey } from '../budget';
 import { today, p2, fmtShort, escapeHtml } from '../utils';
 import { state } from '../state';
 import { suggestBudgetFromHistory } from '../insights';
@@ -140,6 +140,7 @@ export function renderBudget() {
           <div style="font-size:var(--fs-micro);font-weight:700;color:var(--text3);margin-bottom:4px">${budgetMonth + 1}월에 쓴 돈</div>
           <div style="font-family:var(--mono);font-size:var(--fs-title);font-weight:800;color:var(--text)">${fmtShort(totalActual)}</div>
           <div style="font-size:var(--fs-caption);color:var(--text3);margin-top:2px">예산 ${fmtShort(totalBudget)} 중</div>
+          ${(() => { const k = inheritedKey(state.budgets, `${budgetYear}-${String(budgetMonth + 1).padStart(2, '0')}`); return k && totalBudget > 0 ? `<div class="budget-inherit">${Number(k.slice(5))}월 예산을 그대로 쓰고 있어요. 고치면 이 달부터 바뀌어요</div>` : ''; })()}
           ${totalActual > totalBudget && totalBudget > 0 ? `<div class="budget-over" style="margin-top:4px;font-size:var(--fs-micro)">예산 초과 ${fmtShort(totalActual - totalBudget)}</div>` : ''}
         </div>
       </div>

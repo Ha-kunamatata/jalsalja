@@ -145,6 +145,8 @@ function renderSectionSwitch(page: string, pageEl: HTMLElement) {
   pageEl.prepend(bar);
 }
 
+/** 자금 탭별로 보던 스크롤 자리 */
+const _scrollMemo = new Map<string, { y: number; at: number }>();
 export function navigate(page, _btn?) {
   // 설정은 공간 밖의 앱 화면이다: 연 곳으로 돌아오게 따로 연다 (settingsPage.ts)
   if (page === 'settings') { openSettings(); return; }
@@ -153,6 +155,12 @@ export function navigate(page, _btn?) {
   if (page === 'forecast') markForecastSeen();
   const prevIdx = groupOf(_curNavPage);
   const nextIdx = groupOf(page);
+  // 다른 탭에 다녀오면 보던 자리로 (같은 탭을 다시 누르면 맨 위로)
+  const leaving = _curNavPage;
+  if (leaving && leaving !== page && document.getElementById(PAGE_MAP[leaving])?.classList.contains('active')) {
+    _scrollMemo.set(leaving, { y: window.scrollY, at: Date.now() });
+  }
+  const memo = leaving !== page ? _scrollMemo.get(page) : undefined;
   _curNavPage = page;
 
   document.querySelectorAll('.page').forEach((p) => p.classList.remove('active', 'nav-right', 'nav-left'));
@@ -188,6 +196,10 @@ export function navigate(page, _btn?) {
   if (nextEl) renderSectionSwitch(page, nextEl);
 
   window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  // 10분 안에 돌아오면 보던 자리로
+  if (memo && Date.now() - memo.at < 600_000 && memo.y > 0) {
+    requestAnimationFrame(() => window.scrollTo({ top: memo.y, behavior: 'instant' as ScrollBehavior }));
+  }
 }
 
 // ── 테마 ───────────────────────────────────────────────
@@ -208,6 +220,7 @@ export function applyTheme() {
 
 export function paintTheme(t: ThemeName) {
   document.body.dataset.theme = t;
+  document.documentElement.setAttribute('data-boot-theme', t);
   // 라이트 계열 테마는 기존 라이트 보정 스타일도 함께 쓴다
   document.body.classList.toggle('light-theme', t !== 'dark');
   document.documentElement.style.colorScheme = t === 'dark' ? 'dark' : 'light';
@@ -535,6 +548,20 @@ export function openLedgerDaySheet(dateStr) {
   openSheet('ledger-day-sheet');
 }
 
+/** 날짜 시트에서 앞뒤 날로 (달이 바뀌면 달력도 같이 옮긴다) */
+export function stepLedgerDay(n: number) {
+  if (!_ledgerDayDate) return;
+  const d = keyDate(_ledgerDayDate);
+  d.setDate(d.getDate() + n);
+  const dk = dateKey(d);
+  const diff = (d.getFullYear() - renderModule.currentLedgerYear) * 12 + d.getMonth() - renderModule.currentLedgerMonth;
+  if (diff) renderModule.changeLedgerMonth(diff);
+  _ledgerDayDate = dk;
+  renderModule.setSelectedLedgerDate(dk);
+  renderModule.renderLedger();
+  _renderDaySheet();
+}
+
 export function closeLedgerDaySheet() {
   _ledgerDayDate = null;
   renderModule.setSelectedLedgerDate(null);
@@ -713,7 +740,8 @@ export function openLedgerItemForm(dateStr, itemId) {
   _setAutoCatHint('');
 
   _ledgerItemTag = existing?.tag || null;
-  _ledgerCardId = existing?.cardId || null;
+  // 새 지출은 지난번에 쓴 결제수단으로 (지운 카드면 현금)
+  _ledgerCardId = existing ? existing.cardId || null : _lastPayCard();
   _ledgerPeer = existing?.peer || null;
   _renderTagButtons();
   _renderItemFormType();
@@ -962,6 +990,13 @@ function _renderQuickCats() {
   el.innerHTML = _quickCats().map((c) => `<button type="button" class="bs-qcat${c === _ledgerCategory ? ' on' : ''}" data-qcat="${escapeHtml(c)}" aria-pressed="${c === _ledgerCategory}">${subIcon(c, 16)}<span>${escapeHtml(c)}</span></button>`).join('')
     + `<button type="button" class="bs-qcat bs-qcat-all" data-qcat-all>전체</button>`;
   el.scrollLeft = 0; // 고른 분류는 맨 앞에 오므로, 옆으로 밀어 둔 줄을 처음으로 되돌려 보이게 한다
+}
+const _LAST_CARD_KEY = 'jl-last-pay-card';
+function _lastPayCard(): string | null {
+  try {
+    const id = localStorage.getItem(_LAST_CARD_KEY);
+    return id && (state.cards?.length ? state.cards : DEFAULT_CARDS).some((c) => c.id === id) ? id : null;
+  } catch { return null; }
 }
 /** 자주 적은 것: 새 지출일 때 최근 45일에서 두 번 넘게 똑같이 적은 것 */
 let _repeats: FreqItem[] = [];
@@ -1308,7 +1343,10 @@ export function saveLedgerItem(opts: { keepOpen?: boolean } = {}) {
     state.ledgerData[_ledgerItemDate].push(item);
   }
 
-  if (item.type === 'expense') _pushRecentCat(item.category);
+  if (item.type === 'expense') {
+    _pushRecentCat(item.category);
+    try { localStorage.setItem(_LAST_CARD_KEY, item.cardId || ''); } catch { /* 저장 불가 */ }
+  }
   // 직접 고른 분류는 다음 자동 분류와 내역 불러오기에 쓴다
   const mKey = merchantKey(memo);
   if (_catTouched && mKey.length >= 2) {
@@ -1347,13 +1385,24 @@ export function saveLedgerItem(opts: { keepOpen?: boolean } = {}) {
   renderModule.renderHome();
   if (document.getElementById('page-report')?.classList.contains('active')) renderModule.renderReport?.();
   // 무엇을 얼마 적었는지 말하고, 새로 적은 것은 바로 되돌릴 수 있게 (한 줄 기록과 같은 모양)
-  const what = `${item.memo || item.category} ${fmtShort(item.amount)}`;
+  const label = item.memo || item.category;
+  const what = `${label.length > 20 ? `${label.slice(0, 20)}…` : label} ${fmtShort(item.amount)}`;
   if (isNew) {
     showUndo(`${what} 적었어요`, () => {
       const list = (state.ledgerData?.[savedDate] || []).filter((i) => i.id !== item.id);
       if (list.length) state.ledgerData[savedDate] = list;
       else delete state.ledgerData[savedDate];
       _afterLedgerChange(savedDate, item);
+    });
+  } else if (oldItem) {
+    const before = { ...oldItem };
+    showUndo(`${what}으로 고쳤어요`, () => {
+      // 새 자리에서 빼고 원래 날짜에 원래 값으로 되돌린다
+      const now = (state.ledgerData?.[savedDate] || []).filter((i) => i.id !== item.id);
+      if (now.length) state.ledgerData[savedDate] = now; else delete state.ledgerData[savedDate];
+      (state.ledgerData[fromDate] ||= []).push(before);
+      if (item.cardId && item.cardId !== before.cardId) _syncCardDataFromLedger(savedDate.slice(0, 7).replace('-', ''), item.cardId);
+      _afterLedgerChange(fromDate, before);
     });
   } else toast(`${what}으로 고쳤어요`);
 }
@@ -2160,7 +2209,7 @@ export function applyBudgetSuggestion() {
     const cats = Object.keys(suggestion);
     if (!cats.length) { showBadge('추천할 지난 지출 기록이 없어요'); return; }
     const key = `${_budgetYear}-${String(_budgetMonth + 1).padStart(2, '0')}`;
-    const before = { ...(state.budgets[key] || {}) };
+    const before = { ...getMonthBudget(state.budgets, _budgetYear, _budgetMonth) };
     // 직접 정한 예산은 그대로 두고 빈 카테고리만 채운다
     let n = 0;
     for (const cat of cats) {
@@ -2555,14 +2604,14 @@ export async function leaveHouseholdUI() {
   const code = getCurrentHouseholdCode();
   if (!(await confirmDialog({ title: `공유 모드(${code})를 끝낼까요?`, body: '내 개인 데이터로 돌아가요.', ok: '끝내기' }))) return;
   await leaveHousehold();
-  showBadge('공유 모드 종료됨');
+  showBadge('공유를 끝냈어요');
   await renderModule.renderHouseholdSection();
 }
 
 export function copyHouseholdCode() {
   const code = getCurrentHouseholdCode();
   if (!code) return;
-  navigator.clipboard?.writeText(code).then(() => showBadge('코드 복사됨'));
+  navigator.clipboard?.writeText(code).then(() => showBadge('코드를 복사했어요'));
 }
 
 // ════════════════════════════════════════════════════════

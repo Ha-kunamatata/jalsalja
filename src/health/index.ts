@@ -25,6 +25,7 @@ import { state as moneyState } from '../state';
 import { registerSpace, setSpace, resetSpaces } from '../space';
 import { confirmDialog, toast as shellToast } from '../utils';
 import { isDemo } from '../demo/mode';
+import { holdScreen } from '../wakeLock';
 
 const ui: V.UIState = {
   tab: 'today',
@@ -222,7 +223,14 @@ export function healthRunInfo(): { name: string; done: number; total: number } |
   return { name: routine.name, done: progress.reduce((a, p) => a + p.done, 0), total: T.routineSetCount(routine) };
 }
 
-function setTab(tab: V.Tab) {
+/** keep: 공간에 다시 들어올 때는 쓰던 루틴, 고치던 운동을 그대로 둔다 */
+function setTab(tab: V.Tab, keep = false) {
+  if (keep) {
+    render();
+    const root = $('health-root');
+    if (root) { root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter'); }
+    return;
+  }
   ui.tab = tab;
   ui.editingEx = null;
   ui.draftEx = null;
@@ -252,20 +260,28 @@ export function quickWater() {
   ui.date = D.today();
   ui.tab = 'today';
   setSpace('health');
+  addWaterCup();
+}
+
+/** 오늘 물 한 잔 (화면은 그대로 둔다). 더한 뒤 오늘 잔 수를 돌려준다 */
+export function addWaterCup(): number {
+  if (!loggedIn) return 0;
+  const day = D.today();
   const data = h();
   const goal = data.profile.waterGoal || 8;
-  const before = data.water[ui.date] || 0;
+  const before = data.water[day] || 0;
   const next = Math.min(40, before + 1);
-  data.water[ui.date] = next;
+  data.water[day] = next;
   vibrate(8);
   if (before < goal && next >= goal) commit('오늘 물 목표 달성!', { tone: 'good' });
-  else commit(`물 한 잔 추가했어요 (${next}/${goal}잔)`, {
+  else commit(`물 한 잔 더했어요 (${next}/${goal}잔)`, {
     undo: () => {
       const d = h();
-      if (before) d.water[ui.date] = before; else delete d.water[ui.date];
+      if (before) d.water[day] = before; else delete d.water[day];
       commit('되돌렸어요');
     },
   });
+  return next;
 }
 
 /** 홈 화면 바로가기: 오늘 몸무게 입력으로 이동 */
@@ -459,9 +475,12 @@ function paintRest() {
     restEl = null;
     restMode = null;
     document.body.classList.remove('hl-resting');
+    holdScreen('rest', false);
     return;
   }
   const left = T.restLeft(rest, Date.now());
+  // 쉬는 동안은 화면을 켜 두어 끝날 때 진동을 놓치지 않게
+  holdScreen('rest', left > 0);
   if (left < -300) { stopRest(); return; } // 끝나고 5분이 지나면 알아서 닫는다
   if (!restEl) {
     restEl = document.createElement('div');
@@ -1344,7 +1363,7 @@ async function importData(file?: File) {
 
 // ---------- init ----------
 export function initHealth() {
-  registerSpace('health', { page: 'page-health', nav: 'health-nav', enter: () => setTab(ui.tab) });
+  registerSpace('health', { page: 'page-health', nav: 'health-nav', enter: () => setTab(ui.tab, true) });
   ui.run = loadRun();
   rest = T.normalizeRest(loadLocal(REST_KEY), Date.now());
   if (rest && T.restLeft(rest, Date.now()) <= 0) restAlerted = rest.start; // 꺼져 있는 동안 끝난 타이머는 진동하지 않음

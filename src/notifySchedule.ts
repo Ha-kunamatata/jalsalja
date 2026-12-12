@@ -61,7 +61,11 @@ async function writeJson(url: string, v: unknown): Promise<void> {
 }
 
 /** 알림 한 개 보내기. 안드로이드 크롬은 new Notification()을 막으므로 서비스 워커로 띄운다. */
+/** 둘러보기 중에는 예시 기록으로 진짜 알림을 만들지 않는다 */
+const inDemo = () => typeof document !== 'undefined' && document.documentElement.classList.contains('is-demo');
+
 export async function showNote(key: string, title: string, body: string, url = '/'): Promise<void> {
+  if (inDemo()) return;
   const opts: NotificationOptions = { body, icon: '/icon-192.png', tag: key, data: { url } };
   const r = await reg();
   try {
@@ -98,6 +102,7 @@ let queue: Promise<void> = Promise.resolve();
 
 /** 앞으로 보낼 알림 중 group 묶음을 바꾼다 (기본은 카드값과 대출) */
 export function saveSchedule(items: ScheduledNote[], group = 'money'): Promise<void> {
+  if (inDemo()) return Promise.resolve();
   if (typeof caches === 'undefined') return Promise.resolve();
   queue = queue.then(() => writeGroup(items, group), () => writeGroup(items, group));
   return queue;

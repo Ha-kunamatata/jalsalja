@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clockText, focusProgress, lastSubject, parseTimer, timerMs, type Timer } from './timer';
+import * as T from './timer';
 import { shortMin, wantsWeeklyNudge } from './view';
 import { emptyGrowth } from './model';
 
@@ -89,5 +90,21 @@ describe('wantsWeeklyNudge', () => {
   it('stays quiet once written or with no study this week', () => {
     expect(wantsWeeklyNudge({ ...g, reviews: { '2026-11-30': '잘했어요' } }, '2026-12-05')).toBe(false);
     expect(wantsWeeklyNudge(emptyGrowth(), '2026-12-05')).toBe(false);
+  });
+});
+
+describe('splitAtMidnight', () => {
+  const at = (h: number, m = 0, day = 5) => new Date(2026, 11, day, h, m).getTime();
+  it('puts a paused timer wholly on the start day', () => {
+    const t: Timer = { subjectId: null, startedAt: null, acc: 60 * 60000, date: '2026-12-04', clock: '22:00' };
+    expect(T.splitAtMidnight(t, 60, at(10), false)).toEqual({ prevMin: 60, todayMin: 0 });
+  });
+  it('counts only the running stretch after midnight as today', () => {
+    const t: Timer = { subjectId: null, startedAt: at(23, 30, 4), acc: 0, date: '2026-12-04', clock: '23:30' };
+    expect(T.splitAtMidnight(t, 60, at(0, 30), false)).toEqual({ prevMin: 30, todayMin: 30 });
+  });
+  it('keeps a corrected time on the start day', () => {
+    const t: Timer = { subjectId: null, startedAt: at(20, 0, 4), acc: 0, date: '2026-12-04', clock: '20:00' };
+    expect(T.splitAtMidnight(t, 90, at(9), true)).toEqual({ prevMin: 90, todayMin: 0 });
   });
 });

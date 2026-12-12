@@ -357,7 +357,8 @@ function waterCard(h: HealthData, ui: UIState) {
       <div class="hl-cups" style="grid-template-columns:repeat(${Math.min(n, n === 8 ? 4 : 6)},minmax(0,1fr))">${cups}</div>
       <div class="hl-water-actions">
         <button class="hl-btn sm" data-hact="water-add" data-n="-1" ${cur ? '' : 'disabled'}>${icon('minus')}1잔</button>
-        <button class="hl-btn sm primary" data-hact="water-add" data-n="1">${icon('plus')}1잔 (250ml)</button>
+        <button class="hl-btn sm" data-hact="water-add" data-n="2" aria-label="2잔 더하기, 500ml 한 병">${icon('plus')}500ml</button>
+        <button class="hl-btn sm primary" data-hact="water-add" data-n="1" aria-label="1잔 더하기, 250ml">${icon('plus')}1잔</button>
       </div>
     </section>`;
 }
@@ -408,16 +409,21 @@ function sleepCard(h: HealthData, ui: UIState) {
 function sleepDetailBox(h: HealthData, ui: UIState) {
   const sd = h.sleepDetail?.[ui.date] || {};
   const has = !!(sd.bed || sd.wake || sd.quality);
+  // 비어 있으면 가장 최근에 적은 밤의 시각을 미리 채운다 (대개 비슷한 시간에 자고 일어난다)
+  const prevKey = Object.keys(h.sleepDetail || {}).filter((d) => d < ui.date && (h.sleepDetail![d].bed || h.sleepDetail![d].wake)).sort().pop();
+  const prev = !sd.bed && !sd.wake && prevKey ? h.sleepDetail![prevKey] : null;
+  const bed = sd.bed || prev?.bed || '';
+  const wake = sd.wake || prev?.wake || '';
   const q = [1, 2, 3, 4, 5].map((v) => `<button type="button" class="${sd.quality === v ? 'on' : ''}" data-hact="sleep-q" data-v="${v}" aria-pressed="${sd.quality === v}" aria-label="수면 질 ${W.QUALITY_LABEL[v - 1]}">${W.QUALITY_LABEL[v - 1]}</button>`).join('');
   return `
       <details class="hl-body hl-sleep-detail" ${has ? 'open' : ''}>
         <summary>잠든 시각과 수면 질 ${has ? '<span class="hl-muted">기록됨</span>' : '<span class="hl-muted">더 적기</span>'}</summary>
         <form class="hl-sleep-time" data-hform="sleep-time">
-          <label>잠든 시각<input name="bed" type="time" value="${esc(sd.bed || '')}"></label>
-          <label>일어난 시각<input name="wake" type="time" value="${esc(sd.wake || '')}"></label>
+          <label>잠든 시각<input name="bed" type="time" value="${esc(bed)}"></label>
+          <label>일어난 시각<input name="wake" type="time" value="${esc(wake)}"></label>
           <button class="hl-btn sm" type="submit">저장</button>
         </form>
-        <p class="hl-hint">둘 다 넣으면 잔 시간을 30분 단위로 계산해 넣어요.</p>
+        <p class="hl-hint">${prev ? '지난번 시각을 채워 뒀어요. 맞으면 저장만 누르세요.' : '둘 다 넣으면 잔 시간을 30분 단위로 계산해 넣어요.'}</p>
         <div class="hl-sq-label">수면 질</div>
         <div class="hl-sleep-quick hl-sq" role="group" aria-label="수면 질">${q}</div>
       </details>`;

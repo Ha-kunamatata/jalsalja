@@ -6,9 +6,19 @@ import { NON_SPENDING } from './insights';
 
 type MonthBudget = Record<string, number>;
 
+/** 그 달 예산. 아직 안 잡은 달이면 가장 가까운 지난달 예산을 그대로 쓴다 (달마다 다시 잡지 않게) */
 export function getMonthBudget(budgets: BudgetMap, year: number, month: number): MonthBudget {
   const key = `${year}-${String(month + 1).padStart(2, '0')}`;
-  return budgets?.[key] || {};
+  if (budgets?.[key]) return budgets[key];
+  const prev = inheritedKey(budgets, key);
+  return prev ? { ...budgets[prev] } : {};
+}
+
+/** 그 달 예산이 지난달에서 이어받은 것이면 그 달 키 (직접 잡은 달이거나 없으면 null) */
+export function inheritedKey(budgets: BudgetMap, key: string): string | null {
+  if (!budgets || budgets[key]) return null;
+  const prev = Object.keys(budgets).filter((k) => k < key && Object.keys(budgets[k] || {}).length).sort().pop();
+  return prev || null;
 }
 
 export function setMonthBudget(
@@ -19,7 +29,8 @@ export function setMonthBudget(
   amount: number,
 ): void {
   const key = `${year}-${String(month + 1).padStart(2, '0')}`;
-  if (!budgets[key]) budgets[key] = {};
+  // 이어받던 달을 처음 고치면 이어받은 예산을 그 달 것으로 옮겨 적고 고친다
+  if (!budgets[key]) budgets[key] = { ...getMonthBudget(budgets, year, month) };
   if (amount > 0) budgets[key][category] = amount;
   else delete budgets[key][category];
 }

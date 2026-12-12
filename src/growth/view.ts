@@ -75,6 +75,8 @@ export interface Review {
   counts: { again: number; hard: number; good: number };
   /** 이번에 한 번 이상 채점한 카드. 다시 누른 카드는 맨 뒤에 한 번 더 나오고, 그때는 일정을 바꾸지 않는다 */
   graded?: string[];
+  /** 방금 채점을 되돌릴 수 있으면 true */
+  canUndo?: boolean;
 }
 
 const G: Record<string, string> = {
@@ -155,7 +157,7 @@ function timerCard(g: GrowthData, ui: UIState, t: Timer | null) {
   return `
     <section class="hl-card gr-timer ${running ? 'running' : t ? 'paused' : ''}">
       <div class="hl-head"><h2>${icon('timer')}공부 타이머</h2>${t ? `<span class="hl-badge">${running ? '재는 중' : '멈춤'}</span>` : ''}</div>
-      ${t ? `<div class="gr-timer-subj">${dot(g, subj)}${esc(subj ? subjName(g, subj) : '과목 없음')}</div>` : subjectChips(g, ui)}
+      ${t ? `<label class="gr-timer-subj">${dot(g, subj)}<select data-gact="timer-subject" aria-label="재는 과목 바꾸기"><option value="">과목 없음</option>${activeSubjects(g).map((s) => `<option value="${s.id}" ${s.id === subj ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>` : subjectChips(g, ui)}
       <div class="gr-clock" id="gr-clock" role="timer" aria-live="off">${clockText(ms)}</div>
       <div class="hl-btn-row">
         ${!t ? `<button class="hl-btn primary grow" data-gact="timer-start">${icon('play')}${subj ? `${esc(subjName(g, subj))} 시작` : '시작'}</button>` : ''}
@@ -1172,7 +1174,7 @@ export function viewReview(g: GrowthData, r: Review, today: string) {
       <div class="gr-rv-top">
         <span class="gr-rv-n">${r.i + 1} / ${total}${retry ? ' <span class="hl-muted">다시 보기</span>' : ''}</span>
         <span class="gr-rv-s">${dot(g, card.subjectId)}${esc(cardSubj(g, card.subjectId))}</span>
-        <button class="hl-link" data-gact="review-end">그만하기</button>
+        <span class="gr-rv-links">${r.canUndo ? `<button class="hl-link" data-gact="review-undo">되돌리기</button>` : ''}<button class="hl-link" data-gact="review-end">그만하기</button></span>
       </div>
       <div class="hl-meter"><span style="width:${(r.i / total) * 100}%"></span></div>
       <button class="gr-rv-card ${r.shown ? 'shown' : ''}" data-gact="review-flip" aria-label="${r.shown ? '문제와 답' : '눌러서 답 보기'}">

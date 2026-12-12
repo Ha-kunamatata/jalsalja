@@ -2,7 +2,7 @@
 // firebase.ts — Firebase 인증 & Firestore (순환참조 없음)
 // ════════════════════════════════════════════════════════
 import { initializeApp } from 'firebase/app';
-import { getFirestore, doc, setDoc, getDoc, deleteDoc, onSnapshot, collection, query, where, getDocs, type DocumentReference } from 'firebase/firestore';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, getFirestore, doc, setDoc, getDoc, deleteDoc, onSnapshot, collection, query, where, getDocs, type DocumentReference } from 'firebase/firestore';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -21,7 +21,11 @@ import { logError } from './errorLog';
 import { splitLedger, mergeLedger, daysOf, shardId, shardYear, shardsToWrite, stampOf, type LedgerDays } from './ledgerShards';
 
 const app = initializeApp(FIREBASE_CONFIG);
-const db = getFirestore(app);
+// 보내지 못한 쓰기를 기기에 남겨 앱을 껐다 켜도 연결되면 마저 올린다 (지원 안 하는 브라우저는 메모리 캐시)
+const db = (() => {
+  try { return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+  catch { return getFirestore(app); }
+})();
 const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 
