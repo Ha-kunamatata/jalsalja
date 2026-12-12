@@ -13,7 +13,7 @@ import * as H from './hub';
 import { state } from './state';
 import { getHealth } from './health/store';
 import { getGrowth, openGrowth, openStudyTimer } from './growth';
-import { openHealth, openHealthCard, openWeightEntry, openWorkoutEntry, healthRunInfo } from './health';
+import { openHealth, openHealthCard, openWeightEntry, openWorkoutEntry, healthRunInfo, addWaterCup } from './health';
 import { icon as hlIcon } from './health/view';
 import { buildForecast } from './forecast';
 import { upcomingCardBills } from './cardBills';
@@ -370,7 +370,7 @@ function recordOptions(): RecordOpt[] {
     { id: 'workout', space: 'health', title: '운동', sub: '세트 기록', pic: 'dumbbell', run: openWorkoutEntry },
     { id: 'weight', space: 'health', title: '체중', sub: '오늘 몸무게', pic: 'scale', run: openWeightEntry },
     {
-      id: 'water', space: 'health', title: '물', pic: 'drop', sub: water ? `오늘 ${water}잔` : '한 잔 더하기',
+      id: 'water', space: 'health', title: '물', pic: 'drop', sub: water ? `오늘 ${water}잔, 한 잔 더` : '눌러서 한 잔',
       run: () => openHealthCard('water'),
     },
     {
@@ -454,6 +454,13 @@ export function initHub() {
     closeSheetOutside(e, RECORD_SHEET);
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rec]');
     if (!b) return;
+    // 물은 시트에서 바로 한 잔 더한다 (여러 번 눌러도 된다)
+    if (b.dataset.rec === 'water') {
+      const n = addWaterCup();
+      const sub = b.querySelector('small');
+      if (sub && n) sub.textContent = `오늘 ${n}잔, 한 잔 더`;
+      return;
+    }
     const opt = recordOptions().find((o) => o.id === b.dataset.rec);
     // 시트 기록을 다 되감은 뒤에 다음 화면을 연다 (뒤로가기가 꼬이지 않게)
     if (opt) closeSheet(RECORD_SHEET, opt.run);

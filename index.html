@@ -8,13 +8,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="잘살자">
 <meta name="theme-color" content="#F6F3EE">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light dark">
 <title>잘살자</title>
 <meta name="description" content="공부, 돈, 건강을 한 곳에서 챙기는 앱. 공부 시간과 복습, 가계부와 1년 잔고 예측, 체중과 운동 기록을 함께 관리해요">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.json">
+<script src="/boot-theme.js"></script>
 </head>
 <body data-theme="warm" class="light-theme booting">
 
@@ -969,7 +970,11 @@
         <div class="bs-day-date" id="ledger-day-sheet-date">-</div>
         <div class="bs-day-dayname" id="ledger-day-sheet-dayname"></div>
       </div>
-      <button class="bs-close-btn" id="btn-ledger-day-close">✕</button>
+      <div class="bs-day-nav">
+        <button type="button" class="bs-day-step" data-day-step="-1" aria-label="전날">‹</button>
+        <button type="button" class="bs-day-step" data-day-step="1" aria-label="다음날">›</button>
+        <button class="bs-close-btn" id="btn-ledger-day-close" aria-label="닫기">✕</button>
+      </div>
     </div>
 
     <!-- 지출, 수입, 남는 돈 요약 -->
@@ -1040,7 +1045,7 @@
       <div class="bs-info-row bs-memo-row">
         <span class="bs-info-label">내용</span>
         <div style="flex:1;position:relative">
-          <input class="bs-memo-input" id="ledger-item-memo" type="text" placeholder="어디에 썼나요? (예: 스타벅스)" autocomplete="off" enterkeyhint="done" aria-label="내용">
+          <input class="bs-memo-input" id="ledger-item-memo" type="text" placeholder="어디에 썼나요? (예: 스타벅스)" autocomplete="off" maxlength="40" enterkeyhint="done" aria-label="내용">
           <div id="memo-suggestions" class="memo-suggestions"></div>
         </div>
       </div>
@@ -1637,9 +1642,6 @@
     <button class="search-filter-chip active" data-sf="all">전체</button>
     <button class="search-filter-chip" data-sf="expense">지출만</button>
     <button class="search-filter-chip" data-sf="income">수입만</button>
-    <button class="search-filter-chip" data-sf="impulse">충동</button>
-    <button class="search-filter-chip" data-sf="plan">계획</button>
-    <button class="search-filter-chip" data-sf="essential">필수</button>
   </div>
   <div id="search-results" class="search-results"></div>
 </div>

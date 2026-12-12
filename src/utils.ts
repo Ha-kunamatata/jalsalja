@@ -63,7 +63,8 @@ export function fmtFull(v: number | string | null | undefined): string {
 }
 
 function _compact(abs: number): string {
-  if (abs >= 100_000_000) {
+  // 99,995,000원 같은 값은 반올림하면 '10,000만'이 되므로 억으로 넘긴다
+  if (abs >= 99_995_000) {
     const v = abs / 100_000_000;
     return `${parseFloat(v.toFixed(1)).toLocaleString('ko-KR')}억`;
   }

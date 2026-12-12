@@ -123,7 +123,7 @@ describe('金 money ring', () => {
     // 오늘 쓴 돈은 오늘 한도를 바꾸지 않는다
     expect(R.dayAllowance({ ...ledger, [today]: [] }, budgets, today)).toBe(10000);
     expect(R.dayAllowance(ledger, {}, today)).toBeNull();
-    expect(R.dayAllowance(ledger, { '2026-11': { 식비: 1 } }, today)).toBeNull();
+    expect(R.dayAllowance(ledger, { '2027-01': { 식비: 1 } }, today)).toBeNull();
   });
   it('allowance never goes negative', () => {
     expect(R.dayAllowance({ '2026-12-01': [exp(900000)] }, budgets, today)).toBe(0);

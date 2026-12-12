@@ -18,9 +18,10 @@ export let currentLedgerYear = today().getFullYear();
 export let currentLedgerMonth = today().getMonth();
 
 // 마지막으로 보던 가계부 월 복원
+// 같은 날 안에서만 복원한다: 다음 날 열면 이번 달부터 (오늘 적은 기록이 바로 보이게)
 try {
   const saved = JSON.parse(localStorage.getItem('cashflow_ledger_ym') || 'null');
-  if (saved && typeof saved.y === 'number' && typeof saved.m === 'number') {
+  if (saved && typeof saved.y === 'number' && typeof saved.m === 'number' && saved.d === dateKey(today())) {
     currentLedgerYear = saved.y;
     currentLedgerMonth = saved.m;
   }
@@ -301,7 +302,12 @@ function renderLedgerCalendar() {
   const totalDays = lastDay.getDate();
 
   const ml = document.getElementById('btn-ledger-month-label');
-  if (ml) ml.textContent = `${y}년 ${m + 1}월`;
+  if (ml) {
+    // 다른 달을 보고 있으면 달 이름 옆 '이번 달'로 바로 돌아온다
+    const now = today();
+    const away = y !== now.getFullYear() || m !== now.getMonth();
+    ml.innerHTML = `${y}년 ${m + 1}월${away ? ' <button type="button" class="ledger-now-chip" data-ledger-now>이번 달</button>' : ''}`;
+  }
 
   const { expense: monthExp, dayMap } = getLedgerMonth(y, m);
   const spendDays = Object.keys(dayMap).length;
@@ -348,13 +354,16 @@ function renderLedgerCalendar() {
     const { expense: ledExp, income: ledInc } = getLedgerDay(dk);
     const dayExp = ledExp + (fixedDay[day]?.fe || 0);
     const dayInc = ledInc + (fixedDay[day]?.fi || 0);
+    // 오늘 뒤의 고정 항목은 아직 나간 돈이 아니라 예정이다: 히트맵에서 빼고 흐리게
+    const future = dk > dateKey(today());
+    const planned = future && !ledExp && !ledInc && (dayExp > 0 || dayInc > 0);
     // 히트맵: 지출 많을수록 배경 진하게
-    const heatPct = maxDay > 0 ? dayExp / maxDay : 0;
+    const heatPct = maxDay > 0 && !future ? dayExp / maxDay : future && maxDay > 0 ? ledExp / maxDay : 0;
     const heatLevel = heatPct > 0.8 ? 4 : heatPct > 0.5 ? 3 : heatPct > 0.25 ? 2 : heatPct > 0 ? 1 : 0;
 
     const itemCount = (state.ledgerData?.[dk] || []).length + fixedForDate(state.entries || [], dk, floorYm).length;
     html += `
-      <div class="ledger-day ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''} ${heatLevel > 0 ? 'heat-' + heatLevel : ''}" data-dk="${dk}">
+      <div class="ledger-day ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''} ${heatLevel > 0 ? 'heat-' + heatLevel : ''}${planned ? ' planned' : ''}" data-dk="${dk}">
         <div class="ledger-day-top">
           <div class="${numClass}">${day}</div>
           ${itemCount > 0 ? `<div class="ledger-day-dot-count">${itemCount}</div>` : ''}
@@ -589,7 +598,7 @@ function _renderMonthlyStats() {
     const col = LEDGER_CAT_COLORS[cat] || 'var(--k5t)';
     const pct = Math.round((amt / total) * 100);
     donutLegend += `
-      <div class="lstat-cat-row stagger-item" style="--stagger-idx:${ci}">
+      <div class="lstat-cat-row stagger-item is-tap" style="--stagger-idx:${ci}" role="button" tabindex="0" data-search-cat="${escapeHtml(cat)}" aria-label="${escapeHtml(cat)} 내역 보기">
         <span class="lstat-cat-dot" style="background:${col}"></span>
         <span class="lstat-cat-name">${escapeHtml(cat)}</span>
         <div class="lstat-cat-bar"><div style="width:${pct}%;background:${col};height:100%;border-radius:4px;opacity:.85"></div></div>
@@ -897,13 +906,19 @@ function _renderAnnualStats() {
   _renderHeatmap(y);
 }
 
+/** 가계부를 이번 달로 */
+export function ledgerToThisMonth() {
+  const now = today();
+  changeLedgerMonth((now.getFullYear() - currentLedgerYear) * 12 + now.getMonth() - currentLedgerMonth);
+}
+
 export function changeLedgerMonth(diff) {
   currentLedgerMonth += diff;
 
   if (currentLedgerMonth < 0)  { currentLedgerMonth = 11; currentLedgerYear--; }
   if (currentLedgerMonth > 11) { currentLedgerMonth = 0;  currentLedgerYear++; }
 
-  localStorage.setItem('cashflow_ledger_ym', JSON.stringify({ y: currentLedgerYear, m: currentLedgerMonth }));
+  localStorage.setItem('cashflow_ledger_ym', JSON.stringify({ y: currentLedgerYear, m: currentLedgerMonth, d: dateKey(today()) }));
   _selectedLedgerDate = null;
 
   renderLedger();

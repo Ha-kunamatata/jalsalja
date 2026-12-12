@@ -2202,3 +2202,28 @@ body.bal-hidden[data-theme] .hero-stat-val.amt { font-size: 0 !important; }
 /* 일주일 후기 */
 .ck-q { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
 .ck-q legend { padding: 0; margin-bottom: 8px; font-size: var(--fs-body-sm); font-weight: 700; color: var(--c-text, var(--text)); }
+
+/* 움직임 줄이기: 부드러운 스크롤도 끈다 */
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto !important; } }
+html[data-boot-theme="dark"] body.booting, html[data-boot-theme="dark"] #boot-splash { background: #0B0C0F; }
+html[data-boot-theme="clean"] body.booting, html[data-boot-theme="clean"] #boot-splash { background: #F2F4F6; }
+
+/* 바탕(넘겨 당길 때 보이는 곳)과 날짜 선택 같은 기본 입력의 색을 테마에 맞춘다 */
+html { color-scheme: light; background: #F6F3EE; }
+html:has(body[data-theme="clean"]) { background: #F2F4F6; }
+html:has(body[data-theme="dark"]), html[data-boot-theme="dark"] { color-scheme: dark; background: #0B0C0F; }
+.budget-inherit { margin-top: 4px; font-size: var(--fs-caption); color: var(--c-text3, var(--text3)); }
+/* 가계부 달력: 오늘 뒤 고정 항목만 있는 날은 예정이라 흐리게 */
+.ledger-day.planned .ledger-day-amounts { opacity: .5; }
+.ledger-day.planned .ledger-day-expense, .ledger-day.planned .ledger-day-income { font-weight: 600; }
+.ledger-now-chip { margin-left: 6px; min-height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--c-line, var(--border)); background: var(--c-surface2, transparent); color: var(--c-accent-text, var(--c-accent)); font: inherit; font-size: var(--fs-caption); font-weight: 700; cursor: pointer; vertical-align: middle; position: relative; }
+.ledger-now-chip::after { content: ''; position: absolute; inset: -8px -4px; }
+/* 검색: 찾은 것 요약, 기본 지우기 버튼 숨김 (우리 버튼과 겹친다) */
+.search-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 10px 16px 4px; font-size: var(--fs-body-sm); font-weight: 700; color: var(--c-text, var(--text)); }
+.search-summary small { font-size: var(--fs-caption); font-weight: 500; color: var(--c-text3, var(--text3)); }
+#search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+.search-result-card { cursor: pointer; }
+.lstat-cat-row.is-tap { cursor: pointer; border-radius: 10px; } .lstat-cat-row.is-tap:active { background: var(--c-surface2, var(--bg3)); }
+.bs-day-nav { display: flex; align-items: center; gap: 4px; }
+.bs-day-step { width: 44px; height: 44px; border-radius: 12px; border: 0; background: transparent; color: var(--c-text2, var(--text2)); font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.bs-day-step:active { background: var(--c-surface2, var(--bg3)); }

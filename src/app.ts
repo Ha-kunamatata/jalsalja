@@ -60,6 +60,7 @@ import {
   ensureStateFields,
   resetState,
   validateState,
+  hasUnsent,
 } from './state';
 import { migrateCategoryNames } from './categoryNames';
 
@@ -82,6 +83,7 @@ import {
   setForecastFilter,
   setEntryFilter,
   changeLedgerMonth,
+  ledgerToThisMonth,
   setLedgerMode,
   setLedgerListQuery,
   setLedgerListFilter,
@@ -125,6 +127,7 @@ import {
   deleteEntry,
   updateCardData,
   openLedgerDaySheet,
+  stepLedgerDay,
   closeLedgerDaySheet,
   openLedgerItemForm,
   closeLedgerItemForm,
@@ -744,21 +747,24 @@ function _runLaunchAction() {
   _launchActionDone = true;
   const action = _launchAction();
   if (!action) return;
-  setTimeout(() => {
-    if (action === 'add-expense') openLedgerItemForm(dateKey(new Date()), null);
-    else if (action === 'import') openImportSheet('file');
-    else if (action === 'water') quickWater();
-    else if (action === 'weight') openWeightEntry();
-    else if (action === 'forecast') navigate('forecast');
-    else if (action === 'loans') navigate('loans');
-    else if (action === 'assets') navigate('assets');
-    else if (action === 'cards') { navigate('entries'); setTimeout(() => (document.querySelector('[data-entries-tab="cards"]') as HTMLElement | null)?.click(), 100); }
-    else if (action === 'health') setSpace('health');
-    else if (action === 'growth') setSpace('growth');
-    else if (action === 'share') openRecordSheet(_sharedText || '');
-    else if (action === 'weekly') openWeekly(_launchWeek);
-    else if (action === 'card-book') { showProfile(); openCardBook(); }
-  }, 350);
+  setTimeout(() => runAction(action, _launchWeek), 350);
+}
+
+/** 바로가기, 알림이 가리키는 동작 (?action=) 실행. 앱을 켤 때와 켜 둔 채 알림을 눌렀을 때 같이 쓴다 */
+function runAction(action: string, week: string | null = null) {
+  if (action === 'add-expense') openLedgerItemForm(dateKey(new Date()), null);
+  else if (action === 'import') openImportSheet('file');
+  else if (action === 'water') quickWater();
+  else if (action === 'weight') openWeightEntry();
+  else if (action === 'forecast') navigate('forecast');
+  else if (action === 'loans') navigate('loans');
+  else if (action === 'assets') navigate('assets');
+  else if (action === 'cards') { navigate('entries'); setTimeout(() => (document.querySelector('[data-entries-tab="cards"]') as HTMLElement | null)?.click(), 100); }
+  else if (action === 'health') setSpace('health');
+  else if (action === 'growth') setSpace('growth');
+  else if (action === 'share') openRecordSheet(_sharedText || '');
+  else if (action === 'weekly') openWeekly(week);
+  else if (action === 'card-book') { showProfile(); openCardBook(); }
 }
 
 function _showAppShell() {
@@ -897,6 +903,7 @@ if (!isDemo()) initAuth(
       // 다른 계정 → 이전 사용자의 로컬 데이터 + 메모리 상태 완전 초기화
       localStorage.removeItem('cashflow_v21');
       localStorage.removeItem('gemini_api_key');
+      localStorage.removeItem('cashflow_household'); // 이전 계정의 가계부 공유 코드
       localStorage.setItem('cashflow_uid', user.uid);
       resetState();  // 메모리 상태도 빈 값으로 리셋
     }
@@ -910,7 +917,11 @@ if (!isDemo()) initAuth(
 
     // 클라우드에 예전 분류 이름(가운데 점)이 남아 있으면 고친 뒤 다시 올린다
     let renamedCats = false;
-    if (cloud) {
+    // 오프라인에서 적고 못 올린 기록이 있으면 이 기기 것을 올린다 (클라우드가 덮어쓰지 않게)
+    const unsent = prevUid === user.uid && hasUnsent(user.uid);
+    if (cloud && unsent) {
+      setTimeout(() => save(), 0);
+    } else if (cloud) {
       if (validateState(cloud)) {
         Object.assign(state, cloud);
         renamedCats = migrateCategoryNames(state);
@@ -966,6 +977,8 @@ if (!isDemo()) initAuth(
       }
       // 내가 방금 저장한 내용이 되돌아온 것이거나 이미 같은 내용이면 무시
       if (_cloudComparable(cloudData) === _cloudComparable(state)) return;
+      // 아직 못 올린 기록이 있으면 그걸 먼저 올린다 (올라가면 같은 내용으로 돌아온다)
+      if (hasUnsent(user.uid)) return;
       const localTheme = state.theme; // 테마는 기기별 설정 유지
       Object.assign(state, cloudData);
       state.theme = localTheme;
@@ -974,7 +987,7 @@ if (!isDemo()) initAuth(
       else localStorage.setItem('cashflow_v21', JSON.stringify(state));
       applyTheme();
       renderAll();
-      showBadge('다른 기기에서 업데이트됨');
+      showBadge('다른 기기에서 바꾼 내용을 가져왔어요');
     });
   },
   () => {
@@ -1353,6 +1366,13 @@ document.getElementById('ledger-list-body')?.addEventListener('keydown', (e) => 
 });
 document.getElementById('btn-ledger-prev')?.addEventListener('click', () => changeLedgerMonth(-1));
 document.getElementById('btn-ledger-next')?.addEventListener('click', () => changeLedgerMonth(1));
+document.querySelector('#ledger-day-sheet .bs-day-nav')?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-day-step]');
+  if (b) stepLedgerDay(Number(b.dataset.dayStep));
+});
+document.getElementById('btn-ledger-month-label')?.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('[data-ledger-now]')) ledgerToThisMonth();
+});
 
 // 달력 스와이프로 월 이동
 {
@@ -1581,9 +1601,21 @@ document.getElementById('btn-signout-confirm')?.addEventListener('click', async 
   closeSheet('signout-sheet');
   if (isDemo()) { exitDemo(); return; }
   showLoading('로그아웃 중…');
+  const uid = localStorage.getItem('cashflow_uid') || '';
   await signOutUser();
+  // 공유 폰에서 다음에 켤 때 이 계정 화면이 로그인 없이 뜨지 않게 이 기기의 가계부를 비운다.
+  // 아직 못 올린 기록이 있으면 지우지 않는다 (같은 계정으로 다시 들어오면 그때 올린다)
+  try {
+    localStorage.removeItem('cashflow_household');
+    if (!uid || !hasUnsent(uid)) {
+      localStorage.removeItem('cashflow_uid');
+      localStorage.removeItem('cashflow_v21');
+      localStorage.removeItem('gemini_api_key');
+    }
+  } catch { /* 저장소를 못 쓰면 그대로 */ }
   hideLoading();
-  showBadge('로그아웃되었습니다');
+  try { sessionStorage.setItem('jl-signed-out', '1'); } catch { /* 없음 */ }
+  location.reload();
 });
 document.getElementById('signout-sheet')?.addEventListener('click', (e) => closeSheetOutside(e, 'signout-sheet'));
 
@@ -2213,19 +2245,43 @@ document.getElementById('goal-join-code-input')?.addEventListener('input', (e) =
 // ── 서비스워커 등록 ──
 // 새 버전이 배포돼도 쓰는 도중에 화면을 새로고침하지 않는다. 화면(HTML)은 항상
 // 네트워크에서 먼저 받으므로, 다음에 앱을 열 때 자연스럽게 새 버전이 적용된다.
+// 앱을 며칠씩 켜 둘 수 있어서, 돌아올 때 한 시간에 한 번 새 버전을 확인하고 준비되면 알려 준다.
 if ('serviceWorker' in navigator) {
+  let swReg: ServiceWorkerRegistration | null = null;
+  let lastCheck = Date.now();
+  const hadController = !!navigator.serviceWorker.controller;
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').then((r) => { swReg = r; }).catch(() => {});
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !swReg || Date.now() - lastCheck < 3_600_000) return;
+    lastCheck = Date.now();
+    swReg.update().catch(() => {});
+  });
+  let told = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || told) return; // 처음 설치는 알리지 않는다
+    told = true;
+    toast('새 버전이 준비됐어요', { action: { label: '새로 고침', run: () => location.reload() }, duration: 8000 });
   });
   // 앱이 열려 있을 때 알림을 누르면 그 화면으로 간다
   navigator.serviceWorker.addEventListener('message', (e) => {
     const d = e.data as { type?: string; url?: string } | null;
     if (d?.type !== 'notif-open' || !d.url) return;
-    if (d.url.includes('action=forecast')) navigate('forecast');
-    else if (d.url.includes('action=loans')) navigate('loans');
-    else if (d.url.includes('action=weekly')) openWeeklyFromUrl(d.url);
+    try {
+      const q = new URL(d.url, location.origin).searchParams;
+      const action = q.get('action');
+      if (action) runAction(action, q.get('w'));
+    } catch { /* 주소가 이상하면 그대로 */ }
   });
 }
+
+// 배포로 예전 조각 파일이 사라졌거나 오프라인이라 화면 조각을 못 받으면 알려 준다
+window.addEventListener('vite:preloadError', (e) => {
+  e.preventDefault();
+  if (navigator.onLine) toast('앱이 새 버전으로 바뀌었어요', { action: { label: '새로 고침', run: () => location.reload() } });
+  else toast('인터넷에 연결되면 열 수 있어요');
+});
 
 // 시작하기 체크리스트
 document.getElementById('home-onboard')?.addEventListener('click', (e) => {
@@ -2407,11 +2463,15 @@ document.getElementById('report-cat-trend-chips')?.addEventListener('click', (e)
     _renderResults(input.value);
   });
 
-  function openSearch() {
+  function openSearch(prefill = '') {
     overlay.style.display = 'flex';
-    setTimeout(() => input.focus(), 80);
-    _renderResults('');
+    input.value = prefill;
+    clearBtn.style.display = prefill ? 'flex' : 'none';
+    if (!prefill) setTimeout(() => input.focus(), 80);
+    _renderResults(prefill);
   }
+  // 월별 요약의 분류 줄 같은 곳에서 그 분류로 바로 찾는다
+  (window as unknown as { _openSearch?: (q: string) => void })._openSearch = (q) => openSearch(q);
   function closeSearch() {
     overlay.style.display = 'none';
     input.value = '';
@@ -2429,24 +2489,22 @@ document.getElementById('report-cat-trend-chips')?.addEventListener('click', (e)
       + escapeHtml(text.slice(idx + query.length));
   }
 
-  const TAG_FILTER_MAP = { impulse: '충동', plan: '계획', essential: '필수' };
-
   function _renderResults(query) {
     const q = query.trim().toLowerCase();
+    // 금액은 쉼표, '원'을 빼고 맞춘다 (6,100 → 6100)
+    const qNum = q.replace(/[,\s원]/g, '');
     const allItems = [];
 
     for (const [dk, entries] of Object.entries(state.ledgerData || {})) {
       for (const item of entries) {
         const catMatch  = item.category?.toLowerCase().includes(q);
         const memoMatch = item.memo?.toLowerCase().includes(q);
-        const amtMatch  = String(item.amount).includes(q);
+        const amtMatch  = /^\d+$/.test(qNum) && String(item.amount).includes(qNum);
         const dateMatch = dk.includes(q);
         if (!q || catMatch || memoMatch || amtMatch || dateMatch) {
           // Apply filter
           if (_activeFilter === 'expense' && item.type !== 'expense') continue;
           if (_activeFilter === 'income' && item.type !== 'income') continue;
-          const tagFilter = TAG_FILTER_MAP[_activeFilter];
-          if (tagFilter && item.tag !== tagFilter) continue;
           allItems.push({ dk, item });
         }
       }
@@ -2459,6 +2517,10 @@ document.getElementById('report-cat-trend-chips')?.addEventListener('click', (e)
       results.innerHTML = `<div class="search-empty">${q ? '검색 결과가 없어요' : '가계부에 기록된 내역이 없어요'}</div>`;
       return;
     }
+    // 찾은 것 요약: 건수와 지출, 수입 합계 (120건 넘으면 최근 120건만 보여 준다고 알린다)
+    const sumExp = allItems.filter(({ item }) => isSpendItem(item)).reduce((s, { item }) => s + item.amount, 0);
+    const sumInc = allItems.filter(({ item }) => isEarnItem(item)).reduce((s, { item }) => s + item.amount, 0);
+    const summary = q ? `<div class="search-summary">${allItems.length}건${sumExp ? `, 지출 ${fmtShort(sumExp)}` : ''}${sumInc ? `, 수입 ${fmtShort(sumInc)}` : ''}${allItems.length > slice.length ? `<small>최근 ${slice.length}건만 보여 드려요</small>` : ''}</div>` : '';
 
     // 날짜별 그룹
     const groups = {};
@@ -2473,9 +2535,10 @@ document.getElementById('report-cat-trend-chips')?.addEventListener('click', (e)
     const yest = new Date(now); yest.setDate(now.getDate() - 1);
     const yestDk = `${yest.getFullYear()}-${_p2(yest.getMonth()+1)}-${_p2(yest.getDate())}`;
 
-    results.innerHTML = Object.entries(groups).map(([dk, dayItems]) => {
+    results.innerHTML = summary + Object.entries(groups).map(([dk, dayItems]) => {
       const d = keyDate(dk);
       const dateLabel = dk === todayDk ? '오늘' : dk === yestDk ? '어제'
+        : d.getFullYear() !== now.getFullYear() ? `${d.getFullYear()}. ${d.getMonth()+1}. ${d.getDate()}.`
         : `${d.getMonth()+1}월 ${d.getDate()}일`;
       const dayExp = dayItems.filter(isSpendItem).reduce((s, i) => s + i.amount, 0);
       const dayInc = dayItems.filter(isEarnItem).reduce((s, i) => s + i.amount, 0);
@@ -2484,7 +2547,7 @@ document.getElementById('report-cat-trend-chips')?.addEventListener('click', (e)
         const col = LEDGER_CAT_COLORS[item.category] || 'var(--k5t)';
         const sign = item.type === 'expense' ? '\u2212' : '+';
         const amtColor = item.type === 'expense' ? 'var(--red2)' : 'var(--green2)';
-        return `<div class="search-result-card" data-dk="${dk}">
+        return `<div class="search-result-card" data-dk="${dk}" data-id="${escapeHtml(item.id || '')}" role="button" tabindex="0">
           ${catIcon(item.category, item.memo, item.type)}
           <div class="search-result-info">
             <div class="search-result-cat">${highlight(item.category || '', query)}</div>
@@ -2520,14 +2583,16 @@ document.getElementById('report-cat-trend-chips')?.addEventListener('click', (e)
     const row = e.target.closest('[data-dk]');
     if (!row) return;
     const dk = row.dataset.dk;
+    const id = row.dataset.id;
     closeSearch();
-    // 기록 탭으로 이동 후 해당 날짜 열기
+    // 그 기록을 바로 고치는 창으로 연다 (검색은 닫아도 돌아오면 다시 찾을 수 있다)
+    if (id) { openLedgerItemForm(dk, id); return; }
     const ledgerBtn = document.querySelector('.nav-btn[data-page="ledger"]');
     navigate('ledger', ledgerBtn);
     setTimeout(() => _toggleLedgerInlinePanel(dk), 280);
   });
 
-  openBtn?.addEventListener('click', openSearch);
+  openBtn?.addEventListener('click', () => openSearch());
   closeBtn?.addEventListener('click', closeSearch);
 
   document.addEventListener('keydown', (e) => {
@@ -2606,3 +2671,45 @@ document.getElementById('report-cat-trend-chips')?.addEventListener('click', (e)
     setTimeout(() => { sugBox.innerHTML = ''; }, 200);
   });
 })();
+
+// ── 연결 상태: 끊기면 알려 주고, 다시 이어지면 못 올린 가계부를 올린다 ──
+window.addEventListener('offline', () => {
+  if (document.getElementById('login-screen')?.style.display !== 'none') return;
+  showBadge('오프라인이에요. 적은 기록은 연결되면 올릴게요');
+});
+window.addEventListener('online', () => {
+  const uid = localStorage.getItem('cashflow_uid') || '';
+  if (!uid || !hasUnsent(uid) || !window.firebaseReady) return;
+  save();
+  showBadge('다시 연결됐어요. 기록을 올리고 있어요');
+});
+
+// 로그아웃하고 새로 불러온 뒤 한 번 알려 준다
+try {
+  if (sessionStorage.getItem('jl-signed-out')) {
+    sessionStorage.removeItem('jl-signed-out');
+    setTimeout(() => toast('로그아웃했어요'), 600);
+  }
+} catch { /* 없음 */ }
+
+// 움직임 줄이기를 켠 사람에게는 코드에서 부르는 부드러운 스크롤도 바로 이동으로 바꾼다
+(() => {
+  const mq = matchMedia('(prefers-reduced-motion: reduce)');
+  const fix = <T,>(o: T): T => (mq.matches && o && typeof o === 'object' && (o as ScrollOptions).behavior === 'smooth'
+    ? { ...o, behavior: 'instant' as ScrollBehavior } : o);
+  const into = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (arg?: boolean | ScrollIntoViewOptions) { return into.call(this, fix(arg)); };
+  const to = window.scrollTo.bind(window) as (o?: ScrollToOptions) => void;
+  window.scrollTo = ((a?: ScrollToOptions | number, b?: number) => (typeof a === 'number' ? to({ left: a, top: b }) : to(fix(a)))) as typeof window.scrollTo;
+})();
+
+// 월별 요약의 분류 줄을 누르면 그 분류 내역을 찾아 보여 준다
+document.addEventListener('click', (e) => {
+  const row = (e.target as HTMLElement).closest<HTMLElement>('[data-search-cat]');
+  if (row?.dataset.searchCat) (window as unknown as { _openSearch?: (q: string) => void })._openSearch?.(row.dataset.searchCat);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const row = (e.target as HTMLElement).closest?.('[data-search-cat]') as HTMLElement | null;
+  if (row?.dataset.searchCat) { e.preventDefault(); (window as unknown as { _openSearch?: (q: string) => void })._openSearch?.(row.dataset.searchCat); }
+});

@@ -17,6 +17,7 @@ import type { HealthData } from './health/model';
 import type { BudgetMap, Entry, LedgerData, LedgerItem } from './types';
 import { fixedMatcher } from './spendModel';
 import { fmtShort } from './utils';
+import { getMonthBudget } from './budget';
 
 export type RingKey = 'growth' | 'money' | 'health';
 export const RING_ORDER: RingKey[] = ['growth', 'money', 'health'];
@@ -170,7 +171,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 /** 이번 달 예산 (카테고리 → 금액, 0보다 큰 것만) */
 function monthBudget(budgets: BudgetMap, dk: string): Record<string, number> {
-  const raw = budgets?.[dk.slice(0, 7)] || {};
+  const raw = getMonthBudget(budgets, Number(dk.slice(0, 4)), Number(dk.slice(5, 7)) - 1);
   const out: Record<string, number> = {};
   for (const [c, v] of Object.entries(raw)) if (Number(v) > 0) out[c] = Number(v);
   return out;
