@@ -28,6 +28,7 @@
    - App name: `잘살자`, Launcher name: `잘살자`
    - Version code `1`, Version name `1.0.0`
    - Display mode `standalone`, Status bar color `#F6F3EE`, Navigation bar color `#F6F3EE`
+   - Orientation `default` (세로 고정 `portrait`로 만들면 키보드 커버를 단 태블릿처럼 가로로 고정된 기기에서 화면이 검정과 흰색으로 깜빡이며 안 열립니다)
    - Signing key: **Create new** 🔑 — 비밀번호를 직접 정하고, 받은 `signing.keystore`와 `signing-key-info.txt`를 안전한 곳(클라우드 비공개 폴더 등)에 백업. 잃어버리면 업데이트가 어려워집니다.
 3. 받은 zip 안의 `*.aab`가 스토어 업로드용입니다.
 
@@ -120,6 +121,7 @@
 ## 8. 업데이트
 
 - **웹 기능 변경**: 그냥 main에 푸시 → 자동 반영 (스토어 작업 없음)
+- **화면 방향 같은 앱 설정 변경**: manifest.json만 바꾸면 이미 설치된 앱에는 안 들어갑니다. 아래처럼 다시 빌드해서 올려야 해요
 - **아이콘·이름·패키지 설정 변경**: PWABuilder에서 같은 키스토어로 다시 빌드, Version code +1 → 새 버전 업로드
 
 ## 스토어 등록 자료
