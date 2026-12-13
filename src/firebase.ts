@@ -23,6 +23,8 @@ import { splitLedger, mergeLedger, daysOf, shardId, shardYear, shardsToWrite, st
 const app = initializeApp(FIREBASE_CONFIG);
 // 보내지 못한 쓰기를 기기에 남겨 앱을 껐다 켜도 연결되면 마저 올린다 (지원 안 하는 브라우저는 메모리 캐시)
 const db = (() => {
+  // 켜다가 연달아 멈췄으면(boot-guard.js) 기기 저장 캐시 없이 켠다
+  if ((globalThis as { __jlSafe?: boolean }).__jlSafe) return getFirestore(app);
   try { return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
   catch { return getFirestore(app); }
 })();
