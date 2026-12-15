@@ -364,7 +364,9 @@ export function showForm(entry) {
   document.getElementById('f-amount').value = entry?.amount || '';
   document.getElementById('f-repeat').value = entry?.repeat || '매월';
   document.getElementById('f-day').value = entry?.day || '';
-  document.getElementById('f-endmonth').value = entry?.endMonth || '';
+  document.getElementById('f-endmonth').value = ymInput(entry?.endMonth);
+  // 시작월: 새 항목은 이번 달, 고칠 때는 적어 둔 달 (예전 항목은 빈칸 = 처음부터)
+  (document.getElementById('f-startmonth') as HTMLInputElement).value = ymInput(entry ? entry.startMonth : thisStartMonth());
   document.getElementById('f-date').value = entry?.date || '';
   document.getElementById('form-save-btn').textContent = entry ? '수정 완료' : '추가';
 
@@ -373,7 +375,7 @@ export function showForm(entry) {
   const cardSel = document.getElementById('f-card');
   if (cardSel) {
     cardSel.innerHTML = '<option value="">없음</option>' +
-      cards.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${c.payDay}일)</option>`).join('');
+      cards.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${cardPayText(c)})</option>`).join('');
     cardSel.value = entry?.card || '';
   }
 
@@ -439,6 +441,24 @@ export function onRepeatChange() {
   const dateLabel = document.getElementById('date-label');
   if (dateLabel) dateLabel.textContent = rep === '격주' ? '시작일 (여기서부터 2주마다)' : rep === '매년' ? '날짜 (해마다 이 날에)' : '날짜';
   document.getElementById('date-wrap').style.display = rep !== '매월' ? 'block' : 'none';
+  // 시작월은 매월 항목만 (격주, 매년, 1회성은 날짜가 곧 시작)
+  const sw = document.getElementById('startmonth-wrap');
+  if (sw) sw.style.display = rep === '매월' ? '' : 'none';
+}
+
+/** 'YYYYMM' → 입력칸에 보일 '2026-12' */
+function ymInput(ym?: string | null): string {
+  return ym && /^\d{6}$/.test(ym) ? `${ym.slice(0, 4)}-${ym.slice(4)}` : '';
+}
+
+/** 2027-03, 2027.3, 2027/3, 2027년 3월, 202703 → '202703'. 빈칸은 '', 틀리면 null */
+function parseYmInput(raw: string): string | null {
+  const t = raw.trim();
+  if (!t) return '';
+  const m = t.match(/^(\d{4})\s*[-./년]?\s*(\d{1,2})\s*월?$/);
+  const mo = m ? Number(m[2]) : 0;
+  if (!m || mo < 1 || mo > 12) return null;
+  return `${m[1]}${String(mo).padStart(2, '0')}`;
 }
 
 export async function saveEntry() {
@@ -462,31 +482,41 @@ export async function saveEntry() {
     toast('날짜를 골라 주세요');
     return;
   }
-  // 종료월: 2027-03, 2027.3, 2027/3, 202703 모두 받아 YYYYMM으로 맞춘다
-  const endRaw = document.getElementById('f-endmonth').value.trim();
-  let endMonth = null;
-  if (endRaw) {
-    const m = endRaw.match(/^(\d{4})\s*[-./년]?\s*(\d{1,2})\s*월?$/);
-    const mo = m ? Number(m[2]) : 0;
-    if (!m || mo < 1 || mo > 12) {
-      toast('종료월은 2027-03처럼 연도와 달로 적어 주세요');
-      return;
-    }
-    endMonth = `${m[1]}${String(mo).padStart(2, '0')}`;
+  // 종료월, 시작월: 2027-03, 2027.3, 2027/3, 202703 모두 받아 YYYYMM으로 맞춘다
+  const endParsed = parseYmInput(document.getElementById('f-endmonth').value);
+  if (endParsed === null) {
+    toast('종료월은 2027-03처럼 연도와 달로 적어 주세요');
+    return;
   }
+  const endMonth = endParsed || null;
   const prev = state.editId ? state.entries.find((e) => e.id === state.editId) : null;
   const now = new Date();
+  const repeat = document.getElementById('f-repeat').value;
+  // 매월 항목은 적은 시작월 (빈칸이면 처음부터). 그 밖에는 새 항목은 이번 달, 고칠 때는 그대로
+  let startMonth: string | undefined = prev ? prev.startMonth : thisStartMonth(now);
+  if (repeat === '매월') {
+    const st = parseYmInput((document.getElementById('f-startmonth') as HTMLInputElement).value);
+    if (st === null) {
+      toast('시작월은 2026-12처럼 연도와 달로 적어 주세요');
+      return;
+    }
+    startMonth = st || undefined;
+  }
+  if (startMonth && endMonth && endMonth < startMonth) {
+    toast('종료월이 시작월보다 앞이에요');
+    return;
+  }
 
   const entry = {
     ...(prev || {}),
-    // 새로 넣는 고정 항목은 이번 달부터 센다 (예전 달 통계에 끼지 않게). 고칠 때는 그대로
-    ...(prev ? {} : { startMonth: thisStartMonth(now) }),
+    // 시작월 앞 달에는 이 항목을 세지 않는다 (예전 달 통계에 끼지 않게)
+    startMonth,
     id: state.editId || uid(),
     type: state.formType,
     name,
     amount,
     category: document.getElementById('f-category').value,
-    repeat: document.getElementById('f-repeat').value,
+    repeat,
     day: dayIn || null,
     card: document.getElementById('f-card').value,
     endMonth,
@@ -494,7 +524,8 @@ export async function saveEntry() {
   };
 
   // 금액만 바뀐 오래된 매월 항목: 지난 달 기록은 그대로 두고 이번 달부터 바꿀지 묻는다
-  if (prev && canSplitFromThisMonth(prev, entry, ledgerFloorYm(state.ledgerData), now)) {
+  if (!entry.startMonth) delete entry.startMonth;
+  if (prev && (prev.startMonth || '') === (entry.startMonth || '') && canSplitFromThisMonth(prev, entry, ledgerFloorYm(state.ledgerData), now)) {
     const fromNow = await confirmDialog({
       title: '이번 달부터 바꿀까요?',
       body: `지난 달까지는 ${fmtShort(prev.amount)}으로 두고, 이번 달부터 ${fmtShort(amount)}으로 셀게요. 처음부터 바꾸려면 "전부 바꾸기"를 눌러 주세요.`,
@@ -2372,8 +2403,25 @@ export function openCardForm(id) {
   colorSel.value = card?.color || '';
   if (colorSel.selectedIndex < 0) colorSel.selectedIndex = 0; // 새 카드는 첫 색
   document.getElementById('cf-payday').value = card?.payDay || 1;
+  onCardTypeChange();
   (document.getElementById('cf-perf') as HTMLInputElement).value = card?.perfGoal ? String(card.perfGoal) : '';
   openSheet('card-form-overlay');
+}
+
+/** 체크카드는 결제일이 없다 (쓰는 날 통장에서 바로 빠진다) */
+export function onCardTypeChange() {
+  const debit = (document.getElementById('cf-type') as HTMLSelectElement).value === 'debit';
+  const wrap = document.getElementById('cf-payday-wrap');
+  if (wrap) wrap.style.display = debit ? 'none' : '';
+  const hint = document.getElementById('cf-type-hint');
+  if (hint) hint.textContent = debit
+    ? '체크카드는 쓰는 날 통장에서 바로 빠져서 결제일이 없어요.'
+    : '신용카드로 쓴 건 쓴 날 지출로 세고, 결제일에 나가는 카드값은 지출로 또 세지 않아요.';
+}
+
+/** 카드 옆에 붙일 짧은 결제 안내: 신용카드는 '15일', 체크카드는 '체크' */
+export function cardPayText(c: { type?: string; payDay?: number }): string {
+  return c.type === 'debit' ? '체크' : `${c.payDay || 1}일`;
 }
 
 export function hideCardForm() {
@@ -2412,7 +2460,7 @@ export function saveCard() {
   if (cardSel) {
     const allCards = state.cards;
     cardSel.innerHTML = '<option value="">없음</option>' +
-      allCards.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${c.payDay}일)</option>`).join('');
+      allCards.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${cardPayText(c)})</option>`).join('');
   }
 }
 

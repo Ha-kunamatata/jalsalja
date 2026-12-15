@@ -114,7 +114,7 @@ export function renderEntries() {
     const cardInfo = e.card ? getCards().find(c => c.id === e.card || c.name === e.card) : null;
     const amtClass = e.type === 'income' ? 'income' : e.category === '할부' ? 'halbu-h' : 'expense';
     const cardBadge = cardInfo
-      ? `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:6px;font-size:var(--fs-micro);font-weight:800;background:${cardInfo.color}22;color:${cardInfo.color};border:1px solid ${cardInfo.color}44;vertical-align:middle">${escapeHtml(cardInfo.name)} ${cardInfo.payDay}일</span>`
+      ? `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:6px;font-size:var(--fs-micro);font-weight:800;background:${cardInfo.color}22;color:${cardInfo.color};border:1px solid ${cardInfo.color}44;vertical-align:middle">${escapeHtml(cardInfo.name)} ${cardInfo.type === 'debit' ? '체크' : `${cardInfo.payDay}일`}</span>`
       : (e.card ? `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:6px;font-size:var(--fs-micro);font-weight:800;background:rgba(100,116,139,0.15);color:var(--text3);vertical-align:middle">${escapeHtml(e.card)}</span>` : '');
 
     const endMonthStr = escapeHtml(String(e.endMonth || ''));
@@ -251,7 +251,7 @@ export function renderCardDefs() {
       <div class="card-def-dot" style="background:${escapeHtml(card.color)}"></div>
       <div style="flex:1">
         <div style="font-size:var(--fs-label);font-weight:700;color:var(--text)">${escapeHtml(card.name)}</div>
-        <div style="font-size:var(--fs-micro);color:var(--text3)">매월 ${card.payDay}일 결제</div>
+        <div style="font-size:var(--fs-micro);color:var(--text3)">${card.type === 'debit' ? '체크카드, 쓰는 날 바로 빠져요' : `신용카드, 매월 ${card.payDay}일 결제`}</div>
         ${_perfHtml(card)}
       </div>
       <button class="icon-btn edit card-def-edit-btn" data-id="${escapeHtml(card.id)}" title="수정">
@@ -335,7 +335,7 @@ export function renderCardMonths() {
         <div style="margin-bottom:12px">
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px">
             <div style="width:8px;height:8px;border-radius:50%;background:${escapeHtml(card.color)};flex-shrink:0"></div>
-            <div style="font-size:var(--fs-caption);font-weight:700;color:var(--text2)">${escapeHtml(card.name)} <span style="font-weight:400;color:var(--text3)">(${card.payDay}일)</span></div>
+            <div style="font-size:var(--fs-caption);font-weight:700;color:var(--text2)">${escapeHtml(card.name)} <span style="font-weight:400;color:var(--text3)">(${card.type === 'debit' ? '체크' : `${card.payDay}일`})</span></div>
             ${totalCard > 0 ? `<span style="margin-left:auto;font-size:var(--fs-caption);font-weight:800;font-family:var(--mono);color:var(--text)">\u2212${fmtShort(totalCard)}</span>` : ''}
           </div>
           ${fixedAmt > 0 ? `<div style="font-size:var(--fs-micro);color:var(--text3);margin-bottom:3px;padding-left:14px">고정 자동합산: <span style="color:var(--accent2);font-weight:700">${fmtShort(fixedAmt)}</span></div>` : ''}

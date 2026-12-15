@@ -74,7 +74,7 @@ const SUB_ICON = {
   '쇼핑': 'bag', '의류, 잡화': 'bag', '생활용품': 'basket', '가전, 가구': 'box', '도서': 'book', '구독': 'ticket',
   '병원': 'pulse', '약국': 'pill', '운동, 헬스': 'heart', '미용, 뷰티': 'heart',
   '공과금': 'bolt', '관리비': 'home', '인터넷, 통신': 'wifi', '수리, 인테리어': 'home',
-  '세금': 'bank', '보험': 'shield', '저축, 투자': 'trend', '이체': 'swap',
+  '세금': 'bank', '보험': 'shield', '저축, 투자': 'trend', '이체': 'swap', '카드대금': 'card',
   '취미': 'palette', '여행': 'plane', '문화, 공연': 'ticket', '게임, 앱': 'game', '반려동물': 'paw',
   '모임': 'users', '경조사': 'gift', '선물': 'gift', '데이트': 'heart',
   // 수입

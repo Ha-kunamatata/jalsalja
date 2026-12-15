@@ -179,6 +179,7 @@ import {
   openCardForm,
   hideCardForm,
   saveCard,
+  onCardTypeChange,
   deleteCard,
   // 위시리스트
   openWishForm,
@@ -2013,6 +2014,7 @@ document.getElementById('btn-mp-year-next')?.addEventListener('click', () => _sh
 // 카드 관리 이벤트
 // ══════════════════════════════════════════════════════════════
 document.getElementById('btn-add-card')?.addEventListener('click', () => openCardForm(null));
+document.getElementById('cf-type')?.addEventListener('change', onCardTypeChange);
 document.getElementById('card-form-save')?.addEventListener('click', saveCard);
 document.getElementById('card-form-cancel')?.addEventListener('click', hideCardForm);
 document.getElementById('card-form-overlay')?.addEventListener('click', (e) => {
