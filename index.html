@@ -360,9 +360,10 @@
     <div class="card-guide">
       <b>카드 관리 사용 방법</b>
       <ol>
-        <li><strong>고정 항목</strong>에서 항목마다 카드를 정하면 결제일에 자동으로 빠지고 아래 표에 합산돼요.</li>
-        <li><strong>여기</strong>에는 식비, 쇼핑처럼 매달 달라지는 지출만 넣으세요.</li>
-        <li><strong>청구 예상액</strong>은 고정 항목 합계와 여기 넣은 금액을 더한 값이에요.</li>
+        <li><strong>신용카드로 산 건</strong> 가계부에 산 날짜로 하나씩 적고 결제 수단에 카드를 고르세요. 명세서에 7월 31일로 찍힌 건 7월 31일에 적으면 돼요.</li>
+        <li><strong>결제일에 통장에서 나가는 카드값</strong>은 지출로 또 적지 마세요. 적고 싶다면 분류를 '카드대금'으로 고르면 지출 합계에 두 번 들어가지 않아요. 은행 내역을 불러오면 알아서 '카드대금'으로 들어와요.</li>
+        <li><strong>체크카드</strong>는 결제일이 없어요. 쓰는 날 통장에서 바로 빠져요.</li>
+        <li><strong>고정 항목</strong>에 카드를 정해 두면 아래 청구 예상액에 같이 더해져요.</li>
       </ol>
     </div>
     <div class="card" style="margin-bottom:12px">
@@ -788,7 +789,10 @@
     <div class="form-row" id="day-row" style="grid-template-columns:1fr">
       <div><div class="form-label" id="day-label">기준일 (매월 며칠)</div><input class="form-input" id="f-day" type="number" placeholder="25" min="1" max="31" inputmode="numeric"></div>
     </div>
-    <div id="endmonth-wrap"><div class="form-label">종료월 (할부 마지막 달)</div><input class="form-input" id="f-endmonth" placeholder="예: 2026-08 (없으면 빈칸)" inputmode="numeric" style="width:100%;margin-bottom:10px"></div>
+    <div class="form-row" id="month-row">
+      <div id="startmonth-wrap"><div class="form-label">시작월 (언제부터)</div><input class="form-input" id="f-startmonth" placeholder="예: 2026-12" inputmode="numeric" autocomplete="off"></div>
+      <div id="endmonth-wrap"><div class="form-label">종료월 (마지막 달)</div><input class="form-input" id="f-endmonth" placeholder="없으면 빈칸" inputmode="numeric" autocomplete="off"></div>
+    </div>
     <div id="date-wrap" style="display:none"><div class="form-label" id="date-label">날짜</div><input class="form-input" id="f-date" type="date" style="width:100%;margin-bottom:10px"></div>
     <div class="form-actions">
       <button class="btn btn-save" id="form-save-btn"><div class="ripple-container"></div>추가</button>
@@ -1525,7 +1529,8 @@
           </select>
         </div>
       </div>
-      <div><div class="form-label">결제일 (매월 며칠)</div><input class="form-input" id="cf-payday" type="number" placeholder="1" min="1" max="31" inputmode="numeric"></div>
+      <div id="cf-payday-wrap"><div class="form-label">결제일 (매월 며칠)</div><input class="form-input" id="cf-payday" type="number" placeholder="1" min="1" max="31" inputmode="numeric"></div>
+      <p class="form-hint" id="cf-type-hint"></p>
       <div><div class="form-label">실적 조건 (한 달에 써야 하는 돈, 없으면 비워 두세요)</div><input class="form-input" id="cf-perf" type="text" placeholder="예: 300000" inputmode="numeric" autocomplete="off"></div>
     </div>
     <div class="form-actions" style="margin-top:16px">
