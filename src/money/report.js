@@ -14,6 +14,7 @@ import { hasGeminiKey, renderMarkdown, getWeeklyCoachingInsight } from '../ai';
 import { getMonthCashflow, isSpend } from './ledgerData';
 import { monthSpendLines, monthCategoryTotals } from '../monthSpend';
 import { icon } from './icons';
+import { renderRecat } from './recat';
 import { replaceOldCategoryNames } from '../categoryNames';
 
 let _annualReviewYear = null;
@@ -440,6 +441,8 @@ export function renderReport() {
 
     netEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block">${grid}${bars}${labels}${legend}</svg>`;
   }
+
+  renderRecat(document.getElementById('report-recat'));
 
   // ── 이번 달 카테고리별 지출 (고정 지출 + 카드 + 가계부, 헤더의 지출과 같은 합) ──
   const lines = monthSpendLines(state.entries || [], state.ledgerData || {}, now.getFullYear(), now.getMonth(), state.cardData || {});

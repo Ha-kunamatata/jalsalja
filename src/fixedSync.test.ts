@@ -217,3 +217,23 @@ describe('changing a fixed amount from this month', () => {
     expect(e2.endMonth).toBe('202612');
   });
 });
+
+describe('고정 항목과 은행 내역 짝짓기 (이름이 달라도)', () => {
+  const car: Entry = { id: 'car', type: 'expense', category: '할부', name: '차 할부', amount: 437000, repeat: '매월', day: 14 };
+  it('기타로 들어온 캐피탈 출금을 차 할부 몫으로 본다', () => {
+    const l: LedgerData = {};
+    add(l, '2026-12-14', { memo: '우리금융캐피탈 FBS출금', amount: 437000, category: '기타', imp: 'b1' });
+    expect(matchEntries(l, [car], new Date(2026, 11, 16)).get('car')).toHaveLength(1);
+  });
+  it('fixedId로 짝지은 기록은 금액이 달라도 그 항목 몫', () => {
+    const l: LedgerData = {};
+    add(l, '2026-12-15', { memo: '어딘가', amount: 300000, category: '쇼핑', fixedId: 'car' });
+    expect(matchEntries(l, [car], new Date(2026, 11, 16)).get('car')).toHaveLength(1);
+  });
+  it('배운 이름(aliases)으로 금액이 바뀌어도 짝짓는다', () => {
+    const l: LedgerData = {};
+    add(l, '2026-12-13', { memo: '우리금융캐피탈 FBS출금', amount: 452000, category: '대출, 할부' });
+    const withAlias = { ...car, aliases: ['우리금융캐피탈'] };
+    expect(matchEntries(l, [withAlias], new Date(2026, 11, 16)).get('car')).toHaveLength(1);
+  });
+});

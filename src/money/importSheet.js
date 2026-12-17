@@ -12,7 +12,7 @@ import { renderAll } from './all';
 import { buildForecast, getCards } from '../forecast';
 import { ledgerAsset, accountAssets, markSelfTransfers, ledgerOnly, ASSET_TYPES } from '../assets';
 import {
-  bytesToRows, rowsToTransactions, parseMessages, buildImportPlan, entryCategoryFor, ImportError, cardForIssuer,
+  bytesToRows, rowsToTransactions, parseMessages, buildImportPlan, entryCategoryFor, ImportError, cardForIssuer, merchantKey,
 } from '../bankImport';
 
 const SHEET_ID = 'import-sheet';
@@ -247,6 +247,7 @@ function acctHtml() {
   const others = accountAssets(state.assets);
   const chip = (v, label, sub) => `<label class="imp-acct-chip"><input type="radio" name="imp-acct" value="${esc(v)}"${ui.acct === v ? ' checked' : ''}><span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
   const self = ui.plan.rows.filter((r) => r.note === '내 계좌 이동' && !r.duplicate).length;
+  const fixedHit = ui.plan.rows.filter((r) => r.fixedId && r.include).length;
   return `
     <section class="imp-acct">
       <div class="imp-sec-head"><b>${icon('bank', 16)}어느 통장 내역인가요?</b><small>지출과 수입은 통장과 상관없이 가계부에 함께 모아요. 잔고만 통장별로 따로 셈해요</small></div>
@@ -261,6 +262,7 @@ function acctHtml() {
       <label class="imp-owner"><span>내 이름<small>적으면 내 통장끼리 옮긴 돈을 찾아 지출과 수입에서 빼요</small></span>
         <input type="text" id="imp-owner" maxlength="10" placeholder="예금주 이름" value="${esc(state.ownerName || '')}" autocomplete="name"></label>
       ${self ? `<p class="imp-sum-note">${icon('swap', 14)}내 계좌 이동 ${self}건을 찾았어요. 분류는 '이체'로 두고 지출과 수입에서 빼요.</p>` : ''}
+      ${fixedHit ? `<p class="imp-sum-note">${icon('calendar', 14)}고정 항목과 같은 돈 ${fixedHit}건을 찾았어요. 고정 항목 대신 이 기록으로 한 번만 세요.</p>` : ''}
     </section>`;
 }
 
@@ -277,6 +279,7 @@ function doneHtml() {
   if (r.count) lines.push(`가계부에 <b>${r.count}건</b>을 넣었어요`);
   if (r.removed?.length) lines.push(`취소된 결제 <b>${r.removed.length}건</b>은 원래 기록을 지웠어요`);
   if (r.carded) lines.push(`카드 결제 <b>${r.carded}건</b>은 카드사 이름으로 내 카드에 붙였어요`);
+  if (r.fixedHit) lines.push(`고정 항목 몫 <b>${r.fixedHit}건</b>은 고정 항목과 짝지어 한 번만 세요`);
   if (r.entries.length) lines.push(`고정 항목 <b>${r.entries.length}개</b>를 추가했어요`);
   if (r.card) lines.push('신용카드 명세서라 잔고는 그대로예요. 통장에서 카드값이 나갈 때 빠져요');
   else if (r.acctTo) lines.push(`${esc(r.acctTo.name)} 금액을 <b>${fmtFull(r.acctTo.amount)}</b>으로 맞췄어요. 가계부 잔고는 그대로예요`);
@@ -549,6 +552,7 @@ function apply() {
   const snapshot = {
     balance: state.balance, applied: { ...state.appliedCheckData }, assets: (state.assets || []).map((a) => ({ ...a })),
     cardData: JSON.parse(JSON.stringify(state.cardData || {})), cardAuto: { ...(state.cardAuto || {}) },
+    aliases: (state.entries || []).map((e) => [e.id, e.aliases]),
   };
   // 다른 통장 내역이면 그 통장(자산)에 잔액을 반영하고, 가계부 잔고는 건드리지 않는다
   if (!state.assets) state.assets = [];
@@ -563,6 +567,7 @@ function apply() {
   const cards = getCards();
   const cardMonths = new Set();
   let carded = 0;
+  let fixedHit = 0;
   const removed = [];
   for (const r of rows) {
     // 취소 문자: 가계부에 있던 원래 결제를 지운다 (수입으로 넣지 않는다)
@@ -582,6 +587,15 @@ function apply() {
     const item = { id: uid(), type: r.type, category: r.category, amount: r.amount, memo: r.desc.slice(0, 40), tag: null, cardId, imp: batch };
     if (acct) item.acct = acct.id;
     else if (ui.acct === 'card') item.acct = 'card';
+    // 고정 항목의 그달 몫: 짝을 달아 두 번 세지 않고, 은행에 찍히는 이름을 배워 다음 달부터 이름으로 짝짓는다
+    if (r.fixedId) {
+      item.fixedId = r.fixedId;
+      const e = state.entries.find((x) => x.id === r.fixedId);
+      if (e && r.key.length >= 2 && merchantKey(e.name || '') !== r.key && !(e.aliases || []).includes(r.key)) {
+        e.aliases = [...(e.aliases || []), r.key].slice(-5);
+      }
+      fixedHit++;
+    }
     (state.ledgerData[r.date] ||= []).push(item);
     days.add(r.date);
     if (cardId) { cardMonths.add(`${r.date.slice(0, 4)}${r.date.slice(5, 7)}|${cardId}`); carded++; }
@@ -630,7 +644,7 @@ function apply() {
   }
 
   ui.result = {
-    batch, count: rows.length - removed.length, entries, snapshot, balanceTo, acctTo, card: ui.acct === 'card', carded, removed,
+    batch, count: rows.length - removed.length, entries, snapshot, balanceTo, acctTo, card: ui.acct === 'card', carded, fixedHit, removed,
     balanceAfter: state.balance, learned: _learned.size, undone: false,
   };
   // 고정 항목이나 잔고가 생겼으면 1년 흐름을 바로 맛보기로 보여 준다
@@ -660,6 +674,14 @@ function undo() {
   if (r.snapshot.assets) state.assets = r.snapshot.assets;
   for (const { dk, item } of r.removed || []) (state.ledgerData[dk] ||= []).push(item);
   if (r.snapshot.cardData) { state.cardData = r.snapshot.cardData; state.cardAuto = r.snapshot.cardAuto; }
+  if (r.snapshot.aliases) {
+    const before = new Map(r.snapshot.aliases);
+    for (const e of state.entries || []) {
+      if (!before.has(e.id)) continue;
+      const a = before.get(e.id);
+      if (a) e.aliases = a; else delete e.aliases;
+    }
+  }
   r.undone = true;
   save();
   renderAll();
