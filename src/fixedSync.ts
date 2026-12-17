@@ -6,7 +6,7 @@
 //  4) 이번 달 이미 들어온(나간) 항목은 예측에서 다시 세지 않게 알려준다
 // ════════════════════════════════════════════════════════
 import type { Card, Entry, EntryType, LedgerData, LedgerItem } from './types';
-import { merchantKey, entryCategoryFor } from './bankImport';
+import { merchantKey, entryCategoryFor, UNKNOWN_CATS } from './bankImport';
 import { looksLikeSubscription } from './subscriptions';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -48,16 +48,18 @@ function nameMatch(a: string, b: string) {
   return a === b || (a.length >= 3 && b.includes(a)) || (b.length >= 3 && a.includes(b));
 }
 
-/** 고정 항목 카테고리와 가계부 카테고리가 같은 종류인지 */
+/** 고정 항목 카테고리와 가계부 카테고리가 같은 종류인지 (아직 모르는 분류 '기타', '이체'는 맞는 것으로 본다) */
 function catFits(e: Entry, it: LedgerItem) {
-  if (e.type === 'income') return e.category === '월급' ? it.category === '월급' : true;
-  return entryCategoryFor(it.category, 'expense') === e.category || e.category === '기타지출';
+  if (e.type === 'income') return e.category === '월급' ? it.category === '월급' || UNKNOWN_CATS.has(it.category) : true;
+  return entryCategoryFor(it.category, 'expense') === e.category || e.category === '기타지출' || UNKNOWN_CATS.has(it.category) || it.category === '이체';
 }
 
 /**
  * 고정 항목마다 달별로 가장 그럴듯한 실제 기록 하나를 짝짓는다.
  * 이름이 맞으면 금액이 꽤 달라도 (수입 ±40%, 지출 ±50%) 같은 것으로 보고,
  * 이름이 안 맞으면 수입은 ±30%와 ±5일, 지출은 ±8%와 ±3일 안에서 카테고리까지 맞아야 짝으로 본다.
+ * 아직 모르는 분류(기타, 이체)는 맞는 것으로 본다 ('차 할부'와 기타로 들어온 '우리금융캐피탈 FBS출금').
+ * 기록에 fixedId가 달려 있으면 (불러올 때 짝지은 것) 그 항목에만 쓴다. 항목의 aliases도 이름으로 본다.
  * 한 기록은 한 항목에만 쓴다 (큰 항목부터).
  */
 export function matchEntries(ledger: LedgerData, entries: Entry[], today: Date, months = 12): Map<string, Occ[]> {
@@ -67,8 +69,10 @@ export function matchEntries(ledger: LedgerData, entries: Entry[], today: Date, 
   const out = new Map<string, Occ[]>();
   const monthly = entries.filter((e) => e.repeat === '매월' && (Number(e.amount) || 0) > 0)
     .sort((a, b) => b.amount - a.amount);
+  const fixedIds = new Set(entries.map((e) => e.id));
   for (const e of monthly) {
     const ek = merchantKey(e.name || '');
+    const aliases = (e.aliases || []).filter((a) => a.length >= 2);
     const occ: Occ[] = [];
     for (let k = months - 1; k >= 0; k--) {
       const y = today.getFullYear(), m0 = today.getMonth() - k;
@@ -78,18 +82,21 @@ export function matchEntries(ledger: LedgerData, entries: Entry[], today: Date, 
       let best: Flat | null = null, bestScore = Infinity;
       for (const f of flat) {
         if (f.it.type !== e.type || used.has(f.it)) continue;
+        const linked = f.it.fixedId === e.id;
+        if (f.it.fixedId && !linked && fixedIds.has(f.it.fixedId)) continue; // 다른 항목 몫으로 정해진 기록
         // 달 경계 근처(1일 월급이 전달 말일에 들어오는 경우)도 그 달 몫으로 본다
         const dueDate = new Date(ym.getFullYear(), ym.getMonth(), due);
         const gap = Math.round((parse(f.dk).getTime() - dueDate.getTime()) / DAY);
         if (Math.abs(gap) > 10) continue;
         const rel = Math.abs(f.amount - e.amount) / Math.max(e.amount, 1);
-        const byName = nameMatch(ek, f.key);
+        const byName = nameMatch(ek, f.key) || aliases.some((a) => nameMatch(a, f.key));
         let ok: boolean;
-        if (byName) ok = rel <= (e.type === 'income' ? 0.4 : 0.5);
+        if (linked) ok = true;
+        else if (byName) ok = rel <= (e.type === 'income' ? 0.4 : 0.5);
         else if (e.type === 'income') ok = rel <= 0.3 && Math.abs(gap) <= 5 && catFits(e, f.it);
         else ok = rel <= 0.08 && Math.abs(gap) <= 3 && catFits(e, f.it) && !f.it.cardId;
         if (!ok) continue;
-        const score = (byName ? 0 : 1) + rel + Math.abs(gap) / 30;
+        const score = (linked ? -1 : byName ? 0 : 1) + rel + Math.abs(gap) / 30;
         if (score < bestScore) { bestScore = score; best = f; }
       }
       if (best) {
@@ -393,10 +400,10 @@ export function settledInMonth(ledger: LedgerData | null | undefined, entries: E
   const list = (entries || []).filter((e) => e.repeat === '매월' && (Number(e.amount) || 0) > 0);
   if (!list.length) return new Map();
   // 같은 입력이면 다시 계산하지 않는다 (달력은 하루마다 부른다)
-  let sig = list.map((e) => `${e.id}|${e.type}|${e.amount}|${e.day}|${e.name}|${e.category}`).join(';') + '#';
+  let sig = list.map((e) => `${e.id}|${e.type}|${e.amount}|${e.day}|${e.name}|${e.category}|${(e.aliases || []).join(',')}`).join(';') + '#';
   for (const [dk, items] of Object.entries(ledger || {})) {
     if (dk < from || dk > to) continue;
-    for (const it of items || []) sig += `${dk}|${it.id}|${it.type}|${it.amount}|${it.category}|${it.memo || ''}|${it.cardId || ''};`;
+    for (const it of items || []) sig += `${dk}|${it.id}|${it.type}|${it.amount}|${it.category}|${it.memo || ''}|${it.cardId || ''}|${it.fixedId || ''};`;
   }
   const ck = String(ym);
   const hit = _settledCache.get(ck);

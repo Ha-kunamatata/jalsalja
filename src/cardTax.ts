@@ -13,7 +13,7 @@ import { isSpendItem } from './insights';
 import { fixedCountForDate } from './fixedSync';
 
 /** 법에서 신용카드 공제 대상이 아닌 분류 */
-export const TAX_EXCLUDED = new Set(['세금', '보험', '공과금', '관리비', '인터넷, 통신']);
+export const TAX_EXCLUDED = new Set(['세금', '보험', '대출, 할부', '공과금', '관리비', '인터넷, 통신']);
 const CULTURE = new Set(['도서', '문화, 공연']);
 const TRANSIT = new Set(['대중교통']);
 

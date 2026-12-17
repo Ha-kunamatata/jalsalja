@@ -1461,7 +1461,37 @@ export function saveLedgerItem(opts: { keepOpen?: boolean } = {}) {
       if (item.cardId && item.cardId !== before.cardId) _syncCardDataFromLedger(savedDate.slice(0, 7).replace('-', ''), item.cardId);
       _afterLedgerChange(fromDate, before);
     });
+    if (before.category !== item.category) void _offerSameMerchant(item, mKey);
   } else toast(`${what}으로 고쳤어요`);
+}
+
+/** 분류를 고친 기록과 같은 가게의 다른 기록도 한 번에 바꿀지 묻는다 (불러온 내역을 하나씩 고치지 않게) */
+async function _offerSameMerchant(item: LedgerItem, mKey: string) {
+  if (mKey.length < 2) return;
+  const others: { dk: string; it: LedgerItem }[] = [];
+  for (const [dk, list] of Object.entries(state.ledgerData || {})) {
+    for (const it of list || []) {
+      if (it.id === item.id || it.type !== item.type || it.category === item.category) continue;
+      if (merchantKey(it.memo || '') === mKey) others.push({ dk, it });
+    }
+  }
+  if (!others.length) return;
+  const label = (item.memo || '').length > 16 ? `${(item.memo || '').slice(0, 16)}…` : item.memo;
+  const ok = await confirmDialog({
+    title: `같은 '${label}' 기록 ${others.length}건도 바꿀까요?`,
+    body: `모두 '${item.category}'${josa(item.category, '으로', '로').slice(item.category.length)} 바꿔요. 앞으로 불러오는 내역도 이렇게 나눠요.`,
+    ok: '모두 바꾸기',
+    cancel: '이것만',
+  });
+  if (!ok) return;
+  const before = others.map((o) => ({ it: o.it, category: o.it.category }));
+  for (const o of others) o.it.category = item.category;
+  const done = () => { syncLedgerToBalance(); save(); renderModule.renderAll(); };
+  done();
+  showUndo(`${others.length}건을 '${item.category}'${josa(item.category, '으로', '로').slice(item.category.length)} 바꿨어요`, () => {
+    for (const b of before) b.it.category = b.category;
+    done();
+  });
 }
 
 function _afterLedgerChange(dateStr, item) {

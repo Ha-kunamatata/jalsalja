@@ -3,9 +3,9 @@ import { deflateRawSync } from 'node:zlib';
 import {
   cardIssuer, cardForIssuer, pairCancels,
   bytesToRows, csvToRows, htmlToRows, rowsToTransactions, parseAmount, parseDateTime,
-  parseMessages, merchantKey, classify, buildImportPlan, learnHistory, ImportError, detectColumns,
+  parseMessages, merchantKey, classify, buildImportPlan, learnHistory, ImportError, detectColumns, suggestRecategorize,
 } from './bankImport';
-import type { LedgerData } from './types';
+import type { Entry, LedgerData } from './types';
 
 const REF = new Date(2026, 11, 3); // 2026-12-03
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -292,5 +292,47 @@ describe('cancel and refund messages', () => {
     const plan = buildImportPlan(parseMessages('환불 9,900원 12/02 넷플릭스', ref), { ledger: {}, rules: {}, entries: [] });
     expect(plan.rows[0]).toMatchObject({ type: 'income', category: '환급', include: true });
     expect(pairCancels).toBeTypeOf('function');
+  });
+});
+
+describe('똑똑한 분류와 고정 항목 짝짓기', () => {
+  it('출금 방식 말을 떼고 가게 이름만 남긴다', () => {
+    expect(merchantKey('우리금융캐피탈 FBS출금')).toBe('우리금융캐피탈');
+    expect(merchantKey('세라젬 FBS출금')).toBe('세라젬');
+    expect(merchantKey('KB손보 CMS')).toBe('KB손보');
+  });
+  it('캐피탈, 렌탈, 학원을 알맞게 나눈다', () => {
+    const ctx = { rules: {}, history: new Map<string, string>() };
+    expect(classify('우리금융캐피탈 FBS출금', 'expense', ctx).category).toBe('대출, 할부');
+    expect(classify('세라젬 FBS출금', 'expense', ctx).category).toBe('구독');
+    expect(classify('코웨이(주)', 'expense', ctx).category).toBe('구독');
+    expect(classify('해커스어학원', 'expense', ctx).category).toBe('교육');
+    expect(classify('현대해상', 'expense', ctx).category).toBe('보험');
+  });
+  it('예전에 출금 방식까지 붙여 배운 규칙도 계속 쓴다', () => {
+    const ctx = { rules: { 'expense:어떤가게FBS출금': '외식' }, history: new Map<string, string>() };
+    expect(classify('어떤가게 FBS출금', 'expense', ctx).category).toBe('외식');
+  });
+  it('불러온 줄이 고정 항목 몫이면 짝을 달고 분류를 채운다', () => {
+    const entries: Entry[] = [{ id: 'car', type: 'expense', category: '할부', name: '차 할부', amount: 437000, repeat: '매월', day: 14 }];
+    const tx = { date: '2026-12-14', time: '', type: 'expense' as const, amount: 437000, desc: '어느금융 출금', balance: null, order: 0 };
+    const plan = buildImportPlan([tx], { ledger: {}, rules: {}, entries });
+    expect(plan.rows[0]).toMatchObject({ fixedId: 'car', category: '대출, 할부' });
+  });
+  it('이미 가계부에서 그달 몫을 찾은 고정 항목은 다시 짝짓지 않는다', () => {
+    const entries: Entry[] = [{ id: 'car', type: 'expense', category: '할부', name: '차 할부', amount: 437000, repeat: '매월', day: 14 }];
+    const ledger = { '2026-12-14': [{ id: 'x', type: 'expense' as const, category: '대출, 할부', amount: 437000, fixedId: 'car' }] };
+    const tx = { date: '2026-12-15', time: '', type: 'expense' as const, amount: 437000, desc: '어느금융 출금', balance: null, order: 0 };
+    const plan = buildImportPlan([tx], { ledger, rules: {}, entries });
+    expect(plan.rows[0].fixedId).toBeUndefined();
+  });
+  it('기타로 남은 불러온 기록을 다시 나누자고 한다', () => {
+    const ledger = {
+      '2026-12-14': [{ id: 'a', type: 'expense' as const, category: '기타', amount: 437000, memo: '우리금융캐피탈 FBS출금', imp: 'b' }],
+      '2026-12-10': [{ id: 'b', type: 'expense' as const, category: '기타', amount: 9000, memo: '알수없는곳', imp: 'b' }],
+    };
+    const r = suggestRecategorize(ledger, {});
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ id: 'a', to: '대출, 할부' });
   });
 });

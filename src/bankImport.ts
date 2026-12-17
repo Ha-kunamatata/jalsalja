@@ -29,6 +29,8 @@ export interface ImportRow extends BankTx {
   include: boolean;
   note: string; // 사용자에게 보여 줄 짧은 설명 (예: 카드 대금)
   cancelOf?: { dk: string; id: string }; // 취소: 가계부에 있던 원래 결제 (넣을 때 그 기록을 지운다)
+  fixedId?: string; // 이 줄이 그달 몫인 고정 항목 (합계에 두 번 들어가지 않게 짝짓는다)
+  fixedName?: string;
 }
 
 export interface RecurringSuggestion {
@@ -513,12 +515,26 @@ export function merchantKey(desc: string): string {
   const parts = s.split(' ').filter(Boolean);
   // 지점명 떼기: 마지막 단어가 '점', '지점', '역점' 으로 끝나면 제외
   if (parts.length > 1 && /(점|지점|센터|역)$/.test(parts[parts.length - 1])) parts.pop();
+  // 출금 방식 말 떼기: '우리금융캐피탈 FBS출금', 'KB손보 CMS', '세라젬 자동이체' → 가게 이름만
+  const core = parts.filter((w) => !CHANNEL_WORD.test(w));
+  if (core.length) parts.splice(0, parts.length, ...core);
   let key = parts.join('');
   if (parts.length === 1) key = key.replace(/([가-힣]{2,})(본점|지점|[가-힣]{1,4}점)$/, '$1');
+  const bare = key.replace(CHANNEL_TAIL, '');
+  if (bare.length >= 2) key = bare;
   return key.replace(/\d{3,}$/, '').slice(0, 24);
 }
 
+/** 가게 이름이 아니라 돈이 나간 방식을 뜻하는 말 (은행 내역 적요에 붙는다) */
+const CHANNEL_WORD = /^(FBS|CMS|FBS출금|CMS출금|펌뱅킹|오픈뱅킹|자동이체|자동납부|출금|입금|이체|체크|체크카드|승인|전자금융|타행|당행|인터넷|모바일|스마트)$/;
+const CHANNEL_TAIL = /(FBS출금|CMS출금|FBS|CMS|펌뱅킹|자동이체|자동납부|출금)$/;
+
 const KEYWORDS: [RegExp, string][] = [
+  // 대출, 할부 원리금 (캐피탈, 할부금융, 저축은행). 보험, 카드보다 먼저 본다
+  [/캐피탈|CAPITAL|할부금융|오토론|오토할부|카드론|신용대출|담보대출|대출이자|대출상환|원리금|저축은행|대부|리스료|오토리스|주택금융공사|주금공|학자금/, '대출, 할부'],
+  // 정수기, 안마의자 같은 렌탈은 매달 나가는 구독으로 본다
+  [/코웨이|COWAY|세라젬|CERAGEM|SK매직|쿠쿠|청호나이스|웰스|바디프랜드|렌탈|RENTAL/, '구독'],
+  [/학원|교습|과외|학습지|구몬|눈높이|웅진씽크빅|대교|어학|토익|YBM|해커스|인강|클래스101|CLASS101|유치원|어린이집|등록금|대학교|교육/, '교육'],
   [/배달의민족|배민|요기요|쿠팡이츠|땡겨요|위메프오/, '배달'],
   [/스타벅스|STARBUCKS|투썸|이디야|메가MGC|메가커피|컴포즈|빽다방|할리스|폴바셋|커피|카페|CAFE|COFFEE|블루보틀|파스쿠찌|공차|파리바게|뚜레쥬르|베이커리|던킨|배스킨|설빙/, '카페'],
   [/이마트24|GS25|지에스25|CU|씨유|세븐일레븐|미니스톱|편의점/, '식료품'],
@@ -542,9 +558,9 @@ const KEYWORDS: [RegExp, string][] = [
   [/헬스|피트니스|FITNESS|필라테스|요가|크로스핏|클라이밍|수영|GYM|체육관|골프/, '운동, 헬스'],
   [/한국전력|한전|전기요금|도시가스|가스공사|가스요금|수도|상하수도|지역난방|난방공사/, '공과금'],
   [/관리비|아파트/, '관리비'],
-  [/SKT|SK텔레콤|KT\b|케이티|LGU|LG유플러스|유플러스|알뜰폰|헬로모바일|통신|인터넷|SK브로드밴드|브로드밴드|모바일/, '인터넷, 통신'],
+  [/SKT|SK텔레콤|KT\b|KT(휴대폰|통신|요금|인터넷)|케이티|LGU|LG유플러스|유플러스|알뜰폰|헬로모바일|휴대폰|핸드폰|통신|인터넷|SK브로드밴드|브로드밴드|모바일/, '인터넷, 통신'],
   [/국세|지방세|세무서|자동차세|재산세|과태료|범칙금|홈택스|위택스|세금/, '세금'],
-  [/보험|생명|화재|손해|메리츠|라이나|AIA|처브/, '보험'],
+  [/보험|생명|화재|손해|손보|해상|메리츠|라이나|AIA|처브|흥국|DB손|KB손/, '보험'],
   [/적금|예금|증권|투자|청약|ISA|연금|펀드|키움|미래에셋|토스증권|저축/, '저축, 투자'],
   [/호텔|HOTEL|모텔|숙박|에어비앤비|AIRBNB|야놀자|여기어때|아고다|AGODA|부킹닷컴|BOOKING|트립닷컴|리조트|펜션|면세/, '여행'],
   [/CGV|메가박스|롯데시네마|영화|인터파크|티켓|공연|전시|미술관|박물관|노래방|코인노래|볼링|PC방|피씨방/, '문화, 공연'],
@@ -565,6 +581,9 @@ const INCOME_KEYWORDS: [RegExp, string][] = [
   [/용돈/, '용돈'],
 ];
 
+/** 아직 제대로 나누지 못한 분류 */
+export const UNKNOWN_CATS = new Set(['기타', '기타수입']);
+
 export interface ClassifyContext {
   rules: Record<string, string>; // merchantKey → category (type 접두: 'expense:키')
   history: Map<string, string>; // 'type:key' → 가장 많이 쓴 카테고리
@@ -576,7 +595,8 @@ export function learnHistory(ledger: LedgerData): Map<string, string> {
   for (const items of Object.values(ledger || {})) {
     for (const it of items || []) {
       const key = merchantKey(it.memo || '');
-      if (key.length < 2 || !it.category) continue;
+      // '기타'는 배울 게 없다 (모르는 걸 모른다고 적은 것뿐)
+      if (key.length < 2 || !it.category || UNKNOWN_CATS.has(it.category)) continue;
       const k = `${it.type}:${key}`;
       if (!counts.has(k)) counts.set(k, new Map());
       const m = counts.get(k)!;
@@ -602,7 +622,9 @@ export function classify(
   for (const k of Object.keys(ctx.rules)) {
     if (!k.startsWith(`${type}:`)) continue;
     const rk = k.slice(type.length + 1);
-    if (rk.length >= 2 && key.includes(rk) && rk.length > best.length) best = rk;
+    // 예전 규칙 키가 출금 방식 말까지 붙어 더 길 수도 있다 ('우리금융캐피탈FBS출금' 규칙 → '우리금융캐피탈')
+    const hit = (rk.length >= 2 && key.includes(rk)) || (key.length >= 3 && rk.startsWith(key));
+    if (hit && rk.length > best.length) best = rk;
   }
   if (best) return { category: normalizeCategoryName(ctx.rules[`${type}:${best}`]), source: 'rule', note: '' };
   const hist = ctx.history.get(ruleKey);
@@ -662,6 +684,7 @@ export function buildImportPlan(
   });
 
   pairCancels(rows, opts.ledger || {});
+  matchFixedRows(rows, opts.entries || [], opts.ledger || {});
 
   const withBal = sorted.filter((t) => t.balance != null);
   const latestBalance = withBal.length ? withBal[withBal.length - 1].balance : null;
@@ -768,8 +791,124 @@ export function findRecurring(rows: ImportRow[], entries: Entry[]): RecurringSug
 /** 고정 항목 카테고리 (가계부 세부 카테고리 → 고정 수입, 지출 카테고리) */
 export function entryCategoryFor(ledgerCat: string, type: EntryType): string {
   if (type === 'income') return ledgerCat === '월급' ? '월급' : '기타수입';
+  if (ledgerCat === '대출, 할부') return '할부';
   if (ledgerCat === '보험') return '보험';
   if (ledgerCat === '공과금' || ledgerCat === '관리비' || ledgerCat === '인터넷, 통신') return '공과금';
   if (ledgerCat === '이체') return '카드';
   return '기타지출';
+}
+
+// ── 6. 고정 항목과 짝짓기, 다시 나누기 ─────────────────
+
+/** 고정 항목 몫으로 들어온 은행 줄에 붙일 가계부 분류 (모를 때는 null) */
+export function ledgerCatForEntry(e: Entry): string | null {
+  if (e.type === 'income') return e.category === '월급' ? '월급' : null;
+  if (e.category === '할부') return '대출, 할부';
+  if (e.category === '보험') return '보험';
+  if (e.category === '공과금') return '공과금';
+  return null;
+}
+
+const p2d = (n: number) => String(n).padStart(2, '0');
+const ymOf = (y: number, m0: number) => { const d = new Date(y, m0, 1); return `${d.getFullYear()}-${p2d(d.getMonth() + 1)}`; };
+
+/** 두 가게 키가 같은 곳인가 (한쪽이 다른 쪽을 품으면 같다고 본다) */
+export function sameMerchant(a: string, b: string): boolean {
+  if (a.length < 2 || b.length < 2) return false;
+  return a === b || (a.length >= 3 && b.includes(a)) || (b.length >= 3 && a.includes(b));
+}
+
+/**
+ * 은행 줄이 고정 항목의 그달 몫인지 본다. 고정 항목 점검(fixedSync.matchEntries)과 같은 기준:
+ *  1) 이름이나 예전에 짝지어 배운 이름(aliases)이 같으면 금액이 꽤 달라도 (지출 ±50%, 수입 ±40%)
+ *  2) 이름이 달라도 지출 ±8%와 ±3일(수입 ±30%와 ±5일)에 분류가 맞거나 아직 모르는 분류(기타, 이체)일 때
+ *     (예: '차 할부' 43.7만원 14일과 '우리금융캐피탈 FBS출금' 43.7만원 14일)
+ * 고정 항목 하나는 한 달에 한 줄만, 이미 가계부에서 그달 몫을 찾은 항목은 건너뛴다.
+ * 짝이 되면 fixedId를 달고, 분류를 모르면 고정 항목 분류로 채운다.
+ */
+export function matchFixedRows(rows: ImportRow[], entries: Entry[], ledger: LedgerData): void {
+  const monthly = (entries || []).filter((e) => e.repeat === '매월' && (Number(e.amount) || 0) > 0);
+  if (!monthly.length) return;
+  const taken = new Set<string>();
+  for (const [dk, items] of Object.entries(ledger || {})) for (const it of items || []) if (it.fixedId) taken.add(`${it.fixedId}|${dk.slice(0, 7)}`);
+  const cands: { e: Entry; r: ImportRow; mk: string; score: number }[] = [];
+  for (const r of rows) {
+    if (!r.include || r.duplicate || r.cancel || r.cancelOf) continue;
+    const [y, m, d] = r.date.split('-').map(Number);
+    const at = new Date(y, m - 1, d).getTime();
+    for (const e of monthly) {
+      if (e.type !== r.type) continue;
+      const amt = Number(e.amount) || 0;
+      // 기준일이 가까운 달 (1일 월세가 전달 말일에 나가도 그달 몫)
+      let best: { mk: string; gap: number } | null = null;
+      for (const off of [-1, 0, 1]) {
+        const dim = new Date(y, m - 1 + off + 1, 0).getDate();
+        const due = new Date(y, m - 1 + off, Math.min(Math.max(1, Number(e.day) || 1), dim)).getTime();
+        const gap = Math.round((at - due) / 86400000);
+        if (!best || Math.abs(gap) < Math.abs(best.gap)) best = { mk: ymOf(y, m - 1 + off), gap };
+      }
+      if (!best || Math.abs(best.gap) > 10) continue;
+      const ym = Number(best.mk.replace('-', ''));
+      if (e.startMonth && ym < Number(e.startMonth)) continue;
+      if (e.endMonth && ym > Number(e.endMonth)) continue;
+      if (taken.has(`${e.id}|${best.mk}`)) continue;
+      const ek = merchantKey(e.name || '');
+      const byName = sameMerchant(ek, r.key) || (e.aliases || []).some((a) => sameMerchant(a, r.key));
+      const rel = Math.abs(r.amount - amt) / Math.max(amt, 1);
+      const gap = Math.abs(best.gap);
+      const fits = entryCategoryFor(r.category, r.type) === e.category || e.category === '기타지출' || UNKNOWN_CATS.has(r.category) || r.category === '이체';
+      let ok: boolean;
+      if (byName) ok = rel <= (r.type === 'income' ? 0.4 : 0.5);
+      else if (r.issuer) ok = false; // 카드 문자는 가게 이름이 맞을 때만
+      else ok = rel <= (r.type === 'income' ? 0.3 : 0.08) && gap <= (r.type === 'income' ? 5 : 3) && fits;
+      if (!ok) continue;
+      cands.push({ e, r, mk: best.mk, score: (byName ? 0 : 1) + rel + gap / 30 });
+    }
+  }
+  cands.sort((a, b) => a.score - b.score);
+  const usedRow = new Set<ImportRow>();
+  for (const c of cands) {
+    const k = `${c.e.id}|${c.mk}`;
+    if (usedRow.has(c.r) || taken.has(k)) continue;
+    usedRow.add(c.r);
+    taken.add(k);
+    c.r.fixedId = c.e.id;
+    c.r.fixedName = c.e.name;
+    const cat = ledgerCatForEntry(c.e);
+    if (cat && c.r.catSource !== 'rule' && (UNKNOWN_CATS.has(c.r.category) || c.r.category === '이체')) {
+      c.r.category = cat;
+      c.r.catSource = 'keyword';
+    }
+    if (!c.r.note) c.r.note = `고정 '${c.e.name}' 몫`;
+  }
+}
+
+export interface Recat {
+  dk: string;
+  id: string;
+  memo: string;
+  amount: number;
+  type: EntryType;
+  from: string;
+  to: string;
+}
+
+/**
+ * 내역 불러오기로 들어와 '기타'로 남은 기록 중 이제 알맞은 분류를 찾을 수 있는 것.
+ * 사용자가 고친 규칙, 다른 기록에서 배운 습관, 가게 이름 순서로 본다.
+ */
+export function suggestRecategorize(ledger: LedgerData, rules: Record<string, string>): Recat[] {
+  const ctx: ClassifyContext = { rules: rules || {}, history: learnHistory(ledger) };
+  const out: Recat[] = [];
+  for (const [dk, items] of Object.entries(ledger || {})) {
+    for (const it of items || []) {
+      if (!it.imp || !UNKNOWN_CATS.has(it.category) || !it.memo) continue;
+      const c = classify(it.memo, it.type, ctx);
+      if (UNKNOWN_CATS.has(c.category) || c.category === it.category) continue;
+      // 사람 이름 같은 2~4글자만 보고 이체로 바꾸지는 않는다 (확실할 때만)
+      if (c.source === 'keyword' && c.category === '이체' && !TRANSFER.test(String(it.memo).toUpperCase())) continue;
+      out.push({ dk, id: it.id, memo: it.memo, amount: Number(it.amount) || 0, type: it.type, from: it.category, to: c.category });
+    }
+  }
+  return out.sort((a, b) => b.dk.localeCompare(a.dk));
 }

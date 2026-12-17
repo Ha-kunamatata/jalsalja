@@ -105,3 +105,10 @@ body[data-theme] #page-ledger :is(.ledger-day-expense, .ledger-day-income) { fon
 
 /* ── 설정 가계 공유: 코드 칸의 안내 글자는 보통 글꼴과 간격으로 ── */
 #household-join-code::placeholder { letter-spacing: 0; font-family: var(--font); text-transform: none; }
+
+/* '기타'로 남은 불러온 기록 다시 나누기 */
+.recat-note { display:flex; align-items:center; gap:10px; padding:12px 14px; border-radius:14px; background:var(--c-accent-soft, var(--c-surface2)); border:1px solid var(--c-line, transparent); }
+.recat-ic { color:var(--c-accent); display:inline-flex; flex-shrink:0; }
+.recat-txt { flex:1; min-width:0; font-size:var(--fs-caption); color:var(--c-text); line-height:1.45; }
+.recat-txt small { display:block; color:var(--c-text3); font-size:var(--fs-micro); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.recat-btn { flex-shrink:0; font-size:var(--fs-caption); padding:7px 12px; border-radius:10px; font-weight:700; }

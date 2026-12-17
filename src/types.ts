@@ -19,6 +19,8 @@ export interface Entry {
   cardId?: string; // 카드 결제 항목인 경우
   memo?: string;
   imp?: string; // 내역 불러오기로 추가된 묶음 ID
+  /** 은행 내역에서 이 항목으로 찍히는 이름들 (가맹점 키, 예: '우리금융캐피탈'). 다음 달부터 이름으로 바로 짝짓는다 */
+  aliases?: string[];
 }
 
 /** 가계부 일별 항목 */
@@ -31,6 +33,8 @@ export interface LedgerItem {
   tag?: string | null;
   cardId?: string | null; // 결제 카드 ID (지출 시)
   imp?: string; // 내역 불러오기로 들어온 묶음 ID (되돌리기용)
+  /** 이 기록이 어느 고정 항목의 그달 몫인지 (고정 항목 ID). 짝이 정해져 합계에 두 번 들어가지 않는다 */
+  fixedId?: string;
   /** 이체, 저축할 때 돈이 간(수입이면 온) 내 자산 ID. 그 자산 금액이 같이 바뀐다 (syncPeerAssets) */
   peer?: string;
   acct?: string; // 가계부 통장이 아닌 곳의 내역: 다른 통장(자산 ID) 또는 'card'(신용카드 명세서). 지출 통계엔 넣고 가계부 잔고엔 반영하지 않는다
