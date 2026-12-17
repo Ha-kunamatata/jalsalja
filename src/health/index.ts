@@ -3,6 +3,7 @@
 //  · 건강 하단 탭, 이벤트 처리 (공간 전환은 space.ts)
 //  · 데이터는 계정별 Firestore 문서(users/{uid}/data/health)와 실시간 동기화
 // ════════════════════════════════════════════════════════
+import { applyTwoCol } from '../twoCol';
 import './health.css';
 import * as D from './date';
 import * as A from './analytics';
@@ -147,6 +148,7 @@ function render() {
     exercise: () => V.viewExercise(data, ui),
   };
   root.innerHTML = views[ui.tab]();
+  applyTwoCol(root, `health:${ui.tab}`);
   ui.celebrate = false;
   ui.liftFlash = null;
   document.querySelectorAll<HTMLElement>('#health-nav [data-htab]').forEach((b) => {

@@ -1060,3 +1060,12 @@ body[data-theme="dark"] .hl-rest.done .ic, body[data-theme="dark"] .hl-rest.done
 .hl-ck-row .main strong .hl-bp { margin-left: 4px; vertical-align: 2px; }
 .hl-lift-sets button.w { background: none; border: 0; padding: 6px 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
 .hl-lift-sets button.w:focus-visible { outline: 2px solid var(--c-accent, var(--accent)); outline-offset: 2px; }
+
+/* ── 넓은 화면(태블릿 가로, PC): 카드를 두 단으로 (twoCol.ts가 둘째 단 시작 카드에 col-break를 단다) ── */
+@media (min-width: 1100px) {
+  body[data-theme] :is(#page-health, #page-growth):has(.two-col) { max-width: 1180px; }
+  :is(#health-root, #growth-root).two-col { column-count: 2; column-gap: 16px; }
+  :is(#health-root, #growth-root).two-col > * { break-inside: avoid; }
+  :is(#health-root, #growth-root).two-col > .hl-strip { column-span: all; }
+  :is(#health-root, #growth-root).two-col > .col-break { break-before: column; }
+}
