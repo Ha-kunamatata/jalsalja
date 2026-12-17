@@ -792,6 +792,7 @@ export function findRecurring(rows: ImportRow[], entries: Entry[]): RecurringSug
 export function entryCategoryFor(ledgerCat: string, type: EntryType): string {
   if (type === 'income') return ledgerCat === '월급' ? '월급' : '기타수입';
   if (ledgerCat === '대출, 할부') return '할부';
+  if (ledgerCat === '저축, 투자') return '저축';
   if (ledgerCat === '보험') return '보험';
   if (ledgerCat === '공과금' || ledgerCat === '관리비' || ledgerCat === '인터넷, 통신') return '공과금';
   if (ledgerCat === '이체') return '카드';
@@ -804,6 +805,7 @@ export function entryCategoryFor(ledgerCat: string, type: EntryType): string {
 export function ledgerCatForEntry(e: Entry): string | null {
   if (e.type === 'income') return e.category === '월급' ? '월급' : null;
   if (e.category === '할부') return '대출, 할부';
+  if (e.category === '저축') return '저축, 투자';
   if (e.category === '보험') return '보험';
   if (e.category === '공과금') return '공과금';
   return null;

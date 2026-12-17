@@ -14,6 +14,10 @@ export const NON_SPENDING = new Set(['이체', '저축, 투자', '카드대금']
 export function isSpendItem(it: { type: string; category?: string }): boolean {
   return it.type === 'expense' && !NON_SPENDING.has(it.category || '');
 }
+/** 고정 지출 중 쓴 돈인가: 분류가 '저축'인 적금, 청약은 내 돈을 모으는 것이라 지출 합계에서 뺀다 (잔고에서는 빠진다) */
+export function isFixedSpend(e: { type: string; category?: string }): boolean {
+  return e.type === 'expense' && e.category !== '저축';
+}
 /** 번 돈인가: 내 다른 통장에서 옮겨 온 돈(분류 '이체')은 수입 합계에서 뺀다 */
 export function isEarnItem(it: { type: string; category?: string }): boolean {
   return it.type === 'income' && it.category !== '이체';

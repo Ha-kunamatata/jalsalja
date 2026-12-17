@@ -55,3 +55,15 @@ describe('monthCategoryTotals', () => {
     expect(monthCategoryTotals([])).toEqual({ cats: [], total: 0 });
   });
 });
+
+describe('저축 고정 항목', () => {
+  it('분류가 저축인 고정 항목(적금)은 쓴 돈 줄에 넣지 않는다', () => {
+    const entries: Entry[] = [
+      { id: 'r', type: 'expense', category: '기타지출', name: '월세', amount: 600000, repeat: '매월', day: 1, startMonth: '202601' },
+      { id: 's', type: 'expense', category: '저축', name: '청년 적금', amount: 500000, repeat: '매월', day: 26, startMonth: '202601' },
+    ];
+    const lines = monthSpendLines(entries, {}, 2026, 2);
+    expect(lines.map((l) => l.name)).toEqual(['월세']);
+    expect(monthCategoryTotals(lines).total).toBe(600000);
+  });
+});

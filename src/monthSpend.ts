@@ -4,7 +4,7 @@
 //  예전 통계는 고정 지출만 세서, 가계부로 쓴 돈이 카테고리와 TOP 목록에서 빠졌다.
 // ════════════════════════════════════════════════════════
 import type { Entry, LedgerData } from './types';
-import { NON_SPENDING } from './insights';
+import { NON_SPENDING, isFixedSpend } from './insights';
 import { fixedToCount, ledgerFloorYm } from './fixedSync';
 
 export interface SpendLine {
@@ -59,7 +59,7 @@ export function monthSpendLines(
   const lines: SpendLine[] = [];
   // 실제 기록으로 이미 나간 고정 항목은 기록 쪽(아래 'L')으로만 센다
   for (const e of fixedToCount(entries, ledgerData, ym, ledgerFloorYm(ledgerData))) {
-    if (e.type !== 'expense') continue;
+    if (!isFixedSpend(e)) continue; // 적금 같은 '저축'은 쓴 돈이 아니다
     lines.push({ kind: 'F', name: e.name || e.category, category: e.category || '기타', amount: e.amount, day: e.day, id: e.id });
   }
   const card = cardExtra(cardData, ledgerData, ym);

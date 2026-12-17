@@ -78,7 +78,7 @@ function monthCf(first, upTo) {
       if (!r.settled || r.settled.dk <= upTo || r.settled.dk.slice(0, 7) !== first.slice(0, 7)) continue;
       const a = Number(r.e.amount) || 0;
       if (r.e.type === 'income') inc -= a;
-      else { exp -= a; cats[r.e.category] = (cats[r.e.category] || 0) + a; }
+      else if (r.e.category !== '저축') { exp -= a; cats[r.e.category] = (cats[r.e.category] || 0) + a; }
     }
   }
   const income = cf.income - inc, expense = cf.expense - exp;

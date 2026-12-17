@@ -49,7 +49,7 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
     { id: id('e'), type: 'expense', category: '공과금', name: '관리비, 가스', amount: 128_000, repeat: '매월', day: 20 },
     { id: id('e'), type: 'expense', category: '공과금', name: '휴대폰, 인터넷', amount: 72_000, repeat: '매월', day: 15 },
     { id: id('e'), type: 'expense', category: '보험', name: '실손보험', amount: 38_000, repeat: '매월', day: 10 },
-    { id: id('e'), type: 'expense', category: '기타지출', name: '청년 적금', amount: 500_000, repeat: '매월', day: 26 },
+    { id: id('e'), type: 'expense', category: '저축', name: '청년 적금', amount: 500_000, repeat: '매월', day: 26 },
   ];
 
   const ledgerData: LedgerData = {};

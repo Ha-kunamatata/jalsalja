@@ -1,10 +1,12 @@
 // ════════════════════════════════════════════════════════
 // money/entries.js — 고정 지출, 카드 관리
 // ════════════════════════════════════════════════════════
-import { CAT_COLORS } from '../config';
+import { CAT_COLORS, FIXED_SAVING_CAT } from '../config';
+import { showUndo } from './undoToast';
+import { renderAll } from './all';
 import { renderFixedReview } from './fixedReview';
 import { matchEntries, fixedToCount } from '../fixedSync';
-import { today, yyyymm, p2, fmtFull, fmtShort, fmtSigned, escapeHtml } from '../utils';
+import { today, yyyymm, p2, fmtFull, fmtShort, fmtSigned, escapeHtml, josa } from '../utils';
 import { subsSummaryCard } from './subsSheet';
 import { state, save } from '../state';
 import { getCards } from '../forecast';
@@ -44,8 +46,12 @@ export function renderEntries() {
     const mIncome = state.entries
       .filter((e) => e.type === 'income' && e.repeat === '매월')
       .reduce((s, e) => s + e.amount, 0);
+    // 적금 같은 '저축'은 쓴 돈이 아니라 따로 보여 준다 (앱 전체 지출, 저축률과 같은 기준)
     const mExpense = state.entries
-      .filter((e) => e.type === 'expense' && e.repeat === '매월')
+      .filter((e) => e.type === 'expense' && e.repeat === '매월' && e.category !== FIXED_SAVING_CAT)
+      .reduce((s, e) => s + e.amount, 0);
+    const mSaving = state.entries
+      .filter((e) => e.type === 'expense' && e.repeat === '매월' && e.category === FIXED_SAVING_CAT)
       .reduce((s, e) => s + e.amount, 0);
     const netFlow = mIncome - mExpense;
     summaryBar.innerHTML = `
@@ -60,6 +66,7 @@ export function renderEntries() {
       <div class="entries-summary-item">
         <div class="entries-summary-label">월 지출</div>
         <div class="entries-summary-value" style="color:var(--red2)">${fmtShort(mExpense)}</div>
+        ${mSaving > 0 ? `<div style="font-size:var(--fs-micro);color:var(--text3)">저축 ${fmtShort(mSaving)} 따로</div>` : ''}
       </div>
       <div class="entries-summary-item">
         <div class="entries-summary-label">남는 돈</div>
@@ -153,7 +160,33 @@ export function renderEntries() {
     `;
   }
 
-  container.innerHTML = html;
+  // 기타지출로 넣어 둔 적금, 청약은 '저축'으로 바꾸면 지출과 저축률이 맞게 나온다
+  const savers = savingLike();
+  const hint = savers.length && _entryFilter !== '수입' ? `
+    <div class="recat-note" style="margin-bottom:12px">
+      <span class="recat-txt"><b>${escapeHtml(savers.length > 1 ? `${savers[0].name} 외 ${savers.length - 1}개는` : josa(savers[0].name, '은', '는'))}</b> 모으는 돈이에요<small>분류를 저축으로 바꾸면 지출에서 빠지고 저축률이 맞게 나와요</small></span>
+      <button type="button" class="btn btn-ghost recat-btn" data-saving-fix>저축으로</button>
+    </div>` : '';
+  container.innerHTML = hint + html;
+  const fix = container.querySelector('[data-saving-fix]');
+  if (fix) fix.onclick = () => {
+    const ids = new Set(savers.map((e) => e.id));
+    const before = savers.map((e) => [e.id, e.category]);
+    for (const e of state.entries) if (ids.has(e.id)) e.category = FIXED_SAVING_CAT;
+    const done = () => { save(); renderAll(); };
+    done();
+    showUndo(`${ids.size}개를 저축으로 바꿨어요`, () => {
+      const m = new Map(before);
+      for (const e of state.entries) if (m.has(e.id)) e.category = m.get(e.id);
+      done();
+    });
+  };
+}
+
+/** 이름으로 보아 적금, 청약, 연금 같은 모으는 돈인데 분류가 저축이 아닌 고정 지출 */
+function savingLike() {
+  return (state.entries || []).filter((e) => e.type === 'expense' && e.category !== FIXED_SAVING_CAT && e.category !== '할부' && e.category !== '보험'
+    && /적금|저축|청약|연금저축|IRP|ISA|펀드|투자|비상금|모으기/.test(String(e.name || '')));
 }
 
 // ════════════════════════════════════════════════════════

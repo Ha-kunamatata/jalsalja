@@ -521,7 +521,7 @@ function _renderMonthlyStats() {
     for (let d = 1; d <= day; d++) {
       const dk = `${yy}-${p2(mm + 1)}-${p2(d)}`;
       for (const it of state.ledgerData?.[dk] || []) if (isSpend(it)) e += it.amount;
-      for (const f of fixedCountForDate(state.entries, state.ledgerData, dk, floor)) if (f.type === 'expense') e += f.amount;
+      for (const f of fixedCountForDate(state.entries, state.ledgerData, dk, floor)) if (f.type === 'expense' && f.category !== '저축') e += f.amount;
     }
     return e;
   };

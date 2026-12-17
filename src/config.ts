@@ -16,11 +16,13 @@ export const STORAGE_KEY = 'cashflow_v21';
 // 색은 테마 토큰(theme.css의 --k0t~--k5t)을 써서 세 테마 모두에 어울리게 한다
 export const CAT_COLORS: Readonly<Record<string, string>> = {
   '월급': 'var(--k4t)', '수당': 'var(--k4t)', '기타수입': 'var(--k4t)',
-  '카드': 'var(--k1t)', '할부': 'var(--k0t)', '공과금': 'var(--k5t)', '보험': 'var(--k2t)', '기타지출': 'var(--k5t)',
+  '카드': 'var(--k1t)', '할부': 'var(--k0t)', '공과금': 'var(--k5t)', '보험': 'var(--k2t)', '저축': 'var(--k4t)', '기타지출': 'var(--k5t)',
 };
 
 export const INCOME_CATS = ['월급', '수당', '기타수입'] as const;
-export const EXPENSE_CATS = ['카드', '할부', '공과금', '보험', '기타지출'] as const;
+export const EXPENSE_CATS = ['카드', '할부', '공과금', '보험', '저축', '기타지출'] as const;
+/** 고정 지출 중 쓴 돈이 아니라 모으는 돈인 분류 (적금, 청약, 연금). 잔고에서는 빠지지만 지출 합계와 저축률 계산에서는 지출로 세지 않는다 */
+export const FIXED_SAVING_CAT = '저축';
 export const DAYS_KR = ['일', '월', '화', '수', '목', '금', '토'] as const;
 
 export const LEDGER_CATS = ['식비', '교통', '쇼핑', '의료', '문화', '기타'] as const;
