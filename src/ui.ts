@@ -1135,7 +1135,8 @@ function _updatePaymentRow() {
   const rowEl   = document.getElementById('btn-open-payment-sheet') as HTMLElement | null;
   const labelEl = document.getElementById('bs-payment-label');
   if (!labelEl) return;
-  if (_ledgerItemType !== 'expense' || (state.cards || []).length === 0) {
+  // 카드를 아직 안 넣었어도 지출이면 보여 준다 (여기서 바로 카드를 넣을 수 있게)
+  if (_ledgerItemType !== 'expense') {
     if (rowEl) rowEl.style.display = 'none';
     return;
   }
@@ -1192,7 +1193,7 @@ function _renderPaymentSheet() {
     if (!p) return '';
     return `<small class="pay-perf${p.done ? ' done' : ''}">${p.done ? '실적 채움' : `실적까지 ${fmtShort(p.left)}`}</small>`;
   };
-  let html = opt('', icon('cash', 18), '현금', !_ledgerCardId);
+  let html = opt('', icon('cash', 18), '현금, 계좌이체', !_ledgerCardId);
   if (debitCards.length > 0) {
     html += `<div class="pay-section-label">체크카드</div>`;
     html += debitCards.map(c => opt(c.id, '', escapeHtml(c.name), _ledgerCardId === c.id, c.color || 'var(--c-accent)')).join('');
@@ -1201,7 +1202,20 @@ function _renderPaymentSheet() {
     html += `<div class="pay-section-label">신용카드</div>`;
     html += creditCards.map(c => opt(c.id, '', escapeHtml(c.name), _ledgerCardId === c.id, c.color || 'var(--c-accent)')).join('');
   }
+  // 카드를 여기서 바로 넣는다 (저장하면 그 카드가 골라진다)
+  html += `<button class="pay-option pay-add" data-pay-add>
+      <span class="pay-option-emoji">${icon('plus', 18)}</span>
+      <span class="pay-option-name">${cards.length ? '카드 추가' : '내 카드 넣기'}<small class="pay-perf">${cards.length ? '체크카드, 신용카드' : '카드로 쓴 돈을 카드별로 모아 봐요'}</small></span>
+    </button>`;
+  if (creditCards.length > 0) html += `<p class="pay-hint">신용카드로 쓴 건 쓴 날 지출로 세고, 결제일에 나가는 카드값은 지출로 또 세지 않아요.</p>`;
   el.innerHTML = html;
+}
+
+/** 결제 수단 고르다가 카드 넣기: 카드 폼을 열고, 저장하면 그 카드를 고른다 */
+let _pickNewCard = false;
+export function addCardFromPayment() {
+  // 결제 수단 시트의 기록을 다 되감은 뒤에 카드 시트를 연다 (바로 열면 뒤로가기 처리에 같이 닫힌다)
+  closeSheet('ledger-payment-sheet', () => { openCardForm(null); _pickNewCard = true; });
 }
 
 export function selectPaymentMethod(cardId: string) {
@@ -2457,6 +2471,7 @@ export function cardPayText(c: { type?: string; payDay?: number }): string {
 export function hideCardForm() {
   closeSheet('card-form-overlay');
   _editCardId = null;
+  _pickNewCard = false;
 }
 
 export function saveCard() {
@@ -2478,12 +2493,17 @@ export function saveCard() {
     if (idx >= 0) {
       state.cards[idx] = { ...state.cards[idx], name, type, color, payDay, perfGoal };
     }
-  } else {
-    state.cards.push({ id: uid(), name, type, color, payDay, perfGoal });
   }
+  let newId = '';
+  if (!_editCardId) {
+    newId = uid();
+    state.cards.push({ id: newId, name, type, color, payDay, perfGoal });
+  }
+  const pick = _pickNewCard && newId;
 
   save();
   hideCardForm();
+  if (pick) selectPaymentMethod(newId);
   renderModule.renderCards();
   // 고정항목 폼의 카드 드롭다운도 갱신
   const cardSel = document.getElementById('f-card');

@@ -180,6 +180,7 @@ import {
   hideCardForm,
   saveCard,
   onCardTypeChange,
+  addCardFromPayment,
   deleteCard,
   // 위시리스트
   openWishForm,
@@ -1500,6 +1501,7 @@ document.getElementById('ledger-payment-sheet')?.addEventListener('click', (e) =
 });
 document.getElementById('ledger-payment-list')?.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest('[data-pay-id]') as HTMLElement | null;
+  if ((e.target as HTMLElement).closest('[data-pay-add]')) { addCardFromPayment(); return; }
   if (btn !== null) selectPaymentMethod(btn.dataset.payId || '');
 });
 

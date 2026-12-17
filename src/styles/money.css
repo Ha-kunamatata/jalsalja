@@ -133,3 +133,10 @@ body[data-theme] #page-ledger :is(.ledger-day-expense, .ledger-day-income) { fon
   /* 오른쪽 아래 + 버튼이 금액을 가리지 않게 자리를 비운다 */
   body[data-theme] #page-report, body[data-theme] #page-assets, body[data-theme] #page-goals, body[data-theme] #page-entries, body[data-theme] #page-ledger { padding-right: 96px; }
 }
+
+/* 결제 수단 고르기: 카드 넣기 줄과 안내 */
+.pay-option.pay-add .pay-option-emoji { color: var(--c-accent); }
+.pay-option.pay-add .pay-option-name { color: var(--c-accent-text, var(--c-accent)); font-weight: 700; }
+.pay-hint { font-size: var(--fs-micro); color: var(--c-text3); line-height: 1.5; padding: 10px 22px 4px; margin: 0; }
+/* 지출 입력 시트 위에서도 열리니 그보다 위에 둔다 */
+#card-form-overlay { z-index: 3600; }
