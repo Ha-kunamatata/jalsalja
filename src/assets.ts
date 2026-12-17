@@ -62,7 +62,8 @@ export function monthlyFixedExpense(entries: Entry[] | null | undefined, ym: num
   let s = 0;
   for (const e of entries || []) {
     // 시작 달 전, 종료 달 뒤는 안 센다
-    if (e.type !== 'expense' || !fixedActiveIn(e, ym)) continue;
+    // 적금 같은 '저축'은 꼭 나가야 하는 돈이 아니라 뺀다
+    if (e.type !== 'expense' || e.category === '저축' || !fixedActiveIn(e, ym)) continue;
     if (e.repeat === '매월') s += Number(e.amount) || 0;
     else if (e.repeat === '격주') s += ((Number(e.amount) || 0) * 26) / 12;
     else if (e.repeat === '매년') s += (Number(e.amount) || 0) / 12;

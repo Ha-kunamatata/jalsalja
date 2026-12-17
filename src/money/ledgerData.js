@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════
 import { p2 } from '../utils';
 import { state } from '../state';
-import { isSpendItem, isEarnItem } from '../insights';
+import { isSpendItem, isEarnItem, isFixedSpend } from '../insights';
 import { fixedToCount, fixedPendingAfter, ledgerFloorYm } from '../fixedSync';
 import { cardExtra } from '../monthSpend';
 
@@ -67,7 +67,9 @@ export function getMonthCashflow(year, month) {
   const floor = ledgerFloorYm(state.ledgerData);
   const fixed = fixedToCount(state.entries, state.ledgerData, ym, floor);
   const fixedIncome = fixed.filter((e) => e.type === 'income').reduce((s, e) => s + e.amount, 0);
-  const fixedExpense = fixed.filter((e) => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
+  // 분류가 '저축'인 고정 항목(적금, 청약)은 모으는 돈이라 지출로 세지 않는다
+  const fixedExpense = fixed.filter(isFixedSpend).reduce((s, e) => s + e.amount, 0);
+  const fixedSaving = fixed.filter((e) => e.type === 'expense' && !isFixedSpend(e)).reduce((s, e) => s + e.amount, 0);
   const cardExtraAmt = cardExtra(state.cardData, state.ledgerData || {}, ym);
   const led = getLedgerMonth(year, month);
   const income = fixedIncome + led.income;
@@ -78,6 +80,6 @@ export function getMonthCashflow(year, month) {
   const pending = year === now.getFullYear() && month === now.getMonth()
     ? fixedPendingAfter(state.entries, state.ledgerData, ym, now.getDate(), floor) : [];
   const pendingIncome = pending.filter((e) => e.type === 'income').reduce((s, e) => s + e.amount, 0);
-  const pendingExpense = pending.filter((e) => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
-  return { income, expense, net: income - expense, savingsRate, fixedIncome, fixedExpense, ledgerIncome: led.income, ledgerExpense: led.expense, catTotals: led.catTotals, ym, pendingIncome, pendingExpense };
+  const pendingExpense = pending.filter(isFixedSpend).reduce((s, e) => s + e.amount, 0);
+  return { income, expense, net: income - expense, savingsRate, fixedIncome, fixedExpense, fixedSaving, ledgerIncome: led.income, ledgerExpense: led.expense, catTotals: led.catTotals, ym, pendingIncome, pendingExpense };
 }

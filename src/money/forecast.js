@@ -2,6 +2,7 @@
 // money/forecast.js — 잔고 예측
 // ════════════════════════════════════════════════════════
 import { fixedToCount, ledgerFloorYm } from '../fixedSync';
+import { isFixedSpend } from '../insights';
 import { DAYS_KR } from '../config';
 import { today, dateKey, yyyymm, p2, fmtShort, escapeHtml } from '../utils';
 import { state } from '../state';
@@ -430,7 +431,7 @@ export function renderMonthlyChart() {
       const fixed = fixedToCount(state.entries, state.ledgerData, ym, ledgerFloorYm(state.ledgerData));
       income = fixed.filter((e) => e.type === 'income').reduce((s2, e) => s2 + (Number(e.amount) || 0), 0);
       variable = daily * dim;
-      expense = fixed.filter((e) => e.type === 'expense').reduce((s2, e) => s2 + (Number(e.amount) || 0), 0) + variable;
+      expense = fixed.filter(isFixedSpend).reduce((s2, e) => s2 + (Number(e.amount) || 0), 0) + variable;
     }
     if (variable > 0) anyVariable = true;
 

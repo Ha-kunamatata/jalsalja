@@ -80,7 +80,7 @@ const SUB_ICON = {
   // 수입
   '월급': 'wallet', '부수입': 'coin', '용돈': 'gift', '환급': 'swap', '이자': 'bank', '투자수익': 'trend', '기타수입': 'income',
   // 고정 항목 카테고리
-  '수당': 'wallet', '카드': 'card', '할부': 'calendar', '기타지출': 'dots',
+  '수당': 'wallet', '카드': 'card', '할부': 'calendar', '저축': 'trend', '기타지출': 'dots',
 };
 const INCOME_SUBS = new Set(['월급', '부수입', '용돈', '환급', '이자', '투자수익', '기타수입', '수당']);
 const GROUP_ICON = {

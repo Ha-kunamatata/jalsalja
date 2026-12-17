@@ -112,3 +112,24 @@ body[data-theme] #page-ledger :is(.ledger-day-expense, .ledger-day-income) { fon
 .recat-txt { flex:1; min-width:0; font-size:var(--fs-caption); color:var(--c-text); line-height:1.45; }
 .recat-txt small { display:block; color:var(--c-text3); font-size:var(--fs-micro); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .recat-btn { flex-shrink:0; font-size:var(--fs-caption); padding:7px 12px; border-radius:10px; font-weight:700; }
+
+/* ── 넓은 화면(태블릿 가로, PC): 통계, 자산, 목표를 2단으로 ──────────
+   한 줄로 길게 늘어진 막대와 차트를 읽기 좋은 폭으로 나눈다. 순서는 위에서 아래, 왼쪽 단부터. */
+@media (min-width: 1100px) {
+  #page-report.active { column-count: 2; column-gap: 16px; }
+  #page-report > * { break-inside: avoid; }
+  #page-report > .section-switch,
+  #page-report > #report-yr-banner,
+  #page-report > #report-header-card,
+  #page-report > #report-recat { column-span: all; }
+
+  #assets-page-content { column-count: 2; column-gap: 16px; }
+  #assets-page-content > * { break-inside: avoid; }
+  #assets-page-content > .card:first-child { column-span: all; }
+
+  #goals-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; align-items: start; }
+  #goals-list > .card:first-child { grid-column: 1 / -1; }
+
+  /* 오른쪽 아래 + 버튼이 금액을 가리지 않게 자리를 비운다 */
+  body[data-theme] #page-report, body[data-theme] #page-assets, body[data-theme] #page-goals, body[data-theme] #page-entries, body[data-theme] #page-ledger { padding-right: 96px; }
+}
