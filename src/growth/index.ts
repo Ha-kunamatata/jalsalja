@@ -2,6 +2,7 @@
 // growth/index.ts — 잘살자 '성장' 공간 (지덕체의 지: 공부, 자격증, 독서)
 //  데이터는 계정별 Firestore 문서(users/{uid}/data/growth)와 실시간 동기화
 // ════════════════════════════════════════════════════════
+import { applyTwoCol } from '../twoCol';
 import './growth.css';
 import * as D from '../health/date';
 import * as A from './analytics';
@@ -307,6 +308,7 @@ function render() {
   // 다시 그려도 펼쳐 둔 자세히 보기는 그대로
   const open = new Set([...root.querySelectorAll<HTMLDetailsElement>('details[data-k][open]')].map((d) => d.dataset.k));
   const r = ui.review;
+  root.classList.remove('two-col'); // 집중, 복습 화면은 한 단
   if (ui.focus && timer && !r) {
     root.innerHTML = V.viewFocus(data, timer, D.today());
     syncTick();
@@ -327,6 +329,7 @@ function render() {
     books: () => V.viewBooks(data, ui),
   };
   root.innerHTML = views[ui.tab]();
+  applyTwoCol(root, `growth:${ui.tab}`);
   if (open.size) root.querySelectorAll<HTMLDetailsElement>('details[data-k]').forEach((d) => { if (open.has(d.dataset.k)) d.open = true; });
   // 과목 칩 줄은 옆으로 넘기는 한 줄이라, 다시 그린 뒤에도 고른 과목이 보이게 한다
   const row = root.querySelector<HTMLElement>('.gr-subj-chips');

@@ -231,3 +231,14 @@ body[data-theme] .topbar-up .topbar-title { font-size: var(--fs-heading); color:
 .hub-rec-tx small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
 .hub-rec-pic { flex: none; width: var(--seal-size-l, 40px); height: var(--seal-size-l, 40px); border-radius: 12px; display: grid; place-items: center; color: var(--sp); background: color-mix(in srgb, var(--sp) 14%, transparent); }
 .hub-rec-pic .hl-i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ── 넓은 화면(태블릿 가로, PC): 왼쪽은 오늘의 링과 챙길 일, 오른쪽은 세 공간 ── */
+@media (min-width: 1100px) {
+  body[data-theme] #page-hub { max-width: 1120px; }
+  #page-hub.active { column-count: 2; column-gap: 28px; }
+  #page-hub > * { break-inside: avoid; }
+  #page-hub > .hub-hd { column-span: all; }
+  #page-hub #hub-dash { display: contents; }
+  #page-hub #hub-dash > * { break-inside: avoid; }
+  #page-hub .hub-doors { break-before: column; }
+}
