@@ -4,7 +4,7 @@ import { confirmDialog } from '../../utils';
 import * as E from './engine';
 import * as V from './view';
 import * as SP from './speech';
-import { UNITS, unitById, wordById } from './content';
+import { UNITS, deckById, unitById, wordById } from './content';
 import { TALKS, TIPS } from './content2';
 import { talkVoice } from './audio';
 
@@ -26,12 +26,14 @@ if (typeof window !== 'undefined' && window.visualViewport) {
 }
 
 let s: V.Session | null = null;
+/** 영어 홈에서 보는 쪽: 레슨 길 또는 주제별 단어장 */
+let pane: 'path' | 'decks' = 'path';
 let advance: ReturnType<typeof setTimeout> | null = null;
 
 export const active = () => !!s;
 /** 지금 레슨 (화면 점검용) */
 export const session = () => s;
-export const homeHtml = (e: E.EngData) => V.viewHome(e, D.today(), SP.canSpeak(), SP.canListen());
+export const homeHtml = (e: E.EngData) => V.viewHome(e, D.today(), SP.canSpeak(), SP.canListen(), pane);
 export const lessonHtml = () => (s ? V.viewLesson(s) : '');
 
 function freshItem(): Pick<V.Session, 'pick' | 'built' | 'typed' | 'pairL' | 'pairR' | 'pairDone' | 'pairBad' | 'pairMiss' | 'heard' | 'hearing' | 'micErr' | 'result'> {
@@ -78,6 +80,13 @@ function playTalk(ctx: Ctx, from: number) {
 }
 
 const caps = (e: E.EngData): E.Caps => ({ listen: e.listen && SP.canSpeak(), speak: e.speak && SP.canListen() });
+
+function startDeck(ctx: Ctx, id: string) {
+  const e = ctx.data(), d = deckById(id)!;
+  // 다 배운 묶음의 복습은 레슨 기록을 건드리지 않는다 (n = -1)
+  begin('deck', id, E.deckNext(e, d) ?? -1, E.buildDeck(e, id, caps(e)));
+  ctx.render();
+}
 
 export function startNext(ctx: Ctx) {
   const e = ctx.data();
@@ -215,10 +224,10 @@ function complete(ctx: Ctx) {
   // 자리를 비운 시간이 섞이지 않게 문제당 1분까지만
   const sec = Math.min(Math.round((Date.now() - s.start) / 1000), s.queue.length * 60);
   const acc = s.gradedN ? Math.round((s.okN / s.gradedN) * 100) : 100;
-  const xp = E.finishLesson(e, { id: s.unitId ? E.lessonId(s.unitId, s.n) : null, accuracy: acc, sec, wordOk: s.wordOk, today });
+  const xp = E.finishLesson(e, { id: s.unitId && s.n >= 0 ? E.lessonId(s.unitId, s.n) : null, accuracy: acc, sec, wordOk: s.wordOk, today });
   ctx.logStudy(e.sec[today]);
   const now = before + xp;
-  s.done = { xp, acc, sec, streak: E.streak(e, today), goalHit: before < e.goal && now >= e.goal, todayXp: now, wrong: s.wrong, hasNext: !!E.nextLesson(e) };
+  s.done = { xp, acc, sec, streak: E.streak(e, today), goalHit: before < e.goal && now >= e.goal, todayXp: now, wrong: s.wrong, hasNext: s.kind === 'deck' ? E.deckNext(e, deckById(s.unitId!)!) != null : !!E.nextLesson(e) };
   if (e.sfx) SP.sfx.done();
   ctx.vibrate([20, 40, 20, 40, 60]);
   ctx.save();
@@ -358,7 +367,9 @@ export function onClick(t: HTMLElement, ctx: Ctx): void {
     case 'toggle': { const k = d.k as 'listen' | 'speak' | 'sfx'; e[k] = !e[k]; ctx.save(); return; }
     case 'quit': void quit(ctx); return;
     case 'finish': stop(); ctx.render(); window.scrollTo({ top: 0 }); return;
-    case 'finish-next': stop(); startNext(ctx); return;
+    case 'finish-next': { const dk = s?.kind === 'deck' ? s.unitId : null; stop(); if (dk) startDeck(ctx, dk); else startNext(ctx); return; }
+    case 'pane': pane = d.v as typeof pane; ctx.render(); return;
+    case 'deck': startDeck(ctx, d.id!); return;
     case 'next': next(ctx); return;
     case 'check': check(ctx); return;
     case 'skip-listen': dropKind(ctx, true); return;

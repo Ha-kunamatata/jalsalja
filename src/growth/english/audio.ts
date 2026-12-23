@@ -1,6 +1,7 @@
 // 미리 만들어 둔 영어 음성 파일의 이름과 목록 (public/en-audio, 만드는 법은 scripts/en-audio/README.md)
 import { UNITS } from './content';
 import { TALKS, TIPS } from './content2';
+import { DECKS } from './decks';
 
 /** 글마다 정해진 파일 이름 (FNV-1a 두 번, 짧은 16진수) */
 export function audioKey(text: string, voice = ''): string {
@@ -30,5 +31,6 @@ export function audioList(): { key: string; text: string; voice: 'f' | 'm'; word
     for (const x of TIPS[u.id]?.ex || []) add(x.en, '', 'f');
     for (const l of TALKS[u.id]?.lines || []) { const v = talkVoice(u.id, l.who); add(l.en, v, v); }
   }
+  for (const d of DECKS) for (const w of d.words) { add(w.en, '', 'f', true); add(w.ex, '', out.size % 4 < 2 ? 'f' : 'm'); }
   return [...out.values()];
 }

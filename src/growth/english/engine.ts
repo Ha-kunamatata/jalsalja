@@ -1,7 +1,8 @@
 // 영어 레슨 엔진 (순수 함수): 문제 만들기, 채점, 단어 복습 간격, 경험치와 연속 학습
 import * as D from '../../health/date';
-import { UNITS, allWords, unitById, wordById, wordId, type Sentence, type Unit, type WordRef } from './content';
+import { UNITS, allWords, deckById, unitById, wordById, wordId, type Sentence, type Unit, type WordRef } from './content';
 import { TALKS, TIPS } from './content2';
+import type { Deck } from './decks';
 
 // ---------- 저장 모양 ----------
 export interface EngWord {
@@ -70,7 +71,7 @@ export function normalizeEng(raw: unknown): EngData {
   const done: Record<string, number> = {};
   if (isObj(raw.done)) for (const [k, v] of Object.entries(raw.done)) {
     const n = Number(v);
-    if (/^[a-z]+-\d$/.test(k) && n >= 0) done[k] = Math.min(100, Math.round(n));
+    if (/^[a-z0-9]+-\d$/.test(k) && n >= 0) done[k] = Math.min(100, Math.round(n));
   }
   const words: Record<string, EngWord> = {};
   if (isObj(raw.words)) for (const [k, v] of Object.entries(raw.words)) {
@@ -426,6 +427,26 @@ export function buildLesson(unitId: string, n: number, caps: Caps, rng: Rng = Ma
   return out;
 }
 
+// ---------- 주제별 단어장 ----------
+export const DECK_STEP = 5;
+export const deckParts = (d: Deck) => Math.ceil(d.words.length / DECK_STEP);
+/** 다음에 할 몫 (0부터). 다 했으면 null */
+export function deckNext(e: EngData, d: Deck): number | null {
+  for (let n = 0; n < deckParts(d); n++) if (e.done[lessonId(d.id, n)] == null) return n;
+  return null;
+}
+export const deckLearned = (e: EngData, d: Deck) => d.words.filter((w) => e.words[wordId(d.id, w.en)]).length;
+/** 단어장 한 번: 새 단어 다섯 개. 다 배운 묶음이면 기억이 약한 열 개를 섞어 묻는다 */
+export function buildDeck(e: EngData, id: string, caps: Caps, rng: Rng = Math.random): Ex[] {
+  const d = deckById(id);
+  if (!d) return [];
+  const ws = d.words.map((w) => wordById(wordId(id, w.en))!);
+  const n = deckNext(e, d);
+  if (n != null) return wordBlock(ws.slice(n * DECK_STEP, (n + 1) * DECK_STEP), caps, rng);
+  const weak = shuffle(ws, rng).sort((a, b) => (e.words[a.id]?.iv ?? 0) - (e.words[b.id]?.iv ?? 0)).slice(0, 10);
+  return shuffle(weak, rng).map((w, i) => (i % 3 === 0 ? { k: 'type', w: w.id } : choice(i % 3 === 1 ? 'mcEn' : caps.listen ? 'listen' : 'mcKo', w, rng)));
+}
+
 // ---------- 단어 복습 ----------
 /** 레슨에서 처음 본 단어를 단어장에 넣는다 (다음 날 복습) */
 export function learnWord(e: EngData, id: string, today: string) {
@@ -480,7 +501,8 @@ export function buildPractice(e: EngData, today: string, caps: Caps, rng: Rng = 
   const units = [...new Set(ws.map((w) => w.unitId))];
   const sents: { s: Sentence; u: Unit }[] = [];
   for (const uid of units) {
-    const u = unitById(uid)!;
+    const u = unitById(uid);
+    if (!u) continue; // 주제별 단어장에는 문장이 따로 없다
     for (const s of u.sentences) if (sentenceWords(s, u).some((id) => ids.includes(id))) sents.push({ s, u });
   }
   for (const { s, u } of shuffle(sents, rng).slice(0, 2)) out.push(buildEx(s, u, false, rng));

@@ -2,6 +2,7 @@
 //  단어 id는 단원 id와 영어로 만든다: 저장된 기록이 내용 순서와 상관없이 이어진다
 
 import { MORE } from './content2';
+import { DECKS, type Deck } from './decks';
 
 export interface Word {
   /** 단원 안에서 고유한 영어 (표제어) */
@@ -296,8 +297,10 @@ export const wordId = (unitId: string, en: string) => `${unitId}:${en}`;
 
 export interface WordRef extends Word { id: string; unitId: string }
 
-const ALL: WordRef[] = UNITS.flatMap((u) => u.words.map((w) => ({ ...w, id: wordId(u.id, w.en), unitId: u.id })));
+/** 단원 단어와 주제별 단어장을 합친 전부 */
+const ALL: WordRef[] = [...UNITS, ...DECKS].flatMap((u) => u.words.map((w) => ({ ...w, id: wordId(u.id, w.en), unitId: u.id })));
 const BY_ID = new Map(ALL.map((w) => [w.id, w]));
 export const allWords = (): WordRef[] => ALL;
 export const wordById = (id: string): WordRef | undefined => BY_ID.get(id);
+export const deckById = (id: string): Deck | undefined => DECKS.find((d) => d.id === id);
 export const unitById = (id: string): Unit | undefined => UNITS.find((u) => u.id === id);

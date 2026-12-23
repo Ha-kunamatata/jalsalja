@@ -223,3 +223,19 @@ body[data-theme="dark"] .en-lesson { --en-ok: #6ee79a; --en-no: #ff9c91; --en-ok
 .en-more > summary { list-style: none; cursor: pointer; margin-bottom: 10px; }
 .en-more > summary::-webkit-details-marker { display: none; }
 .en-more[open] > summary { display: none; }
+
+/* 레슨 길과 주제별 단어장 */
+.en-pane { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 4px 0 12px; border-radius: 16px; background: var(--c-surface2); }
+.en-pane button { font: inherit; font-weight: 700; font-size: var(--fs-body-sm); min-height: 44px; border: 0; border-radius: 12px; background: none; color: var(--c-text2); }
+.en-pane button[aria-selected="true"] { background: var(--c-surface); color: var(--gr-text); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.en-deck-hint { margin: 0 4px 4px; }
+.en-deck-h { margin: 16px 4px 8px; font-size: var(--fs-body-sm); color: var(--c-text2); }
+.en-decks { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.en-deck { font: inherit; text-align: left; color: var(--c-text); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; min-width: 0; }
+.en-deck:active { transform: scale(.98); }
+.en-deck-m { font-size: 1.6rem; line-height: 1.2; }
+.en-deck b { margin-top: 6px; font-size: 1rem; word-break: keep-all; }
+.en-deck small { color: var(--c-text2); font-size: var(--fs-micro); margin: 2px 0 10px; }
+.en-deck.ok small { color: var(--gr-text); font-weight: 700; }
+.en-deck-b { display: block; height: 6px; border-radius: 3px; background: var(--c-surface2); overflow: hidden; margin-top: auto; }
+.en-deck-b i { display: block; height: 100%; background: var(--gr); border-radius: 3px; }

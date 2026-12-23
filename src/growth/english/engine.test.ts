@@ -3,6 +3,7 @@ import * as E from './engine';
 import { UNITS, allWords, wordId } from './content';
 import { TALKS, TIPS } from './content2';
 import { audioList } from './audio';
+import { DECKS } from './decks';
 import { readdirSync } from 'node:fs';
 
 const T = '2026-12-20';
@@ -36,6 +37,32 @@ describe('tips, talks and audio', () => {
     const list = audioList();
     expect(list.filter((x) => !files.has(`${x.key}.mp3`)).map((x) => x.text)).toEqual([]);
     expect(files.size).toBe(list.length);
+  });
+});
+
+describe('word decks', () => {
+  it('has 20 clean words each, with the word inside its example', () => {
+    const all = [...UNITS, ...DECKS].flatMap((d) => d.words.map((w) => w.en.toLowerCase()));
+    expect(new Set(all).size).toBe(all.length);
+    for (const d of DECKS) {
+      expect(d.words.length).toBe(20);
+      expect(new Set(d.words.map((w) => w.ko)).size).toBe(20);
+      for (const w of d.words) expect(` ${E.loose(w.ex)} `).toContain(` ${E.loose(w.en)} `);
+    }
+  });
+  it('teaches five at a time, then reviews', () => {
+    const e = E.emptyEng(), d = DECKS.find((x) => x.id === 'dverb2')!;
+    for (let n = 0; n < 4; n++) {
+      expect(E.deckNext(e, d)).toBe(n);
+      const ids = [...new Set(E.buildDeck(e, d.id, caps, E.seeded(n)).flatMap(E.wordsOf))];
+      expect(ids.length).toBe(5);
+      E.finishLesson(e, { id: E.lessonId(d.id, n), accuracy: 100, sec: 60, wordOk: Object.fromEntries(ids.map((i) => [i, true])), today: T });
+    }
+    expect(E.deckNext(e, d)).toBe(null);
+    expect(E.deckLearned(e, d)).toBe(20);
+    expect(E.buildDeck(e, d.id, caps, E.seeded(1)).length).toBe(10);
+    expect(E.buildPractice(e, '2026-12-25', caps, E.seeded(2)).length).toBeGreaterThan(7);
+    expect(E.deckNext(E.normalizeEng(JSON.parse(JSON.stringify(e))), d)).toBe(null);
   });
 });
 

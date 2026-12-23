@@ -1,9 +1,10 @@
 // 영어 화면 (HTML 문자열): 레슨 길, 문제 풀이, 결과
 import { esc, icon as hIcon, ring } from '../../health/view';
 import * as E from './engine';
-import { UNITS, unitById, wordById, type Unit } from './content';
+import { UNITS, deckById, unitById, wordById, type Unit } from './content';
 import { TALKS, TIPS } from './content2';
 import { talkVoice } from './audio';
+import { DECKS, type Deck } from './decks';
 
 const EXTRA: Record<string, string> = {
   speaker: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 010 6M18 6.5a8 8 0 010 11"/>',
@@ -24,7 +25,7 @@ export const icon = (n: string, cls = '') => (EXTRA[n]
 export interface Result { ok: boolean; typo?: boolean; answer: string; note?: string }
 export interface Done { xp: number; acc: number; sec: number; streak: number; goalHit: boolean; todayXp: number; wrong: string[]; hasNext: boolean; /** 실력 확인 결과: 시작할 단원 번호 */ place?: number }
 export interface Session {
-  kind: 'lesson' | 'practice' | 'place';
+  kind: 'lesson' | 'practice' | 'place' | 'deck';
   unitId: string | null;
   n: number;
   queue: E.Ex[];
@@ -116,6 +117,21 @@ function unitList(e: E.EngData, cur: { unitId: string; n: number } | null) {
   return near.join('') + (far.length ? `<details class="en-more" data-k="en-more"><summary class="hl-btn ghost block">다음 단원 ${far.length}개 더 보기</summary>${far.join('')}</details>` : '');
 }
 
+function deckCard(e: E.EngData, d: Deck) {
+  const n = E.deckLearned(e, d), all = d.words.length;
+  const next = E.deckNext(e, d);
+  const say = next == null ? '복습하기' : n ? '이어서' : '시작';
+  return `<button class="en-deck ${next == null ? 'ok' : ''}" data-eact="deck" data-id="${d.id}" aria-label="${esc(d.title)}, ${all}개 중 ${n}개 배움, ${say}">
+    <span class="en-deck-m" aria-hidden="true">${d.mark}</span><b>${esc(d.title)}</b><small>${n}/${all}개, ${say}</small>
+    <i class="en-deck-b"><i style="width:${(n / all) * 100}%"></i></i></button>`;
+}
+
+const LEVEL = { A1: '기초', A2: '초급', B1: '중급 첫걸음' };
+function deckList(e: E.EngData) {
+  return `<p class="hl-hint en-deck-hint">좋아하는 주제부터 골라요. 한 번에 다섯 개씩 배우고, 배운 단어는 복습에 섞여 나와요.</p>${(['A1', 'A2', 'B1'] as const).map((l) =>
+    `<h3 class="en-deck-h">${LEVEL[l]} (${l})</h3><div class="en-decks">${DECKS.filter((d) => d.level === l).map((d) => deckCard(e, d)).join('')}</div>`).join('')}`;
+}
+
 function weekStrip(e: E.EngData, today: string) {
   const wk = E.week(e, today);
   const max = Math.max(e.goal, ...wk.map((w) => w.xp));
@@ -125,7 +141,7 @@ function weekStrip(e: E.EngData, today: string) {
   }).join('')}</div>`;
 }
 
-export function viewHome(e: E.EngData, today: string, tts: boolean, stt: boolean) {
+export function viewHome(e: E.EngData, today: string, tts: boolean, stt: boolean, pane: 'path' | 'decks') {
   const cur = E.nextLesson(e);
   const st = E.streak(e, today);
   const xp = e.xp[today] || 0;
@@ -154,11 +170,15 @@ export function viewHome(e: E.EngData, today: string, tts: boolean, stt: boolean
       : `<p class="en-alldone">${icon('trophy')}모든 레슨을 끝냈어요. 복습으로 기억을 지켜요.</p>`}
       ${learned ? `<button class="hl-btn ${due ? 'tonal' : 'ghost'} block" data-eact="practice">${icon('sparkle')}${due ? `단어 복습, 오늘 ${due}개` : '약한 단어 복습'}</button>` : ''}
     </section>
-    ${unitList(e, cur)}
+    <div class="en-pane" role="tablist" aria-label="무엇으로 공부할까요">
+      <button role="tab" aria-selected="${pane === 'path'}" data-eact="pane" data-v="path">차근차근 레슨</button>
+      <button role="tab" aria-selected="${pane === 'decks'}" data-eact="pane" data-v="decks">주제별 단어장</button>
+    </div>
+    ${pane === 'decks' ? deckList(e) : unitList(e, cur)}
     ${words.length ? `
     <details class="hl-card en-words" data-k="en-words"><summary><h2>${icon('book')}내 단어장</h2><span class="hl-muted">${words.length}개</span></summary>
       <ul>${words.slice(0, 200).map(({ id, w, r }) => `<li><button class="en-say" data-eact="say" data-text="${esc(r.en)}" aria-label="${esc(r.en)} 듣기">${icon('speaker')}</button><span class="en-w-t"><b>${esc(r.en)}</b><small>${esc(r.ko)}</small></span><span class="en-str s${E.strength(w)}" aria-label="기억 세기 ${E.strength(w)}단계"><i></i><i></i><i></i><i></i></span></li>`).join('')}</ul>
-      <p class="hl-hint">막대가 많을수록 오래 기억한 단어예요. 다 차면 21일 넘게 기억한 거예요.</p>
+      <p class="hl-hint">막대가 많을수록 오래 기억한 단어예요. 다 차면 21일 넘게 기억한 거예요.${words.length > 200 ? ' 기억이 약한 200개만 보여요.' : ''}</p>
     </details>` : ''}
     <details class="hl-card en-set" data-k="en-set"><summary><h2>${icon('target')}영어 설정</h2></summary>
       <div class="en-set-row"><span>하루 목표</span><div class="gr-chips">${E.GOALS.map((x) => `<button class="gr-chip ${e.goal === x ? 'on' : ''}" data-eact="goal" data-v="${x}">${x} XP</button>`).join('')}</div></div>
@@ -357,12 +377,13 @@ function viewPlaced(at: number) {
 function viewDone(d: Done, s: Session) {
   if (d.place != null) return viewPlaced(d.place);
   const u = s.unitId ? unitById(s.unitId) : null;
+  const dk = s.kind === 'deck' ? deckById(s.unitId!)! : null;
   return `
     <section class="en-lesson en-done" aria-label="레슨 결과">
       <div class="en-done-mid">
         <div class="en-burst" aria-hidden="true">${icon(d.acc >= 100 ? 'star' : 'trophy', 'big')}</div>
         <h2>${d.acc >= 100 ? '한 문제도 안 틀렸어요!' : d.acc >= 80 ? '정말 잘했어요!' : '레슨을 끝냈어요!'}</h2>
-        <p>${u ? esc(`${u.title}, ${E.LESSON_NAMES[s.n]}`) : '단어 복습'}</p>
+        <p>${u ? esc(`${u.title}, ${E.LESSON_NAMES[s.n]}`) : dk ? esc(s.n < 0 ? `${dk.title}, 다시 보기` : `${dk.title}, ${s.n + 1}/${E.deckParts(dk)}번째 묶음`) : '단어 복습'}</p>
         <div class="en-done-cards">
           <div class="xp"><span>얻은 XP</span><b>+${d.xp}</b></div>
           <div class="acc"><span>정답률</span><b>${d.acc}%</b></div>
@@ -372,6 +393,6 @@ function viewDone(d: Done, s: Session) {
         ${d.wrong.length ? `<div class="en-wrong"><span>다시 볼 단어</span>${d.wrong.slice(0, 6).map((id) => { const w = wordById(id)!; return `<button data-eact="say" data-text="${esc(w.en)}">${icon('speaker')}<b lang="en">${esc(w.en)}</b> ${esc(w.ko)}</button>`; }).join('')}</div>` : ''}
       </div>
       <div class="en-foot"><button class="hl-btn primary block" data-eact="finish">계속</button>
-      ${s.kind === 'lesson' && d.hasNext ? '<button class="hl-btn ghost block" data-eact="finish-next">다음 레슨 바로 하기</button>' : ''}</div>
+      ${(s.kind === 'lesson' || dk) && d.hasNext ? `<button class="hl-btn ghost block" data-eact="finish-next">${dk ? '다음 다섯 개 바로 하기' : '다음 레슨 바로 하기'}</button>` : ''}</div>
     </section>`;
 }

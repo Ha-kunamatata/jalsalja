@@ -147,6 +147,7 @@ function render() {
     goals: () => V.viewGoals(data, ui, syncText()),
     exercise: () => V.viewExercise(data, ui),
   };
+  root.classList.remove('enter'); // 나타나는 움직임은 탭을 옮길 때만 (setTab)
   root.innerHTML = views[ui.tab]();
   applyTwoCol(root, `health:${ui.tab}`);
   ui.celebrate = false;

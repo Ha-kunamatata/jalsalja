@@ -329,7 +329,7 @@ function render() {
   // 다시 그려도 펼쳐 둔 자세히 보기는 그대로
   const open = new Set([...root.querySelectorAll<HTMLDetailsElement>('details[data-k][open]')].map((d) => d.dataset.k));
   const r = ui.review;
-  root.classList.remove('two-col'); // 집중, 복습 화면은 한 단
+  root.classList.remove('two-col', 'enter'); // 집중, 복습 화면은 한 단. 나타나는 움직임은 탭을 옮길 때만 (setTab)
   if (EN.active()) {
     root.innerHTML = EN.lessonHtml();
     EN.afterRender(engCtx);
