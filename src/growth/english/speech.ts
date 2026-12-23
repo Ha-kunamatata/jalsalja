@@ -1,4 +1,5 @@
-// 영어 듣기(기기 음성 읽기)와 말하기(음성 인식), 효과음. 지원하지 않는 기기에서는 조용히 빠진다
+// 영어 듣기(만들어 둔 음성, 없으면 기기 음성)와 말하기(음성 인식), 효과음. 지원하지 않는 기기에서는 조용히 빠진다
+import { audioKey, audioList, audioUrl } from './audio';
 
 let voice: SpeechSynthesisVoice | null = null;
 let voicesReady = false;
@@ -19,11 +20,37 @@ if (typeof speechSynthesis !== 'undefined') {
   try { speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch { /* 옛 브라우저 */ }
 }
 
-export const canSpeak = (): boolean => typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
+const canTts = (): boolean => typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
 
-/** 영어로 읽어 준다. slow면 천천히 */
-export function say(text: string, slow = false) {
-  if (!canSpeak()) return;
+export const canSpeak = (): boolean => typeof Audio !== 'undefined' || canTts();
+
+// ---------- 만들어 둔 음성 파일 ----------
+let keys: Set<string> | null = null;
+const has = (text: string, tag: string) => (keys ||= new Set(audioList().map((x) => x.key))).has(audioKey(text, tag));
+const blobs = new Map<string, Promise<string | null>>();
+let player: HTMLAudioElement | null = null;
+/** 새로 읽기 시작하면 앞의 것은 무효 */
+let turn = 0;
+
+function load(text: string, tag: string): Promise<string | null> {
+  const url = audioUrl(text, tag);
+  let p = blobs.get(url);
+  if (!p) {
+    p = fetch(url).then(async (r) => (r.ok && /audio|octet/.test(r.headers.get('content-type') || '') ? URL.createObjectURL(await r.blob()) : null)).catch(() => null);
+    blobs.set(url, p);
+    // 못 받은 건 다음에 다시 받아 본다
+    void p.then((u) => { if (!u) blobs.delete(url); });
+  }
+  return p;
+}
+
+/** 곧 나올 소리를 미리 받아 둔다 */
+export function preload(items: { text: string; tag?: string }[]) {
+  for (const { text, tag = '' } of items) if (has(text, tag)) void load(text, tag);
+}
+
+function device(text: string, slow: boolean, end: () => void) {
+  if (!canTts()) { end(); return; }
   try {
     speechSynthesis.cancel();
     if (!voicesReady) pickVoice();
@@ -31,12 +58,32 @@ export function say(text: string, slow = false) {
     u.lang = voice?.lang || 'en-US';
     if (voice) u.voice = voice;
     u.rate = slow ? 0.62 : 0.95;
+    u.onend = end;
+    u.onerror = end;
     speechSynthesis.speak(u);
-  } catch { /* 읽기 실패는 넘어간다 */ }
+  } catch { end(); }
+}
+
+/** 영어로 읽어 준다: 만들어 둔 음성이 있으면 그걸, 없거나 못 받으면 기기 음성으로. slow면 천천히 */
+export function say(text: string, slow = false, tag = '', onEnd?: () => void) {
+  hush();
+  const me = turn;
+  const end = () => { if (me === turn) onEnd?.(); };
+  if (!has(text, tag)) { device(text, slow, end); return; }
+  void load(text, tag).then((url) => {
+    if (me !== turn) return;
+    if (!url) { device(text, slow, end); return; }
+    player ||= new Audio();
+    player.src = url;
+    player.playbackRate = slow ? 0.7 : 1;
+    player.onended = end;
+    player.play().catch(() => { if (me === turn) device(text, slow, end); });
+  });
 }
 
 export function hush() {
-  try { if (canSpeak()) speechSynthesis.cancel(); } catch { /* 무시 */ }
+  turn++;
+  try { player?.pause(); if (canTts()) speechSynthesis.cancel(); } catch { /* 무시 */ }
 }
 
 // ---------- 말하기 ----------

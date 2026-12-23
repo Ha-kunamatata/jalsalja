@@ -201,3 +201,25 @@ body[data-theme="dark"] .en-lesson { --en-ok: #6ee79a; --en-no: #ff9c91; --en-ok
 .en-wrong .hl-i { width: 18px; height: 18px; color: var(--gr-text); flex: none; }
 @media (prefers-reduced-motion: reduce) { .en-bubble, .en-burst, .en-mic-b.live, .en-pair.wrong { animation: none; } }
 #growth-root.enter > .en-lesson { animation: none; }
+
+/* 표현 설명, 대화 */
+.en-tip { background: var(--gr-soft); border-radius: 20px; padding: 20px; margin: auto 0 14px; }
+.en-tip-ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--gr); color: var(--c-surface); margin-bottom: 12px; }
+.en-tip b { display: block; font-size: 1.25rem; word-break: keep-all; }
+.en-tip p { margin: 8px 0 0; line-height: 1.6; word-break: keep-all; }
+.en-tip-ex { width: 100%; margin-bottom: 10px; }
+.en-tip-ex:last-child { margin-bottom: auto; }
+.en-talk-bar { display: flex; gap: 8px; margin-bottom: 14px; }
+.en-talk { display: flex; flex-direction: column; gap: 10px; }
+.en-bub { font: inherit; text-align: left; color: var(--c-text); max-width: 84%; align-self: flex-start; padding: 11px 14px; border-radius: 18px 18px 18px 5px; background: var(--c-surface); border: 1.5px solid var(--c-line); }
+.en-bub.me { align-self: flex-end; border-radius: 18px 18px 5px 18px; background: var(--gr-soft); border-color: transparent; }
+.en-bub.on { border-color: var(--gr); }
+.en-bub b { display: block; font-size: 1.05rem; font-weight: 600; line-height: 1.4; }
+.en-bub small { display: block; margin-top: 3px; color: var(--c-text2); font-size: var(--fs-body-sm); word-break: keep-all; }
+.en-cue { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.en-cue .en-plays { justify-content: flex-start; }
+.en-fb small { display: block; margin-top: 4px; font-size: var(--fs-body-sm); line-height: 1.45; color: var(--c-text); word-break: keep-all; }
+
+.en-more > summary { list-style: none; cursor: pointer; margin-bottom: 10px; }
+.en-more > summary::-webkit-details-marker { display: none; }
+.en-more[open] > summary { display: none; }

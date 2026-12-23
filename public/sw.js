@@ -3,9 +3,11 @@
 // ════════════════════════════════════════════════
 // Vite가 매 빌드마다 hashed 파일명을 생성하므로 precache 리스트는 사용하지 않고
 // 런타임 캐싱만 합니다. HTML은 항상 네트워크 우선, 나머지는 stale-while-revalidate.
-const CACHE = 'cashflow-runtime-v47';
+const CACHE = 'cashflow-runtime-v48';
 // 알림 예약 목록 (앱이 적고 여기서 읽는다). 버전이 바뀌어도 지우지 않는다.
 const NOTE_CACHE = 'jalsalja-notif';
+// 한 번 들은 영어 음성은 앱을 새로 올려도 남긴다
+const VOICE_CACHE = 'jalsalja-voice-1';
 
 // 앱 껍데기(첫 화면)를 미리 캐시해, 한 번 설치한 뒤에는 오프라인에서도 열리게 한다
 const SHELL = ['/', '/manifest.json', '/icon-192.png'];
@@ -18,7 +20,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== NOTE_CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== NOTE_CACHE && k !== VOICE_CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -43,6 +45,19 @@ self.addEventListener('fetch', e => {
           return res;
         })
         .catch(() => caches.match(e.request).then(c => c || caches.match('/')))
+    );
+    return;
+  }
+
+  // 영어 음성: 받아 둔 게 있으면 그대로 쓴다
+  if (url.pathname.startsWith('/en-audio/')) {
+    e.respondWith(
+      caches.open(VOICE_CACHE).then(c =>
+        c.match(e.request).then(hit => hit || fetch(e.request).then(res => {
+          if (res.status === 200 && /audio/.test(res.headers.get('content-type') || '')) c.put(e.request, res.clone());
+          return res;
+        }))
+      )
     );
     return;
   }

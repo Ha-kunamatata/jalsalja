@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as E from './engine';
 import { UNITS, allWords, wordId } from './content';
+import { TALKS, TIPS } from './content2';
+import { audioList } from './audio';
+import { readdirSync } from 'node:fs';
 
 const T = '2026-12-20';
 const caps = { listen: true, speak: true };
@@ -14,6 +17,46 @@ describe('content', () => {
       expect(u.sentences.length).toBe(6);
       for (const s of u.sentences) expect(E.tokens(s.en).length).toBeGreaterThan(1);
     }
+  });
+});
+
+describe('tips, talks and audio', () => {
+  it('has a tip and a well formed talk for every unit', () => {
+    for (const u of UNITS) {
+      expect(TIPS[u.id].ex.length).toBe(2);
+      const t = TALKS[u.id];
+      expect(t.lines.map((l) => l.who).join('')).toBe('ABABAB');
+      expect(t.lines.every((l) => l.en && l.ko)).toBe(true);
+      expect(t.qs.length).toBe(2);
+      for (const q of t.qs) expect(new Set(q.opts).size).toBe(3);
+    }
+  });
+  it('has a recorded file for every line (scripts/en-audio/README.md)', () => {
+    const files = new Set(readdirSync('public/en-audio'));
+    const list = audioList();
+    expect(list.filter((x) => !files.has(`${x.key}.mp3`)).map((x) => x.text)).toEqual([]);
+    expect(files.size).toBe(list.length);
+  });
+});
+
+describe('placement', () => {
+  it('asks two questions per group and finds the start', () => {
+    const q = E.buildPlacement(E.seeded(4));
+    expect(q.length).toBe(16);
+    expect(E.placeAt([false, true])).toBe(0);
+    expect(E.placeAt([true, true, true, true, true, false])).toBe(6);
+    expect(E.placeAt(q.map(() => true))).toBe(UNITS.length - 1);
+    const e = E.emptyEng();
+    E.startFrom(e, 6);
+    expect(E.nextLesson(e)).toEqual({ unitId: UNITS[6].id, n: 0 });
+    expect(E.isUnlocked(e, UNITS[3].id, 0)).toBe(true);
+    expect(E.isUnlocked(e, UNITS[7].id, 0)).toBe(false);
+    expect(E.normalizeEng(JSON.parse(JSON.stringify(e))).from).toBe(UNITS[6].id);
+  });
+  it('points at the first wrong word', () => {
+    const s = { en: 'Nice to meet you.', ko: '' };
+    expect(E.firstDiff(['nice', 'to', 'you'], s)).toBe(2);
+    expect(E.firstDiff(['Nice', 'to', 'meet', 'you'], s)).toBe(-1);
   });
 });
 
@@ -37,6 +80,10 @@ describe('checking', () => {
   });
 });
 
+it('names the words that were not heard', () => {
+  expect(E.missedWords('can I have latte', 'Can I have an iced latte, please?')).toEqual(['an', 'iced', 'please']);
+});
+
 describe('lessons', () => {
   it('builds every lesson with valid answers', () => {
     for (const u of UNITS) for (let n = 0; n < E.LESSONS_PER_UNIT; n++) {
@@ -44,7 +91,7 @@ describe('lessons', () => {
       expect(ex.length).toBeGreaterThan(5);
       for (const x of ex) {
         if ('opts' in x) {
-          expect(new Set(x.opts).size).toBe(4);
+          expect(new Set(x.opts).size).toBe(x.k === 'talkQ' || x.k === 'reply' ? 3 : 4);
           expect(x.ans).toBeGreaterThanOrEqual(0);
         }
         if (x.k === 'build') expect(E.checkBuilt(E.tokens(x.s.en), x.s)).toBe(true);
@@ -53,7 +100,7 @@ describe('lessons', () => {
     }
   });
   it('drops listening and speaking when off', () => {
-    const ex = E.buildLesson('cafe', 3, { listen: false, speak: false }, E.seeded(1));
+    const ex = E.buildLesson('cafe', 4, { listen: false, speak: false }, E.seeded(1));
     expect(ex.some((x) => x.k === 'listen' || x.k === 'speak' || (x.k === 'build' && x.audio))).toBe(false);
   });
   it('unlocks lessons in order, or by opening a unit', () => {

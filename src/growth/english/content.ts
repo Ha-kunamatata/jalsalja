@@ -1,6 +1,8 @@
 // 영어 레슨 내용 (잘살자가 직접 쓴 생활 영어). 단원마다 단어 8개, 문장 6개
 //  단어 id는 단원 id와 영어로 만든다: 저장된 기록이 내용 순서와 상관없이 이어진다
 
+import { MORE } from './content2';
+
 export interface Word {
   /** 단원 안에서 고유한 영어 (표제어) */
   en: string;
@@ -18,17 +20,21 @@ export interface Sentence {
   alt?: string[];
 }
 
+export interface Tip { title: string; body: string; ex: { en: string; ko: string }[] }
+export interface TalkLine { who: 'A' | 'B'; en: string; ko: string }
+export interface Talk { place: string; lines: TalkLine[]; qs: { q: string; opts: string[] }[] }
+
 export interface Unit {
   id: string;
   title: string;
   /** 단원 그림 (이모지 대신 짧은 한 글자) */
   mark: string;
-  level: 'A1' | 'A2';
+  level: 'A1' | 'A2' | 'B1';
   words: Word[];
   sentences: Sentence[];
 }
 
-export const UNITS: Unit[] = [
+const BASE: Unit[] = [
   {
     id: 'hello', title: '첫 인사', mark: '👋', level: 'A1',
     words: [
@@ -282,6 +288,8 @@ export const UNITS: Unit[] = [
     ],
   },
 ];
+
+export const UNITS: Unit[] = [...BASE, ...MORE];
 
 /** 단어 고유 id */
 export const wordId = (unitId: string, en: string) => `${unitId}:${en}`;

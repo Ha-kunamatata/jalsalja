@@ -15,7 +15,7 @@ import type { StateShape } from '../state';
 function sampleEnglish(day: (off: number) => string): EngData {
   const e = emptyEng();
   UNITS.slice(0, 2).forEach((u, i) => {
-    for (let n = 0; n < 4; n++) e.done[`${u.id}-${n}`] = [100, 92, 88, 100][n];
+    for (let n = 0; n < 5; n++) e.done[`${u.id}-${n}`] = [100, 92, 88, 95, 100][n];
     u.words.forEach((w, j) => {
       const iv = i === 0 ? (j % 3 === 0 ? 21 : 8) : j % 4 === 0 ? 3 : 1;
       e.words[wordId(u.id, w.en)] = { due: day(i === 1 && j < 5 ? 0 : 1 + (j % 4)), iv, ease: 2.5, reps: i === 0 ? 4 : 1, lapses: j === 2 ? 2 : 0, first: day(-12 + i * 5) };

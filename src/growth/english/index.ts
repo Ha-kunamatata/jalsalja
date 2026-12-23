@@ -4,7 +4,9 @@ import { confirmDialog } from '../../utils';
 import * as E from './engine';
 import * as V from './view';
 import * as SP from './speech';
-import { unitById, wordById } from './content';
+import { UNITS, unitById, wordById } from './content';
+import { TALKS, TIPS } from './content2';
+import { talkVoice } from './audio';
 
 export interface Ctx {
   data: () => E.EngData;
@@ -39,8 +41,40 @@ function freshItem(): Pick<V.Session, 'pick' | 'built' | 'typed' | 'pairL' | 'pa
 function begin(kind: V.Session['kind'], unitId: string | null, n: number, queue: E.Ex[]) {
   s = {
     kind, unitId, n, queue, retry: queue.map(() => false), i: 0, gradedN: 0, okN: 0, combo: 0, start: Date.now(),
-    wordOk: {}, wrong: [], noListen: false, noSpeak: false, played: -1, done: null, ...freshItem(),
+    wordOk: {}, oks: [], line: 0, playing: false, showKo: false, wrong: [], noListen: false, noSpeak: false, heardTo: 0, played: -1, done: null, ...freshItem(),
   };
+  SP.preload(queue.flatMap((x) => {
+    if ('w' in x) { const w = wordById(x.w)!; return x.k === 'learn' ? [{ text: w.en }, { text: w.ex }] : [{ text: w.en }]; }
+    if (x.k === 'talk') return TALKS[x.u].lines.map((l) => ({ text: l.en, tag: talkVoice(x.u, l.who) }));
+    if (x.k === 'tip') return TIPS[x.u].ex.map((l) => ({ text: l.en }));
+    return 's' in x ? [{ text: x.s.en, tag: tagOf(x) }] : [];
+  }));
+}
+
+/** 대화 문장은 그 역할의 목소리로 */
+const tagOf = (x: E.Ex): string => {
+  if (x.k !== 'build' && x.k !== 'speak') return '';
+  const u = s?.unitId;
+  const l = u ? TALKS[u]?.lines.find((y) => y.en === x.s.en) : undefined;
+  return u && l && s!.n === 3 ? talkVoice(u, l.who) : '';
+};
+
+/** 대화를 한 줄씩 이어 들려준다 */
+function playTalk(ctx: Ctx, from: number) {
+  if (!s) return;
+  const x = s.queue[s.i], me = s, at = s.i;
+  if (x.k !== 'talk') return;
+  const lines = TALKS[x.u].lines;
+  s.playing = true;
+  const step = (i: number) => {
+    if (s !== me || s.i !== at || !s.playing) return;
+    if (i >= lines.length) { s.playing = false; ctx.render(); return; }
+    s.line = i;
+    s.heardTo = Math.max(s.heardTo, i + 1);
+    ctx.render();
+    SP.say(lines[i].en, false, talkVoice(x.u, lines[i].who), () => { advance = setTimeout(() => step(i + 1), 350); });
+  };
+  step(from);
 }
 
 const caps = (e: E.EngData): E.Caps => ({ listen: e.listen && SP.canSpeak(), speak: e.speak && SP.canListen() });
@@ -55,12 +89,21 @@ export function startNext(ctx: Ctx) {
 }
 
 /** 그린 뒤: 새 문제면 소리를 한 번 들려주고, 쓰기 칸에 초점을 준다 */
-export function afterRender() {
+export function afterRender(ctx: Ctx) {
+  if (s && !s.done && s.queue[s.i].k === 'talk') {
+    // 다시 그려도 지금 듣는 줄이 보이게
+    const b = document.querySelector<HTMLElement>('.en-body');
+    const row = b?.querySelectorAll<HTMLElement>('.en-bub')[s.line];
+    if (b && row) b.scrollTop = Math.max(0, row.offsetTop + row.offsetHeight + 16 - b.offsetTop - b.clientHeight);
+  }
   if (!s || s.done || s.played === s.i) return;
   s.played = s.i;
   const x = s.queue[s.i];
   if (x.k === 'learn' || x.k === 'mcKo' || x.k === 'listen') SP.say(wordById(x.w)!.en);
-  else if (x.k === 'build' && x.audio) SP.say(x.s.en);
+  else if (x.k === 'build' && x.audio) SP.say(x.s.en, false, tagOf(x));
+  else if (x.k === 'talk') playTalk(ctx, 0);
+  else if (x.k === 'speak' && x.cue) SP.say(x.cue.en, false, talkVoice(s.unitId!, 'A'));
+  else if (x.k === 'reply') { const l = TALKS[x.u].lines[x.at]; SP.say(l.en, false, talkVoice(x.u, l.who)); }
   else if (x.k === 'type') document.getElementById('en-input')?.focus({ preventScroll: true });
   document.querySelector('.en-body')?.scrollTo({ top: 0 });
 }
@@ -71,6 +114,7 @@ export function quiet() {
   SP.hush();
   SP.stopListening();
   s.hearing = false;
+  s.playing = false;
 }
 
 /** 탭을 옮기거나 로그아웃할 때 */
@@ -86,6 +130,25 @@ function answerText(x: E.Ex): string {
   if (x.k === 'mcKo') return wordById(x.w)!.ko;
   if (x.k === 'mcEn' || x.k === 'listen' || x.k === 'type') return wordById(x.w)!.en;
   if (x.k === 'build' || x.k === 'cloze' || x.k === 'speak') return x.s.en;
+  if (x.k === 'reply' || x.k === 'talkQ') return x.opts[x.ans];
+  return '';
+}
+
+/** 왜 그게 답인지 한 줄 */
+function noteText(x: E.Ex, me: V.Session): string {
+  if (x.k === 'mcKo' || x.k === 'mcEn' || x.k === 'listen' || x.k === 'type') { const w = wordById(x.w)!; return `${w.ex} (${w.exKo})`; }
+  if (x.k === 'build') {
+    const i = E.firstDiff(me.built.map((j) => x.tiles[j]), x.s);
+    const want = E.tokens(x.s.en);
+    return i < 0 ? '' : i >= want.length ? '뒤에 필요 없는 낱말이 붙었어요.' : `${i + 1}번째 낱말부터 달라요: ${want[i]}`;
+  }
+  if (x.k === 'cloze') return x.s.ko;
+  if (x.k === 'speak' && me.heard) {
+    const miss = E.missedWords(me.heard, x.s.en);
+    // 거의 다 다르게 들렸으면 들은 말을 보여 주는 편이 낫다
+    return miss.length * 2 > E.tokens(x.s.en).length ? `이렇게 들렸어요: ${me.heard}` : `안 들린 말: ${miss.join(', ')}`;
+  }
+  if (x.k === 'reply') return TALKS[x.u].lines[x.at + 1].ko;
   return '';
 }
 
@@ -93,7 +156,8 @@ function settle(ctx: Ctx, ok: boolean, typo = false) {
   if (!s) return;
   const x = s.queue[s.i];
   const first = !s.retry[s.i];
-  s.result = { ok, typo, answer: answerText(x) };
+  s.result = { ok, typo, answer: answerText(x), note: ok ? '' : noteText(x, s) };
+  s.oks[s.i] = ok;
   if (first) { s.gradedN++; if (ok && !s.pairMiss) s.okN++; }
   s.combo = ok ? s.combo + 1 : 0;
   const speaking = x.k === 'speak';
@@ -102,10 +166,10 @@ function settle(ctx: Ctx, ok: boolean, typo = false) {
     if (!ok) { s.wordOk[id] = false; if (!s.wrong.includes(id)) s.wrong.push(id); }
     else if (s.wordOk[id] === undefined) s.wordOk[id] = true;
   }
-  if (!ok && !speaking) { s.queue.push(x); s.retry.push(true); }
+  if (!ok && !speaking && s.kind !== 'place') { s.queue.push(x); s.retry.push(true); }
   if (ctx.data().sfx) (ok ? SP.sfx.ok : SP.sfx.no)();
   ctx.vibrate(ok ? 12 : [30, 40, 30]);
-  if (ok && (x.k === 'mcEn' || x.k === 'build' || x.k === 'type' || x.k === 'cloze')) SP.say(answerText(x));
+  if (ok && (x.k === 'mcEn' || x.k === 'build' || x.k === 'type' || x.k === 'cloze' || x.k === 'reply')) SP.say(answerText(x), false, x.k === 'reply' ? talkVoice(x.u, 'B') : tagOf(x));
   ctx.render();
 }
 
@@ -113,7 +177,7 @@ function check(ctx: Ctx) {
   if (!s || s.result) return;
   const x = s.queue[s.i];
   if (!V.ready(s, x)) return;
-  if (x.k === 'mcKo' || x.k === 'mcEn' || x.k === 'listen' || x.k === 'cloze') settle(ctx, s.pick === x.ans);
+  if (x.k === 'mcKo' || x.k === 'mcEn' || x.k === 'listen' || x.k === 'cloze' || x.k === 'talkQ' || x.k === 'reply') settle(ctx, s.pick === x.ans);
   else if (x.k === 'build') settle(ctx, E.checkBuilt(s.built.map((i) => x.tiles[i]), x.s));
   else if (x.k === 'type') {
     const w = wordById(x.w)!;
@@ -128,6 +192,8 @@ function next(ctx: Ctx) {
   const x = s.queue[s.i];
   if (x.k === 'learn' && s.wordOk[x.w] === undefined) s.wordOk[x.w] = true;
   s.i++;
+  s.line = 0; s.playing = false; s.heardTo = 0; s.showKo = false;
+  SP.hush();
   Object.assign(s, freshItem());
   if (s.i >= s.queue.length) { complete(ctx); return; }
   ctx.render();
@@ -136,6 +202,14 @@ function next(ctx: Ctx) {
 function complete(ctx: Ctx) {
   if (!s) return;
   const e = ctx.data();
+  if (s.kind === 'place') {
+    const at = E.placeAt(s.oks);
+    E.startFrom(e, at);
+    s.done = { xp: 0, acc: Math.round((s.okN / s.gradedN) * 100), sec: 0, streak: 0, goalHit: false, todayXp: 0, wrong: [], hasNext: true, place: at };
+    if (e.sfx) SP.sfx.done();
+    ctx.save();
+    return;
+  }
   const today = D.today();
   const before = e.xp[today] || 0;
   // 자리를 비운 시간이 섞이지 않게 문제당 1분까지만
@@ -220,7 +294,7 @@ function pair(ctx: Ctx, side: string, id: string) {
 export async function quit(ctx: Ctx) {
   if (!s) return;
   if (!s.done && s.i > 0) {
-    const ok = await confirmDialog({ title: '레슨을 그만할까요?', body: '지금 그만하면 이번 레슨은 기록되지 않아요.', ok: '그만하기', cancel: '계속하기' });
+    const ok = await confirmDialog({ title: '레슨을 그만할까요?', body: '지금 그만하면 이번 결과는 기록되지 않아요.', ok: '그만하기', cancel: '계속하기' });
     if (!ok) return;
   }
   stop();
@@ -245,8 +319,21 @@ export function onClick(t: HTMLElement, ctx: Ctx): void {
   const e = ctx.data();
   const d = t.dataset;
   switch (d.eact) {
-    case 'say': SP.say(d.text!); return;
-    case 'say-slow': SP.say(d.text!, true); return;
+    case 'say': SP.say(d.text!, false, d.tag || ''); return;
+    case 'say-slow': SP.say(d.text!, true, d.tag || ''); return;
+    case 'talk-play': if (s?.playing) { s.playing = false; SP.hush(); ctx.render(); } else playTalk(ctx, 0); return;
+    case 'talk-line': {
+      const x = s?.queue[s.i];
+      if (!s || x?.k !== 'talk') return;
+      const i = Number(d.j), l = TALKS[x.u].lines[i];
+      s.playing = false; s.line = i;
+      SP.say(l.en, false, talkVoice(x.u, l.who));
+      ctx.render();
+      return;
+    }
+    case 'talk-ko': if (s) { s.showKo = !s.showKo; ctx.render(); } return;
+    case 'talk-all': if (s) { const x = s.queue[s.i]; if (x.k === 'talk') { s.playing = false; SP.hush(); s.heardTo = TALKS[x.u].lines.length; ctx.render(); } } return;
+    case 'place': begin('place', null, 0, E.buildPlacement()); ctx.render(); return;
     case 'start': {
       const n = Number(d.n);
       if (!E.isUnlocked(e, d.unit!, n)) { ctx.toast('앞 레슨을 먼저 끝내면 열려요'); return; }
@@ -263,8 +350,8 @@ export function onClick(t: HTMLElement, ctx: Ctx): void {
     }
     case 'jump': {
       const u = unitById(d.unit!)!;
-      void confirmDialog({ title: `'${u.title}' 단원을 바로 열까요?`, body: '앞 단원은 그대로 남아 있어서 언제든 돌아가 할 수 있어요.', ok: '열기' })
-        .then((ok) => { if (ok) { const x = ctx.data(); if (!x.open.includes(u.id)) x.open.push(u.id); ctx.save(`'${u.title}' 단원을 열었어요`); } });
+      void confirmDialog({ title: `'${u.title}' 단원을 바로 열까요?`, body: '여기서부터 이어서 해요. 앞 단원도 언제든 돌아가 할 수 있어요.', ok: '열기' })
+        .then((ok) => { if (ok) { const x = ctx.data(); E.startFrom(x, UNITS.indexOf(u)); ctx.save(`'${u.title}' 단원을 열었어요`); } });
       return;
     }
     case 'goal': e.goal = Number(d.v); ctx.save(); return;

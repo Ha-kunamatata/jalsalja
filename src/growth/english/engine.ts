@@ -1,6 +1,7 @@
 // 영어 레슨 엔진 (순수 함수): 문제 만들기, 채점, 단어 복습 간격, 경험치와 연속 학습
 import * as D from '../../health/date';
 import { UNITS, allWords, unitById, wordById, wordId, type Sentence, type Unit, type WordRef } from './content';
+import { TALKS, TIPS } from './content2';
 
 // ---------- 저장 모양 ----------
 export interface EngWord {
@@ -22,6 +23,8 @@ export interface EngData {
   done: Record<string, number>;
   /** 건너뛰고 연 단원 */
   open: string[];
+  /** 여기서부터 이어서 한다 (실력 확인이나 바로 열기로 고른 단원) */
+  from: string;
   words: Record<string, EngWord>;
   /** 날짜 → 경험치 */
   xp: Record<string, number>;
@@ -35,7 +38,7 @@ export interface EngData {
 }
 
 export const GOALS = [10, 20, 30, 50];
-export const LESSONS_PER_UNIT = 4;
+export const LESSONS_PER_UNIT = 5;
 export const LESSON_XP = 10;
 export const PERFECT_XP = 5;
 const START_EASE = 2.5;
@@ -43,7 +46,7 @@ const MIN_EASE = 1.3;
 const DAY_KEEP = 400;
 
 export function emptyEng(): EngData {
-  return { done: {}, open: [], words: {}, xp: {}, sec: {}, goal: 20, listen: true, speak: true, sfx: true };
+  return { done: {}, open: [], from: '', words: {}, xp: {}, sec: {}, goal: 20, listen: true, speak: true, sfx: true };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -87,6 +90,7 @@ export function normalizeEng(raw: unknown): EngData {
   return {
     done,
     open: Array.isArray(raw.open) ? raw.open.filter((x): x is string => typeof x === 'string' && !!unitById(x)) : [],
+    from: typeof raw.from === 'string' && unitById(raw.from) ? raw.from : '',
     words,
     xp: dayNums(raw.xp, 10000),
     sec: dayNums(raw.sec, 86400),
@@ -101,7 +105,7 @@ export const hasEng = (e: EngData) => Object.keys(e.done).length > 0 || Object.k
 
 // ---------- 레슨 위치와 잠금 ----------
 export const lessonId = (unitId: string, n: number) => `${unitId}-${n}`;
-export const LESSON_NAMES = ['새 단어 1', '새 단어 2', '문장 만들기', '단원 마무리'];
+export const LESSON_NAMES = ['새 단어 1', '새 단어 2', '문장 만들기', '대화', '단원 마무리'];
 
 export function unitDone(e: EngData, u: Unit): number {
   let n = 0;
@@ -121,7 +125,9 @@ export function isUnlocked(e: EngData, unitId: string, n: number): boolean {
 
 /** 지금 할 레슨: 열린 레슨 중 아직 안 한 첫 레슨. 다 했으면 null */
 export function nextLesson(e: EngData): { unitId: string; n: number } | null {
-  for (const u of UNITS) for (let n = 0; n < LESSONS_PER_UNIT; n++) {
+  const at = Math.max(0, UNITS.findIndex((u) => u.id === e.from));
+  // 고른 단원부터 끝까지, 그다음에 건너뛴 앞 단원
+  for (const u of [...UNITS.slice(at), ...UNITS.slice(0, at)]) for (let n = 0; n < LESSONS_PER_UNIT; n++) {
     if (e.done[lessonId(u.id, n)] == null && isUnlocked(e, u.id, n)) return { unitId: u.id, n };
   }
   return null;
@@ -197,6 +203,11 @@ export function speechScore(heard: string, target: string): number {
   return dp[a.length][b.length] / b.length;
 }
 export const SPEAK_PASS = 0.75;
+/** 말했는데 안 들린 낱말 (문장 순서대로) */
+export function missedWords(heard: string, target: string): string[] {
+  const got = loose(heard).split(' ');
+  return loose(target).split(' ').filter((w) => { const i = got.indexOf(w); if (i < 0) return true; got.splice(i, 1); return false; });
+}
 
 /** 여러 후보 중 가장 잘 맞는 것 */
 export function bestHeard(alts: string[], target: string): { text: string; score: number } {
@@ -215,16 +226,20 @@ export type Ex =
   | { k: 'type'; w: string }
   | { k: 'build'; s: Sentence; tiles: string[]; audio: boolean; ws: string[] }
   | { k: 'cloze'; s: Sentence; blank: number; opts: string[]; ans: number; ws: string[] }
-  | { k: 'speak'; s: Sentence; ws: string[] };
+  | { k: 'speak'; s: Sentence; ws: string[]; cue?: { en: string; ko: string } }
+  | { k: 'tip'; u: string }
+  | { k: 'talk'; u: string }
+  | { k: 'talkQ'; u: string; q: string; opts: string[]; ans: number }
+  /** 대화에서 상대 말(at번째 줄)에 답하기 */
+  | { k: 'reply'; u: string; at: number; opts: string[]; ans: number };
 
-/** 채점하는 문제인가 (새 단어 소개는 아니다) */
-export const graded = (x: Ex) => x.k !== 'learn';
+/** 채점하는 문제인가 (새 단어 소개, 표현 설명, 대화 듣기는 아니다) */
+export const graded = (x: Ex) => x.k !== 'learn' && x.k !== 'tip' && x.k !== 'talk';
 
 /** 이 문제가 다루는 단어 id */
 export function wordsOf(x: Ex): string[] {
   if ('w' in x) return [x.w];
-  if (x.k === 'pairs') return x.ws;
-  return x.ws;
+  return 'ws' in x ? x.ws : [];
 }
 
 export type Rng = () => number;
@@ -315,7 +330,62 @@ function wordBlock(ws: WordRef[], caps: Caps, rng: Rng): Ex[] {
   return out;
 }
 
-/** 레슨 문제 목록. n: 0 단어 앞 절반, 1 뒤 절반, 2 문장, 3 마무리 */
+/** 대화 레슨: 먼저 듣고, 내용을 묻고, 답을 고르고, 만들고, 말한다 */
+function talkLesson(unit: Unit, caps: Caps, rng: Rng): Ex[] {
+  const t = TALKS[unit.id];
+  const mine = t.lines.map((l, i) => ({ l, i })).filter(({ l }) => l.who === 'B');
+  const out: Ex[] = [{ k: 'talk', u: unit.id }];
+  for (const { q, opts } of t.qs) {
+    const all = shuffle(opts, rng);
+    out.push({ k: 'talkQ', u: unit.id, q, opts: all, ans: all.indexOf(opts[0]) });
+  }
+  for (const { l, i } of mine.slice(0, 2)) {
+    const opts = shuffle([l.en, ...shuffle(mine.filter((x) => x.i !== i), rng).slice(0, 2).map((x) => x.l.en)], rng);
+    out.push({ k: 'reply', u: unit.id, at: i - 1, opts, ans: opts.indexOf(l.en) });
+  }
+  const s = (x: { l: { en: string; ko: string } }): Sentence => ({ en: x.l.en, ko: x.l.ko });
+  out.push(buildEx(s(mine[1]), unit, false, rng));
+  out.push(buildEx(s(mine[2]), unit, caps.listen, rng));
+  if (caps.speak) for (const x of [mine[0], mine[2]]) {
+    const c = t.lines[x.i - 1];
+    out.push({ k: 'speak', s: s(x), ws: [], cue: { en: c.en, ko: c.ko } });
+  }
+  return out;
+}
+
+/** 실력 확인: 세 단원마다 두 문제, 쉬운 단원부터 */
+export function buildPlacement(rng: Rng = Math.random): Ex[] {
+  const out: Ex[] = [];
+  for (let i = 0; i < UNITS.length; i += PLACE_STEP) {
+    const u = UNITS[i + 1] || UNITS[i];
+    out.push(choice('mcKo', wordById(wordId(u.id, shuffle(u.words, rng)[0].en))!, rng));
+    const v = UNITS[i + 2] || u;
+    out.push(clozeEx(v.sentences[3], v, rng) || choice('mcEn', wordById(wordId(v.id, v.words[0].en))!, rng));
+  }
+  return out;
+}
+export const PLACE_STEP = 3;
+/** 맞힌 결과(문제 순서대로)로 시작할 단원 번호를 정한다: 두 문제를 다 맞힌 묶음까지 건너뛴다 */
+export function placeAt(oks: boolean[]): number {
+  let g = 0;
+  while (oks[g * 2] && oks[g * 2 + 1]) g++;
+  return Math.min(UNITS.length - 1, g * PLACE_STEP);
+}
+/** 이 단원까지 열고 여기서부터 이어서 한다 */
+export function startFrom(e: EngData, i: number) {
+  e.from = UNITS[i].id;
+  for (const u of UNITS.slice(1, i + 1)) if (!e.open.includes(u.id)) e.open.push(u.id);
+}
+
+/** 조립한 문장이 어디서부터 다른지 (0부터, 없으면 -1) */
+export function firstDiff(picked: string[], s: Sentence): number {
+  const want = tokens(s.en).map(norm);
+  const got = picked.map(norm);
+  for (let i = 0; i < Math.max(want.length, got.length); i++) if (want[i] !== got[i]) return i;
+  return -1;
+}
+
+/** 레슨 문제 목록. n: 0 단어 앞 절반, 1 뒤 절반, 2 문장, 3 대화, 4 마무리 */
 export function buildLesson(unitId: string, n: number, caps: Caps, rng: Rng = Math.random): Ex[] {
   const unit = unitById(unitId);
   if (!unit) return [];
@@ -330,13 +400,14 @@ export function buildLesson(unitId: string, n: number, caps: Caps, rng: Rng = Ma
   }
   const ss = unit.sentences;
   if (n === 2) {
-    const out: Ex[] = [];
+    const out: Ex[] = TIPS[unit.id] ? [{ k: 'tip', u: unit.id }] : [];
     ss.forEach((s, i) => {
       if (i === 2 || i === 5) { const c = clozeEx(s, unit, rng); if (c) { out.push(c); return; } }
       out.push(buildEx(s, unit, caps.listen && i === 4, rng));
     });
     return out;
   }
+  if (n === 3) return talkLesson(unit, caps, rng);
   // 마무리: 단어 쓰기, 듣고 고르기, 문장 조립, 빈칸, 말하기를 고루
   const sw = shuffle(words, rng);
   const out: Ex[] = [

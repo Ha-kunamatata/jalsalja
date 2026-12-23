@@ -332,7 +332,7 @@ function render() {
   root.classList.remove('two-col'); // 집중, 복습 화면은 한 단
   if (EN.active()) {
     root.innerHTML = EN.lessonHtml();
-    EN.afterRender();
+    EN.afterRender(engCtx);
     syncTick();
     return;
   }
