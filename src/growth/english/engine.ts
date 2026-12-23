@@ -27,6 +27,8 @@ export interface EngData {
   /** 여기서부터 이어서 한다 (실력 확인이나 바로 열기로 고른 단원) */
   from: string;
   words: Record<string, EngWord>;
+  /** 틀려서 다시 볼 문장 (영어, 최근 것이 뒤) */
+  miss: string[];
   /** 날짜 → 경험치 */
   xp: Record<string, number>;
   /** 날짜 → 공부한 초 */
@@ -45,9 +47,10 @@ export const PERFECT_XP = 5;
 const START_EASE = 2.5;
 const MIN_EASE = 1.3;
 const DAY_KEEP = 400;
+const MISS_MAX = 60;
 
 export function emptyEng(): EngData {
-  return { done: {}, open: [], from: '', words: {}, xp: {}, sec: {}, goal: 20, listen: true, speak: true, sfx: true };
+  return { done: {}, open: [], from: '', words: {}, miss: [], xp: {}, sec: {}, goal: 20, listen: true, speak: true, sfx: true };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -93,6 +96,7 @@ export function normalizeEng(raw: unknown): EngData {
     open: Array.isArray(raw.open) ? raw.open.filter((x): x is string => typeof x === 'string' && !!unitById(x)) : [],
     from: typeof raw.from === 'string' && unitById(raw.from) ? raw.from : '',
     words,
+    miss: Array.isArray(raw.miss) ? [...new Set(raw.miss.filter((x): x is string => typeof x === 'string' && !!sentenceOf(x)))].slice(-MISS_MAX) : [],
     xp: dayNums(raw.xp, 10000),
     sec: dayNums(raw.sec, 86400),
     goal: GOALS.includes(goal) ? goal : b.goal,
@@ -204,6 +208,11 @@ export function speechScore(heard: string, target: string): number {
   return dp[a.length][b.length] / b.length;
 }
 export const SPEAK_PASS = 0.75;
+/** 화면에 보이는 낱말마다 들렸는지 */
+export function wordHits(heard: string, target: string): { t: string; ok: boolean }[] {
+  const got = loose(heard).split(' ');
+  return target.split(/\s+/).map((t) => ({ t, ok: loose(t).split(' ').filter(Boolean).every((w) => { const i = got.indexOf(w); if (i < 0) return false; got.splice(i, 1); return true; }) }));
+}
 /** 말했는데 안 들린 낱말 (문장 순서대로) */
 export function missedWords(heard: string, target: string): string[] {
   const got = loose(heard).split(' ');
@@ -227,7 +236,7 @@ export type Ex =
   | { k: 'type'; w: string }
   | { k: 'build'; s: Sentence; tiles: string[]; audio: boolean; ws: string[] }
   | { k: 'cloze'; s: Sentence; blank: number; opts: string[]; ans: number; ws: string[] }
-  | { k: 'speak'; s: Sentence; ws: string[]; cue?: { en: string; ko: string } }
+  | { k: 'speak'; s: Sentence; ws: string[]; cue?: { en: string; ko: string }; /** 역할극에서 내가 말할 줄 */ role?: { u: string; at: number } }
   | { k: 'tip'; u: string }
   | { k: 'talk'; u: string }
   | { k: 'talkQ'; u: string; q: string; opts: string[]; ans: number }
@@ -353,6 +362,33 @@ function talkLesson(unit: Unit, caps: Caps, rng: Rng): Ex[] {
   }
   return out;
 }
+
+let sentMap: Map<string, { s: Sentence; u: Unit }> | null = null;
+/** 영어로 문장 찾기 (단원 문장과 대화) */
+export function sentenceOf(en: string): { s: Sentence; u: Unit } | undefined {
+  if (!sentMap) {
+    sentMap = new Map();
+    for (const u of UNITS) {
+      for (const l of TALKS[u.id]?.lines || []) if (l.who === 'B') sentMap.set(l.en, { s: { en: l.en, ko: l.ko }, u });
+      for (const s of u.sentences) sentMap.set(s.en, { s, u });
+    }
+  }
+  return sentMap.get(en);
+}
+
+/** 역할극: 대화를 듣고, 내 줄을 해석만 보고 차례로 말한다. 말하기를 못 쓰면 문장 만들기로 */
+export const ROLE_N = 9;
+export function buildRole(unitId: string, caps: Caps, rng: Rng = Math.random): Ex[] {
+  const unit = unitById(unitId)!;
+  return [{ k: 'talk', u: unitId }, ...TALKS[unitId].lines.flatMap((l, at): Ex[] => {
+    if (l.who !== 'B') return [];
+    const c = TALKS[unitId].lines[at - 1];
+    const x: Ex = { k: 'speak', s: { en: l.en, ko: l.ko }, ws: [], cue: { en: c.en, ko: c.ko }, role: { u: unitId, at } };
+    return [caps.speak ? x : buildEx(x.s, unit, false, rng)];
+  })];
+}
+/** 말하기를 끄면 역할극의 내 줄을 문장 만들기로 바꾼다 */
+export const roleToBuild = (x: Ex, rng: Rng = Math.random): Ex => (x.k === 'speak' && x.role ? buildEx(x.s, unitById(x.role.u)!, false, rng) : x);
 
 /** 실력 확인: 세 단원마다 두 문제, 쉬운 단원부터 */
 export function buildPlacement(rng: Rng = Math.random): Ex[] {
@@ -489,11 +525,13 @@ export function practiceWords(e: EngData, today: string, max = 8): string[] {
 
 export function buildPractice(e: EngData, today: string, caps: Caps, rng: Rng = Math.random): Ex[] {
   const ids = practiceWords(e, today);
-  if (!ids.length) return [];
+  const again = e.miss.slice(-3).map((en) => sentenceOf(en)!).filter(Boolean);
+  if (!ids.length && !again.length) return [];
   const ws = ids.map((id) => wordById(id)!);
-  const kinds: ('mcKo' | 'mcEn' | 'listen' | 'type')[] = caps.listen ? ['mcKo', 'listen', 'type', 'mcEn'] : ['mcKo', 'type', 'mcEn'];
   const out: Ex[] = ws.map((w, i) => {
-    const k = kinds[i % kinds.length];
+    // 막 배운 단어는 알아보기, 익숙해질수록 직접 떠올려 쓰기
+    const lv = strength(e.words[w.id]);
+    const k = lv === 1 ? (caps.listen && i % 2 ? 'listen' : 'mcKo') : lv === 2 ? (i % 2 ? 'mcEn' : 'type') : 'type';
     return k === 'type' ? { k: 'type', w: w.id } : choice(k, w, rng);
   });
   if (ws.length >= 4) out.splice(Math.min(4, out.length), 0, { k: 'pairs', ws: ws.slice(0, 4).map((w) => w.id), right: shuffle(ws.slice(0, 4).map((w) => w.id), rng) });
@@ -505,8 +543,9 @@ export function buildPractice(e: EngData, today: string, caps: Caps, rng: Rng = 
     if (!u) continue; // 주제별 단어장에는 문장이 따로 없다
     for (const s of u.sentences) if (sentenceWords(s, u).some((id) => ids.includes(id))) sents.push({ s, u });
   }
-  for (const { s, u } of shuffle(sents, rng).slice(0, 2)) out.push(buildEx(s, u, false, rng));
-  return shuffle(out.slice(0, -2), rng).concat(out.slice(-2));
+  // 틀렸던 문장이 먼저, 모자라면 복습 단어가 나오는 문장으로
+  const tail = [...again, ...shuffle(sents.filter((x) => !again.some((y) => y.s.en === x.s.en)), rng)].slice(0, Math.max(2, again.length)).map(({ s, u }) => buildEx(s, u, false, rng));
+  return [...shuffle(out, rng), ...tail];
 }
 
 // ---------- 경험치, 연속 학습 ----------
@@ -532,13 +571,17 @@ export function totalXp(e: EngData): number {
 }
 
 /** 레슨을 마치면 기록한다. 바뀐 단어 결과는 wordOk(id → 한 번도 안 틀림) */
-export function finishLesson(e: EngData, opts: { id: string | null; accuracy: number; sec: number; wordOk: Record<string, boolean>; today: string }): number {
+export function finishLesson(e: EngData, opts: { id: string | null; accuracy: number; sec: number; wordOk: Record<string, boolean>; sentOk?: Record<string, boolean>; today: string }): number {
   const { id, accuracy, sec, wordOk, today } = opts;
   if (id) e.done[id] = Math.max(e.done[id] ?? 0, Math.round(accuracy));
   for (const [wid, ok] of Object.entries(wordOk)) {
     if (!wordById(wid)) continue;
     if (!e.words[wid]) { learnWord(e, wid, today); if (!ok) e.words[wid] = gradeWord(e.words[wid], false, today); continue; }
     e.words[wid] = gradeWord(e.words[wid], ok, today);
+  }
+  for (const [en, ok] of Object.entries(opts.sentOk || {})) {
+    e.miss = e.miss.filter((x) => x !== en);
+    if (!ok && sentenceOf(en)) e.miss = [...e.miss, en].slice(-MISS_MAX);
   }
   const xp = lessonXp(accuracy);
   e.xp[today] = (e.xp[today] || 0) + xp;

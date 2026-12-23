@@ -5,6 +5,9 @@ import { UNITS, deckById, unitById, wordById, type Unit } from './content';
 import { TALKS, TIPS } from './content2';
 import { talkVoice } from './audio';
 import { DECKS, type Deck } from './decks';
+import { gloss } from './gloss';
+
+export type Pane = 'path' | 'decks' | 'talks';
 
 const EXTRA: Record<string, string> = {
   speaker: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 010 6M18 6.5a8 8 0 010 11"/>',
@@ -23,9 +26,9 @@ export const icon = (n: string, cls = '') => (EXTRA[n]
 
 // ---------- 상태 ----------
 export interface Result { ok: boolean; typo?: boolean; answer: string; note?: string }
-export interface Done { xp: number; acc: number; sec: number; streak: number; goalHit: boolean; todayXp: number; wrong: string[]; hasNext: boolean; /** 실력 확인 결과: 시작할 단원 번호 */ place?: number }
+export interface Done { xp: number; acc: number; sec: number; streak: number; goalHit: boolean; todayXp: number; wrong: string[]; hasNext: boolean; week: { d: string; on: boolean }[]; /** 실력 확인 결과: 시작할 단원 번호 */ place?: number }
 export interface Session {
-  kind: 'lesson' | 'practice' | 'place' | 'deck';
+  kind: 'lesson' | 'practice' | 'place' | 'deck' | 'role';
   unitId: string | null;
   n: number;
   queue: E.Ex[];
@@ -37,6 +40,8 @@ export interface Session {
   combo: number;
   start: number;
   wordOk: Record<string, boolean>;
+  /** 문장(영어)마다 한 번도 안 틀렸는지 */
+  sentOk: Record<string, boolean>;
   /** 문제 순서대로 맞았는지 */
   oks: boolean[];
   // 대화 듣기: 지금 줄, 재생 중, 들은 데까지, 해석 보기
@@ -126,6 +131,14 @@ function deckCard(e: E.EngData, d: Deck) {
     <i class="en-deck-b"><i style="width:${(n / all) * 100}%"></i></i></button>`;
 }
 
+function talkList(e: E.EngData) {
+  return `<p class="hl-hint en-deck-hint">대화를 듣고 나서 한 사람 역할을 맡아 직접 말해요. 해석만 보고 떠올리는 연습이라 실제 대화에 가장 가까워요.</p>
+    <div class="en-talks">${UNITS.map((u) => {
+      const best = e.done[E.lessonId(u.id, E.ROLE_N)];
+      return `<button class="en-talk-row" data-eact="role" data-unit="${u.id}"><span class="en-unit-mark" aria-hidden="true">${u.mark}</span><span class="en-w-t"><b>${esc(TALKS[u.id].place)}</b><small>${esc(u.title)} (${u.level})</small></span>${best != null ? `<span class="en-unit-n ok">${icon('check')}${best}%</span>` : icon('mic')}</button>`;
+    }).join('')}</div>`;
+}
+
 const LEVEL = { A1: '기초', A2: '초급', B1: '중급 첫걸음' };
 function deckList(e: E.EngData) {
   return `<p class="hl-hint en-deck-hint">좋아하는 주제부터 골라요. 한 번에 다섯 개씩 배우고, 배운 단어는 복습에 섞여 나와요.</p>${(['A1', 'A2', 'B1'] as const).map((l) =>
@@ -141,11 +154,12 @@ function weekStrip(e: E.EngData, today: string) {
   }).join('')}</div>`;
 }
 
-export function viewHome(e: E.EngData, today: string, tts: boolean, stt: boolean, pane: 'path' | 'decks') {
+export function viewHome(e: E.EngData, today: string, tts: boolean, stt: boolean, pane: Pane) {
   const cur = E.nextLesson(e);
   const st = E.streak(e, today);
   const xp = e.xp[today] || 0;
   const due = E.dueWords(e, today).length;
+  const miss = Math.min(3, e.miss.length);
   const { learned, mastered } = E.wordCounts(e);
   const curU = cur ? unitById(cur.unitId)! : null;
   const start = !Object.keys(e.done).length;
@@ -168,13 +182,14 @@ export function viewHome(e: E.EngData, today: string, tts: boolean, stt: boolean
       ${weekStrip(e, today)}
       ${cur ? `<button class="hl-btn primary block en-go" data-eact="start" data-unit="${cur.unitId}" data-n="${cur.n}">${icon('play')}${esc(curU!.title)}, ${E.LESSON_NAMES[cur.n]} 시작</button>${start && !e.from ? `<button class="hl-btn ghost block" data-eact="place">${icon('target')}영어를 좀 한다면, 실력 확인하고 시작</button>` : ''}`
       : `<p class="en-alldone">${icon('trophy')}모든 레슨을 끝냈어요. 복습으로 기억을 지켜요.</p>`}
-      ${learned ? `<button class="hl-btn ${due ? 'tonal' : 'ghost'} block" data-eact="practice">${icon('sparkle')}${due ? `단어 복습, 오늘 ${due}개` : '약한 단어 복습'}</button>` : ''}
+      ${learned ? `<button class="hl-btn ${due || miss ? 'tonal' : 'ghost'} block" data-eact="practice">${icon('sparkle')}${due ? `복습, 단어 ${due}개` : miss ? '복습' : '약한 단어 복습'}${miss ? `${due ? '와' : ','} 틀린 문장 ${miss}개` : ''}</button>` : ''}
     </section>
     <div class="en-pane" role="tablist" aria-label="무엇으로 공부할까요">
-      <button role="tab" aria-selected="${pane === 'path'}" data-eact="pane" data-v="path">차근차근 레슨</button>
-      <button role="tab" aria-selected="${pane === 'decks'}" data-eact="pane" data-v="decks">주제별 단어장</button>
+      <button role="tab" aria-selected="${pane === 'path'}" data-eact="pane" data-v="path">레슨</button>
+      <button role="tab" aria-selected="${pane === 'decks'}" data-eact="pane" data-v="decks">단어장</button>
+      <button role="tab" aria-selected="${pane === 'talks'}" data-eact="pane" data-v="talks">역할극</button>
     </div>
-    ${pane === 'decks' ? deckList(e) : unitList(e, cur)}
+    ${pane === 'decks' ? deckList(e) : pane === 'talks' ? talkList(e) : unitList(e, cur)}
     ${words.length ? `
     <details class="hl-card en-words" data-k="en-words"><summary><h2>${icon('book')}내 단어장</h2><span class="hl-muted">${words.length}개</span></summary>
       <ul>${words.slice(0, 200).map(({ id, w, r }) => `<li><button class="en-say" data-eact="say" data-text="${esc(r.en)}" aria-label="${esc(r.en)} 듣기">${icon('speaker')}</button><span class="en-w-t"><b>${esc(r.en)}</b><small>${esc(r.ko)}</small></span><span class="en-str s${E.strength(w)}" aria-label="기억 세기 ${E.strength(w)}단계"><i></i><i></i><i></i><i></i></span></li>`).join('')}</ul>
@@ -300,24 +315,47 @@ function body(s: Session, x: E.Ex): { q: string; html: string } {
       return { q: '대화에서 뭐라고 답했나요?', html: `<div class="en-cue">${bubble(l, 0, false, true, talkVoice(x.u, l.who))}<div class="en-plays">${speakBtn(l.en, false, talkVoice(x.u, l.who))}</div></div>${options(s, x.opts, x.ans, true)}` };
     }
     case 'speak':
+      if (x.role) return roleBody(s, x, x.role);
       return { q: x.cue ? '내 차례예요, 답해 보세요' : '소리 내어 말해요', html: `
         ${x.cue ? `<div class="en-cue">${bubble({ who: 'A', ...x.cue }, 0, false, false, talkVoice(s.unitId!, 'A'))}</div>` : ''}
-        <div class="en-prompt"><b class="en-sent" lang="en">${esc(x.s.en)}</b><small>${esc(x.s.ko)}</small><div class="en-plays">${speakBtn(x.s.en, false, x.cue ? talkVoice(s.unitId!, 'B') : '')}</div></div>
-        <div class="en-mic">
-          <button class="en-mic-b ${s.hearing ? 'live' : ''}" data-eact="mic" aria-label="${s.hearing ? '듣는 중, 누르면 그만' : '눌러서 말하기'}" ${s.result?.ok ? 'disabled' : ''}>${icon('mic')}</button>
-          <p>${s.hearing ? '듣고 있어요. 문장을 말해 보세요.' : s.heard ? `들은 말: <b lang="en">${esc(s.heard)}</b>` : s.micErr || '마이크를 누르고 문장을 읽어요.'}</p>
-        </div>${s.result ? '' : skipLink('speak')}` };
+        <div class="en-prompt"><b class="en-sent" lang="en">${spoken(s, x.s.en)}</b><small>${esc(x.s.ko)}</small><div class="en-plays">${speakBtn(x.s.en, false, x.cue ? talkVoice(s.unitId!, 'B') : '')}</div></div>
+        ${micBox(s)}${s.result ? '' : skipLink('speak')}` };
   }
 }
 
 /** 말풍선. tag를 주면 누를 때 그 목소리로 읽기만 한다 */
 function bubble(l: { who: 'A' | 'B'; en: string; ko: string }, j: number, on: boolean, ko: boolean, tag = '') {
-  return `<button class="en-bub ${l.who === 'B' ? 'me' : ''} ${on ? 'on' : ''}" ${tag ? `data-eact="say" data-text="${esc(l.en)}" data-tag="${tag}"` : `data-eact="talk-line" data-j="${j}"`}><b lang="en">${esc(l.en)}</b>${ko ? `<small>${esc(l.ko)}</small>` : ''}</button>`;
+  return `<button class="en-bub ${l.who === 'B' ? 'me' : ''} ${on ? 'on' : ''}" ${tag ? `data-eact="say" data-text="${esc(l.en)}" data-tag="${tag}"` : `data-eact="talk-line" data-j="${j}"`}><b lang="en">${tappable(l.en)}</b>${ko ? `<small>${esc(l.ko)}</small>` : ''}</button>`;
 }
 const skipLink = (k: 'listen' | 'speak') => `<button class="hl-link en-skip" data-eact="skip-${k}">${k === 'listen' ? '지금은 들을 수 없어요' : '지금은 말할 수 없어요'}</button>`;
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function highlight(ex: string, w: string) {
   return esc(ex).replace(new RegExp(`(${escRe(esc(w))})`, 'i'), '<mark>$1</mark>');
+}
+
+/** 뜻을 아는 낱말은 눌러 볼 수 있게 */
+function tappable(en: string) {
+  return en.split(/\s+/).map((t) => (gloss(t) ? `<span class="en-gl" data-eact="gloss" data-w="${esc(t)}">${esc(t)}</span>` : esc(t))).join(' ');
+}
+/** 말한 뒤에는 낱말마다 들렸는지 색으로, 말하기 전에는 눌러서 뜻 보기 */
+function spoken(s: Session, en: string) {
+  if (s.heard == null || !s.result) return tappable(en);
+  return E.wordHits(s.heard, en).map((h) => `<span class="${h.ok ? 'en-hit' : 'en-mis'}">${esc(h.t)}</span>`).join(' ');
+}
+function micBox(s: Session) {
+  return `<div class="en-mic">
+          <button class="en-mic-b ${s.hearing ? 'live' : ''}" data-eact="mic" aria-label="${s.hearing ? '듣는 중, 누르면 그만' : '눌러서 말하기'}" ${s.result?.ok ? 'disabled' : ''}>${icon('mic')}</button>
+          <p>${s.hearing ? '듣고 있어요. 문장을 말해 보세요.' : s.heard ? `들은 말: <b lang="en">${esc(s.heard)}</b>` : s.micErr || '마이크를 누르고 말해요.'}</p>
+        </div>`;
+}
+/** 역할극: 앞 대화를 보고 내 줄을 해석만으로 떠올려 말한다 */
+function roleBody(s: Session, x: Extract<E.Ex, { k: 'speak' }>, role: { u: string; at: number }) {
+  const lines = TALKS[role.u].lines;
+  const open = s.showKo || !!s.result;
+  return { q: TALKS[role.u].place, html: `
+        <div class="en-talk en-role">${lines.slice(Math.max(0, role.at - 3), role.at).map((l, j) => bubble(l, j, false, false, talkVoice(role.u, l.who))).join('')}
+          <div class="en-bub me now"><small>${esc(x.s.ko)}</small>${open ? `<b lang="en">${spoken(s, x.s.en)}</b>` : '<button class="hl-link" data-eact="talk-ko">영어 힌트 보기</button>'}</div></div>
+        ${micBox(s)}${s.result ? '' : skipLink('speak')}` };
 }
 
 /** 확인 버튼을 누를 수 있나 */
@@ -331,7 +369,7 @@ export function ready(s: Session, x: E.Ex): boolean {
 
 const GOOD = ['정답이에요!', '좋아요!', '훌륭해요!', '맞았어요!'];
 
-export function viewLesson(s: Session): string {
+export function viewLesson(s: Session, fresh = false): string {
   if (s.done) return viewDone(s.done, s);
   const x = s.queue[s.i];
   const { q, html } = body(s, x);
@@ -352,7 +390,7 @@ export function viewLesson(s: Session): string {
         <div class="en-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct(s.i / s.queue.length)}" aria-label="진행도"><i style="width:${Math.max(4, (s.i / s.queue.length) * 100)}%"></i></div>
         ${s.combo >= 3 ? `<span class="en-combo">${icon('flame')}${s.combo}</span>` : ''}
       </header>
-      <div class="en-body">
+      <div class="en-body ${fresh ? 'fresh' : ''}">
         <h2 class="en-q">${again ? '<span class="en-again">다시 풀어요</span>' : ''}${q}</h2>
         ${html}
       </div>
@@ -377,19 +415,22 @@ function viewPlaced(at: number) {
 function viewDone(d: Done, s: Session) {
   if (d.place != null) return viewPlaced(d.place);
   const u = s.unitId ? unitById(s.unitId) : null;
+  const role = s.kind === 'role';
   const dk = s.kind === 'deck' ? deckById(s.unitId!)! : null;
   return `
     <section class="en-lesson en-done" aria-label="레슨 결과">
       <div class="en-done-mid">
+        ${d.acc >= 80 ? `<div class="en-conf" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--x:${(i * 53) % 100}%;--d:${(i % 6) * 90}ms;--r:${i * 47}deg"></i>`).join('')}</div>` : ''}
         <div class="en-burst" aria-hidden="true">${icon(d.acc >= 100 ? 'star' : 'trophy', 'big')}</div>
         <h2>${d.acc >= 100 ? '한 문제도 안 틀렸어요!' : d.acc >= 80 ? '정말 잘했어요!' : '레슨을 끝냈어요!'}</h2>
-        <p>${u ? esc(`${u.title}, ${E.LESSON_NAMES[s.n]}`) : dk ? esc(s.n < 0 ? `${dk.title}, 다시 보기` : `${dk.title}, ${s.n + 1}/${E.deckParts(dk)}번째 묶음`) : '단어 복습'}</p>
+        <p>${role ? esc(`역할극, ${TALKS[s.unitId!].place}`) : u ? esc(`${u.title}, ${E.LESSON_NAMES[s.n]}`) : dk ? esc(s.n < 0 ? `${dk.title}, 다시 보기` : `${dk.title}, ${s.n + 1}/${E.deckParts(dk)}번째 묶음`) : '단어 복습'}</p>
         <div class="en-done-cards">
           <div class="xp"><span>얻은 XP</span><b>+${d.xp}</b></div>
           <div class="acc"><span>정답률</span><b>${d.acc}%</b></div>
           <div class="time"><span>걸린 시간</span><b>${minText(d.sec)}</b></div>
         </div>
         <div class="en-done-line">${icon('flame', 'en-fire')}<span><b>${d.streak}일 연속</b>${d.goalHit ? '이고, 오늘 목표를 채웠어요!' : `이에요. 오늘 ${d.todayXp} XP를 모았어요.`}</span></div>
+        <div class="en-dots" aria-hidden="true">${d.week.map((w) => `<span class="${w.on ? 'on' : ''}"><i>${w.on ? icon('check') : ''}</i>${'일월화수목금토'[new Date(`${w.d}T12:00:00`).getDay()]}</span>`).join('')}</div>
         ${d.wrong.length ? `<div class="en-wrong"><span>다시 볼 단어</span>${d.wrong.slice(0, 6).map((id) => { const w = wordById(id)!; return `<button data-eact="say" data-text="${esc(w.en)}">${icon('speaker')}<b lang="en">${esc(w.en)}</b> ${esc(w.ko)}</button>`; }).join('')}</div>` : ''}
       </div>
       <div class="en-foot"><button class="hl-btn primary block" data-eact="finish">계속</button>

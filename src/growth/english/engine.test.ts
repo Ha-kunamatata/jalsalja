@@ -4,6 +4,7 @@ import { UNITS, allWords, wordId } from './content';
 import { TALKS, TIPS } from './content2';
 import { audioList } from './audio';
 import { DECKS } from './decks';
+import { gloss } from './gloss';
 import { readdirSync } from 'node:fs';
 
 const T = '2026-12-20';
@@ -63,6 +64,40 @@ describe('word decks', () => {
     expect(E.buildDeck(e, d.id, caps, E.seeded(1)).length).toBe(10);
     expect(E.buildPractice(e, '2026-12-25', caps, E.seeded(2)).length).toBeGreaterThan(7);
     expect(E.deckNext(E.normalizeEng(JSON.parse(JSON.stringify(e))), d)).toBe(null);
+  });
+});
+
+describe('role play, missed sentences, gloss', () => {
+  it('plays every learner line, by speaking or by building', () => {
+    for (const u of UNITS) {
+      expect(E.buildRole(u.id, caps).map((x) => x.k)).toEqual(['talk', 'speak', 'speak', 'speak']);
+      const b = E.buildRole(u.id, { listen: true, speak: false }, E.seeded(1));
+      expect(b.map((x) => x.k)).toEqual(['talk', 'build', 'build', 'build']);
+    }
+    const x = E.buildRole('cafe', caps)[1];
+    expect(E.roleToBuild(x, E.seeded(1)).k).toBe('build');
+  });
+  it('brings back a missed sentence until it is right', () => {
+    const e = E.emptyEng(), en = UNITS[0].sentences[0].en;
+    E.finishLesson(e, { id: null, accuracy: 50, sec: 9, wordOk: {}, sentOk: { [en]: false, nope: false }, today: T });
+    expect(e.miss).toEqual([en]);
+    expect(E.normalizeEng(JSON.parse(JSON.stringify(e))).miss).toEqual([en]);
+    expect(E.buildPractice(e, T, caps, E.seeded(1)).some((x) => x.k === 'build' && x.s.en === en)).toBe(true);
+    E.finishLesson(e, { id: null, accuracy: 100, sec: 9, wordOk: {}, sentOk: { [en]: true }, today: T });
+    expect(e.miss).toEqual([]);
+  });
+  it('marks each spoken word', () => {
+    expect(E.wordHits("I'm fine", 'I am fine, thanks.').map((h) => h.ok)).toEqual([true, true, true, false]);
+  });
+  it('finds meanings, also for changed forms', () => {
+    expect(gloss('Vegetables,')?.en).toBe('vegetable');
+    expect(gloss('stopped')?.en).toBe('stop');
+    expect(gloss('went')?.en).toBe('go');
+    expect(gloss('Emma')).toBe(null);
+    const toks = Object.values(TALKS).flatMap((t) => t.lines.flatMap((l) => l.en.split(' ')));
+    const miss = [...new Set(toks.filter((t) => !gloss(t)))];
+    if (process.env.SHOW) console.log(miss.join(' '));
+    expect(miss.length).toBeLessThan(60);
   });
 });
 

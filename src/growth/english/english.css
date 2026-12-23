@@ -239,3 +239,41 @@ body[data-theme="dark"] .en-lesson { --en-ok: #6ee79a; --en-no: #ff9c91; --en-ok
 .en-deck.ok small { color: var(--gr-text); font-weight: 700; }
 .en-deck-b { display: block; height: 6px; border-radius: 3px; background: var(--c-surface2); overflow: hidden; margin-top: auto; }
 .en-deck-b i { display: block; height: 100%; background: var(--gr); border-radius: 3px; }
+
+.en-pane { grid-template-columns: repeat(3, 1fr); }
+/* 역할극 */
+.en-talks { display: grid; gap: 8px; margin-bottom: 14px; }
+.en-talk-row { font: inherit; text-align: left; color: var(--c-text); display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 16px; border-radius: 18px; background: var(--c-surface); border: 1px solid var(--c-line); }
+.en-talk-row > .hl-i { width: 22px; height: 22px; color: var(--gr-text); flex: none; }
+.en-role { margin-bottom: 14px; }
+.en-bub.now { border: 1.5px dashed var(--gr); }
+.en-bub.now small { margin: 0; font-size: 1rem; color: var(--c-text); font-weight: 600; }
+.en-bub.now b { margin-top: 6px; }
+.en-bub.now .hl-link { padding: 0; min-height: 36px; }
+.en-role + .en-mic .en-mic-b { width: 84px; height: 84px; }
+/* 낱말 뜻, 말하기 채점 */
+.en-gl { text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, var(--c-text3) 55%, transparent); text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
+.en-hit { color: var(--en-ok); }
+.en-mis { color: var(--en-no); text-decoration: underline wavy; text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
+.en-pop { position: absolute; left: 50%; bottom: calc(104px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: 84%; padding: 12px 18px; border-radius: 16px; background: var(--c-text); color: var(--c-bg); font-size: 1.05rem; box-shadow: 0 8px 24px rgb(0 0 0 / .25); animation: enPopIn .18s ease-out; z-index: 2; word-break: keep-all; }
+@keyframes enPopIn { from { opacity: 0; transform: translate(-50%, 8px); } }
+/* 움직임 */
+.en-body.fresh > * { animation: enIn .26s cubic-bezier(.2,.8,.3,1) both; }
+.en-body.fresh > :nth-child(3) { animation-delay: .05s; }
+@keyframes enIn { from { opacity: 0; transform: translateX(22px); } }
+.en-opt.right:not(.en-pair) { animation: enYes .32s ease-out; }
+@keyframes enYes { 40% { transform: scale(1.03); } }
+.en-foot.ok .en-fb, .en-foot.no .en-fb { animation: enUp .22s ease-out; }
+@keyframes enUp { from { opacity: 0; transform: translateY(10px); } }
+.en-done { overflow: hidden; }
+.en-conf { position: absolute; inset: 0; pointer-events: none; margin: 0 !important; }
+.en-conf i { position: absolute; top: -20px; left: var(--x); width: 9px; height: 14px; border-radius: 2px; background: var(--gr); animation: enFall 1.9s var(--d) cubic-bezier(.3,.2,.7,1) both; }
+.en-conf i:nth-child(3n) { background: #f2a33a; } .en-conf i:nth-child(3n+1) { background: #37b26c; border-radius: 50%; height: 9px; }
+@keyframes enFall { from { transform: rotate(var(--r)); opacity: 1; } 80% { opacity: 1; } to { transform: translateY(80vh) rotate(calc(var(--r) + 420deg)); opacity: 0; } }
+.en-done-mid > .en-conf + .en-burst { margin-top: auto; }
+.en-dots { display: flex; gap: 10px; margin: 10px 0 2px; }
+.en-dots span { display: grid; justify-items: center; gap: 4px; font-size: var(--fs-micro); color: var(--c-text2); }
+.en-dots i { width: 30px; height: 30px; border-radius: 50%; background: var(--c-surface2); display: grid; place-items: center; }
+.en-dots .on i { background: var(--gr); color: var(--c-surface); }
+.en-dots .hl-i { width: 16px; height: 16px; stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .en-body.fresh > *, .en-opt.right, .en-fb, .en-pop { animation: none !important; } .en-conf { display: none; } }
