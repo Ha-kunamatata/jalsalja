@@ -15,6 +15,8 @@ import * as Q from './quotes';
 import * as SY from './syllabus';
 import * as DS from './distractions';
 import * as PT from './parts';
+import * as EN from './english';
+import './english/english.css';
 import { emptyGrowth, normalizeGrowth, hasContent, focusOf, distractionsOf, uid as newId, CAUSES, CHAPTER_MAX, DISTRACTIONS, PARTS_MAX, ROUNDS_MAX, type Book, type Cause, type Course, type Distraction, type Grade, type GrowthData } from './model';
 import { createDocStore } from '../docStore';
 import { registerSpace, setSpace } from '../space';
@@ -284,6 +286,25 @@ function syncText() {
   return base;
 }
 
+/** 영어 레슨이 저장, 다시 그리기를 부탁하는 통로 */
+const engCtx: EN.Ctx = {
+  data: () => g().english,
+  save: (msg) => commit(msg),
+  render: () => render(),
+  vibrate: (p) => vibrate(p),
+  toast: (msg) => toast(msg),
+  // 하루 영어 공부는 공부 기록 한 줄로 모은다 ('영어' 과목이 있으면 그 과목으로)
+  logStudy: (sec) => {
+    const min = Math.round(sec / 60);
+    if (min < 1) return;
+    const data = g(), day = D.today(), id = `eng-${day}`;
+    const list = (data.sessions[day] ||= []);
+    const cur = list.find((x) => x.id === id);
+    if (cur) cur.minutes = min;
+    else list.push({ id, subjectId: data.subjects.find((x) => !x.archivedOn && x.name.includes('영어'))?.id ?? null, minutes: min, at: nowClock(), note: '영어 레슨' });
+  },
+};
+
 function links(data: GrowthData) {
   try { return A.growthLinks(data, getHealth(), moneyState.ledgerData || {}, D.today()); } catch { return []; }
 }
@@ -292,7 +313,7 @@ function render() {
   renderHomeWidget();
   paintRunPill();
   const root = $('growth-root');
-  if (!root || !isOpen()) { void keepAwake(false); syncTick(); return; }
+  if (!root || !isOpen()) { EN.quiet(); void keepAwake(false); syncTick(); return; }
   const data = g();
   // 지운 과목(모두 지우기, 백업 불러오기, 다른 기기 동기화)을 계속 가리키지 않게
   if (ui.subject && !data.subjects.some((s) => s.id === ui.subject && !s.archivedOn)) { ui.subject = null; subjectInit = false; }
@@ -302,13 +323,19 @@ function render() {
   }
   const timer = getTimer();
   if (ui.focus && !timer) ui.focus = false;
-  const focused = !!ui.review || ui.focus;
+  const focused = !!ui.review || ui.focus || EN.active();
   document.body.classList.toggle('gr-focus', focused);
   void keepAwake(ui.focus && !!timer?.startedAt);
   // 다시 그려도 펼쳐 둔 자세히 보기는 그대로
   const open = new Set([...root.querySelectorAll<HTMLDetailsElement>('details[data-k][open]')].map((d) => d.dataset.k));
   const r = ui.review;
-  root.classList.remove('two-col'); // 집중, 복습 화면은 한 단
+  root.classList.remove('two-col', 'enter'); // 집중, 복습 화면은 한 단. 나타나는 움직임은 탭을 옮길 때만 (setTab)
+  if (EN.active()) {
+    root.innerHTML = EN.lessonHtml();
+    EN.afterRender(engCtx);
+    syncTick();
+    return;
+  }
   if (ui.focus && timer && !r) {
     root.innerHTML = V.viewFocus(data, timer, D.today());
     syncTick();
@@ -323,6 +350,7 @@ function render() {
   }
   const views: Record<V.Tab, () => string> = {
     today: () => V.viewToday(data, ui, timer),
+    english: () => EN.homeHtml(data.english),
     records: () => V.viewRecords(data, ui),
     stats: () => V.viewStats(data, ui, links(data)),
     goals: () => V.viewGoals(data, ui, syncText()),
@@ -381,6 +409,7 @@ function setTab(tab: V.Tab, keep = false) {
     if (root) { root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter'); }
     return;
   }
+  EN.stop();
   ui.tab = tab;
   ui.goalForm = false;
   ui.editingGoal = null;
@@ -413,6 +442,7 @@ export function onGrowthLogin(uid: string) {
 
 export function onGrowthLogout() {
   loggedIn = false;
+  EN.stop();
   store.stop();
   uidNow = null;
   renderHomeWidget();
@@ -510,6 +540,8 @@ function onClick(e: Event) {
   const target = e.target as HTMLElement;
   const tabBtn = target.closest<HTMLElement>('[data-gtab]');
   if (tabBtn) { setTab(tabBtn.dataset.gtab as V.Tab); return; }
+  const en = target.closest<HTMLElement>('[data-eact]');
+  if (en) { EN.onClick(en, engCtx); return; }
   const t = target.closest<HTMLElement>('[data-gact]');
   if (!t || t.matches('input, textarea, select')) return;
   const data = g();
@@ -517,6 +549,7 @@ function onClick(e: Event) {
   switch (t.dataset.gact) {
     case 'open-growth': setSpace('growth'); setTab('today'); break;
     case 'tab': setTab(t.dataset.tab as V.Tab); break;
+    case 'english-start': setTab('english'); EN.startNext(engCtx); break;
     case 'goto-timer': { const el = document.querySelector<HTMLElement>('#growth-root .gr-timer'); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); break; }
     case 'dismiss-onboarding': data.prefs.onboardingDismissed = true; commit(); break;
     case 'add-subject':
@@ -1031,6 +1064,7 @@ function refreshBulkPreview(form: HTMLFormElement | null) {
 
 function onInput(e: Event) {
   const t = e.target as HTMLInputElement;
+  EN.onInput(t);
   if (t.dataset.gact === 'review') {
     if (reviewTimer) clearTimeout(reviewTimer);
     const el = t as unknown as HTMLTextAreaElement;
@@ -1047,6 +1081,11 @@ function onInput(e: Event) {
 }
 
 function onKey(e: KeyboardEvent) {
+  if (isOpen() && EN.active() && !document.querySelector('.sheet-overlay.show')) {
+    if (e.isComposing) return;
+    if (e.key === 'Enter' && !(e.target as HTMLElement).closest('button')) { e.preventDefault(); EN.onEnter(engCtx); }
+    return;
+  }
   if (e.key === 'Escape' && isOpen() && (ui.review || ui.focus) && !(e.target as HTMLElement).closest('input, textarea, select')) {
     ui.review = null;
     ui.focus = false;

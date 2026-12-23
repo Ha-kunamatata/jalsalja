@@ -15,8 +15,9 @@ import * as PT from './parts';
 import { CAUSES, CAUSE_LABEL, CHAPTER_MAX, DISTRACTIONS, DISTRACTION_LABEL, ROUNDS_MAX, type Chapter, type Distraction, type Book, type Card, type Cause, type Course, type Goal, type GrowthData, type PlanItem, type ScoreEntry, type Subject } from './model';
 import { timerMs, clockText, focusProgress, type Timer } from './timer';
 import { emptyState } from '../emptyState';
+import { todayCard as englishTodayCard } from './english/view';
 
-export type Tab = 'today' | 'records' | 'stats' | 'goals' | 'books';
+export type Tab = 'today' | 'english' | 'records' | 'stats' | 'goals' | 'books';
 
 export type { Timer } from './timer';
 export { timerMs, clockText } from './timer';
@@ -391,7 +392,7 @@ function pageForm(b: Book, today: string, main = false) {
 export function viewToday(g: GrowthData, ui: UIState, timer: Timer | null) {
   const t = D.today();
   // 매일 하는 일(재기, 할 일, 복습)을 위에, 보는 정보는 아래에
-  return [onboarding(g), timerCard(g, ui, timer), focusAskCard(g, ui), todaySummary(g, t), plansCard(g, t), reviewTodayCard(g, t), coursesToday(g, t), weeklyNudge(g, t), ddayCard(g, t), sessionsList(g, t, '오늘 기록', ui.editingSession), readingNow(g, t)].join('');
+  return [onboarding(g), timerCard(g, ui, timer), focusAskCard(g, ui), todaySummary(g, t), plansCard(g, t), reviewTodayCard(g, t), englishTodayCard(g.english, t), coursesToday(g, t), weeklyNudge(g, t), ddayCard(g, t), sessionsList(g, t, '오늘 기록', ui.editingSession), readingNow(g, t)].join('');
 }
 
 /** 금, 토, 일요일에 이번 주 회고가 비어 있으면 한 줄로 권한다 */
