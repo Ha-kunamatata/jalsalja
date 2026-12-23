@@ -7,7 +7,23 @@ import * as D from '../health/date';
 import { badges } from '../health/analytics';
 import type { HealthData, LiftSet, Meal } from '../health/model';
 import type { GrowthData, Session, Card, ReviewLog, PlanItem, ScorePart } from '../growth/model';
+import { emptyEng, type EngData } from '../growth/english/engine';
+import { UNITS, wordId } from '../growth/english/content';
 import type { StateShape } from '../state';
+
+/** 영어: 두 단원을 끝내고 세 번째 단원을 하는 중 */
+function sampleEnglish(day: (off: number) => string): EngData {
+  const e = emptyEng();
+  UNITS.slice(0, 2).forEach((u, i) => {
+    for (let n = 0; n < 4; n++) e.done[`${u.id}-${n}`] = [100, 92, 88, 100][n];
+    u.words.forEach((w, j) => {
+      const iv = i === 0 ? (j % 3 === 0 ? 21 : 8) : j % 4 === 0 ? 3 : 1;
+      e.words[wordId(u.id, w.en)] = { due: day(i === 1 && j < 5 ? 0 : 1 + (j % 4)), iv, ease: 2.5, reps: i === 0 ? 4 : 1, lapses: j === 2 ? 2 : 0, first: day(-12 + i * 5) };
+    });
+  });
+  [15, 25, 10, 0, 25, 15, 30].forEach((x, i) => { if (x) { e.xp[day(i - 7)] = x; e.sec[day(i - 7)] = x * 14; } });
+  return e;
+}
 import type { Entry, LedgerData, LedgerItem, Goal, Asset } from '../types';
 
 export interface DemoLife {
@@ -388,6 +404,7 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
       { id: 'demo-crs-2', name: '비즈니스 영어 회화', subjectId: 'demo-sj-eng', total: 24, done: 24, deadline: null, startedOn: day(-80), finishedOn: day(-15) },
     ],
     reviews: {},
+    english: sampleEnglish(day),
     prefs: { onboardingDismissed: true },
   };
 

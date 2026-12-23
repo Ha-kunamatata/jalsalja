@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import * as E from './engine';
+import { UNITS, allWords, wordId } from './content';
+
+const T = '2026-12-20';
+const caps = { listen: true, speak: true };
+
+describe('content', () => {
+  it('has unique word ids and complete units', () => {
+    const ids = allWords().map((w) => w.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const u of UNITS) {
+      expect(u.words.length).toBe(8);
+      expect(u.sentences.length).toBe(6);
+      for (const s of u.sentences) expect(E.tokens(s.en).length).toBeGreaterThan(1);
+    }
+  });
+});
+
+describe('checking', () => {
+  it('ignores case, punctuation and contractions', () => {
+    expect(E.loose("I'm fine, THANK you!")).toBe('i am fine thank you');
+    expect(E.checkBuilt(['nice', 'to', 'meet', 'you'], { en: 'Nice to meet you.', ko: '' })).toBe(true);
+    expect(E.checkBuilt(['to', 'nice', 'meet', 'you'], { en: 'Nice to meet you.', ko: '' })).toBe(false);
+  });
+  it('accepts one typo on long words only', () => {
+    expect(E.checkTyped('passport', ['passport'])).toBe('ok');
+    expect(E.checkTyped('pasport', ['passport'])).toBe('typo');
+    expect(E.checkTyped('cop', ['cup'])).toBe('no');
+    expect(E.checkTyped('Mom', ['mother', 'mom'])).toBe('ok');
+  });
+  it('scores speech by ordered word match', () => {
+    expect(E.speechScore('nice to meet you', 'Nice to meet you.')).toBe(1);
+    expect(E.speechScore("it's raining outside", 'It is raining outside.')).toBe(1);
+    expect(E.speechScore('nice you', 'Nice to meet you.')).toBe(0.5);
+    expect(E.bestHeard(['nice too', 'nice to meet you'], 'Nice to meet you.').score).toBe(1);
+  });
+});
+
+describe('lessons', () => {
+  it('builds every lesson with valid answers', () => {
+    for (const u of UNITS) for (let n = 0; n < E.LESSONS_PER_UNIT; n++) {
+      const ex = E.buildLesson(u.id, n, caps, E.seeded(n + 7));
+      expect(ex.length).toBeGreaterThan(5);
+      for (const x of ex) {
+        if ('opts' in x) {
+          expect(new Set(x.opts).size).toBe(4);
+          expect(x.ans).toBeGreaterThanOrEqual(0);
+        }
+        if (x.k === 'build') expect(E.checkBuilt(E.tokens(x.s.en), x.s)).toBe(true);
+        if (x.k === 'cloze') expect(x.opts[x.ans]).toBe(E.tokens(x.s.en)[x.blank].toLowerCase());
+      }
+    }
+  });
+  it('drops listening and speaking when off', () => {
+    const ex = E.buildLesson('cafe', 3, { listen: false, speak: false }, E.seeded(1));
+    expect(ex.some((x) => x.k === 'listen' || x.k === 'speak' || (x.k === 'build' && x.audio))).toBe(false);
+  });
+  it('unlocks lessons in order, or by opening a unit', () => {
+    const e = E.emptyEng();
+    expect(E.isUnlocked(e, 'hello', 0)).toBe(true);
+    expect(E.isUnlocked(e, 'hello', 1)).toBe(false);
+    expect(E.isUnlocked(e, 'family', 0)).toBe(false);
+    e.done['hello-0'] = 90;
+    expect(E.nextLesson(e)).toEqual({ unitId: 'hello', n: 1 });
+    e.open.push('cafe');
+    expect(E.isUnlocked(e, 'cafe', 0)).toBe(true);
+  });
+});
+
+describe('words and xp', () => {
+  it('schedules words and resets on a miss', () => {
+    const e = E.emptyEng();
+    const id = wordId('hello', 'name');
+    E.finishLesson(e, { id: 'hello-0', accuracy: 100, sec: 120, wordOk: { [id]: true }, today: T });
+    expect(e.words[id].due).toBe('2026-12-21');
+    const w2 = E.gradeWord(e.words[id], true, '2026-12-21');
+    expect(w2.iv).toBe(2);
+    const w3 = E.gradeWord(w2, true, w2.due);
+    expect(w3.iv).toBe(3);
+    const miss = E.gradeWord(w3, false, w3.due);
+    expect(miss.iv).toBe(1);
+    expect(miss.lapses).toBe(1);
+    // 때가 안 된 단어를 또 맞혀도 간격은 그대로
+    expect(E.gradeWord(w3, true, T).iv).toBe(3);
+  });
+  it('counts xp and streak', () => {
+    const e = E.emptyEng();
+    expect(E.finishLesson(e, { id: 'hello-0', accuracy: 100, sec: 60, wordOk: {}, today: '2026-12-18' })).toBe(15);
+    E.finishLesson(e, { id: 'hello-1', accuracy: 80, sec: 60, wordOk: {}, today: '2026-12-19' });
+    expect(E.streak(e, T)).toBe(2);
+    E.finishLesson(e, { id: null, accuracy: 70, sec: 60, wordOk: {}, today: T });
+    expect(E.streak(e, T)).toBe(3);
+    expect(E.totalXp(e)).toBe(35);
+    expect(E.streak(e, '2026-12-22')).toBe(0);
+  });
+  it('builds practice from due words', () => {
+    const e = E.emptyEng();
+    const ids = UNITS[0].words.map((w) => wordId('hello', w.en));
+    for (const id of ids) E.learnWord(e, id, '2026-12-10');
+    expect(E.dueWords(e, T).length).toBe(8);
+    const ex = E.buildPractice(e, T, caps, E.seeded(3));
+    expect(ex.length).toBeGreaterThanOrEqual(9);
+  });
+  it('normalizes bad data', () => {
+    const e = E.normalizeEng({ done: { 'hello-0': 150, bad: 3 }, words: { 'nope:x': { due: T } }, goal: 7, xp: { [T]: 20, x: 3 } });
+    expect(e.done).toEqual({ 'hello-0': 100 });
+    expect(e.words).toEqual({});
+    expect(e.goal).toBe(20);
+    expect(e.xp).toEqual({ [T]: 20 });
+  });
+});

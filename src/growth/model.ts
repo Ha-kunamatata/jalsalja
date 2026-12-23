@@ -1,4 +1,6 @@
 // 성장(智) 모듈 데이터 모델: 공부, 자격증, 독서
+import { emptyEng, hasEng, normalizeEng, type EngData } from './english/engine';
+
 export interface Subject {
   id: string;
   name: string;
@@ -226,6 +228,8 @@ export interface GrowthData {
   courses: Course[];
   /** 주간 회고: 주 시작일(월) → 글 */
   reviews: Record<string, string>;
+  /** 영어 레슨 진도와 단어장 */
+  english: EngData;
   prefs: { onboardingDismissed: boolean };
 }
 
@@ -244,6 +248,7 @@ export function emptyGrowth(): GrowthData {
     routines: [],
     courses: [],
     reviews: {},
+    english: emptyEng(),
     prefs: { onboardingDismissed: false },
   };
 }
@@ -484,13 +489,14 @@ export function normalizeGrowth(raw: unknown): GrowthData {
     routines: arr(raw.routines).map(normalizeRoutine).filter((x): x is Routine => x != null),
     courses: arr(raw.courses).map(normalizeCourse).filter((x): x is Course => x != null),
     reviews: isObj(raw.reviews) ? Object.fromEntries(Object.entries(raw.reviews).filter(([k, v]) => isDate(k) && typeof v === 'string' && v.trim())) as Record<string, string> : {},
+    english: normalizeEng(raw.english),
     prefs: { onboardingDismissed: isObj(raw.prefs) ? !!raw.prefs.onboardingDismissed : false },
   };
 }
 
 export function hasContent(d: GrowthData): boolean {
   return d.subjects.length > 0 || Object.keys(d.sessions).length > 0 || Object.keys(d.plans).length > 0
-    || d.goals.length > 0 || d.books.length > 0 || d.cards.length > 0 || d.routines.length > 0 || d.courses.length > 0 || d.reviewLog.length > 0 || Object.keys(d.reviews).length > 0;
+    || d.goals.length > 0 || d.books.length > 0 || d.cards.length > 0 || d.routines.length > 0 || d.courses.length > 0 || d.reviewLog.length > 0 || Object.keys(d.reviews).length > 0 || hasEng(d.english);
 }
 
 export const uid = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
