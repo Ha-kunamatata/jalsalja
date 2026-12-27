@@ -172,7 +172,7 @@ export function buildSpendModel(
       if (isBig(it)) { big += Number(it.amount) || 0; continue; }
       const amt = Number(it.amount) || 0;
       sum += amt;
-      if (it.cardId && credit.has(it.cardId)) {
+      if (it.cardId && !it.acct && credit.has(it.cardId)) {
         const m = monthCard.get(mk) || new Map<string, number>();
         m.set(it.cardId, (m.get(it.cardId) || 0) + amt);
         monthCard.set(mk, m);

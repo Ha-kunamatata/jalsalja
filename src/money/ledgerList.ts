@@ -6,6 +6,7 @@
 import type { Entry, EntryType, LedgerData } from '../types';
 import { fixedRowsForDate, ledgerFloorYm } from '../fixedSync';
 import { NON_SPENDING } from '../insights';
+import { entryCard, onCard } from '../cardLimit';
 
 export type ListFilter = 'all' | 'expense' | 'income';
 
@@ -64,7 +65,7 @@ export function buildMonthList(
   ledger: LedgerData,
   year: number,
   month0: number,
-  opts: { q?: string; filter?: ListFilter; acct?: string } = {},
+  opts: { q?: string; filter?: ListFilter; acct?: string; card?: string; cards?: ReadonlySet<string> } = {},
 ): MonthList {
   const filter = opts.filter || 'all';
   const q = opts.q || '';
@@ -82,11 +83,11 @@ export function buildMonthList(
     }
     for (const { e, settled } of fixedRowsForDate(entries, ledger, dk, floor)) {
       rows.push({
-        kind: 'F', id: e.id, dk, type: e.type, name: e.name || e.category, category: e.category || '기타', amount: Number(e.amount) || 0,
+        kind: 'F', id: e.id, dk, type: e.type, name: e.name || e.category, category: e.category || '기타', amount: Number(e.amount) || 0, cardId: entryCard(e) || null,
         settled: settled ? { dk: settled.dk, name: settled.item.memo?.trim() || settled.item.category || '', amount: settled.amount } : null,
       });
     }
-    const shown = rows.filter((r) => (filter === 'all' || r.type === filter) && rowMatches(r, q) && acctMatches(r, opts.acct || ''));
+    const shown = rows.filter((r) => (filter === 'all' || r.type === filter) && rowMatches(r, q) && acctMatches(r, opts.acct || '') && onCard(r, opts.card || '', opts.cards || new Set()));
     if (!shown.length) continue;
     const counted = shown.filter((r) => !r.settled);
     const ge = counted.filter((r) => r.type === 'expense' && !(r.kind === 'L' && NON_SPENDING.has(r.category))).reduce((s, r) => s + r.amount, 0);

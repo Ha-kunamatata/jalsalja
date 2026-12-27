@@ -9,10 +9,12 @@ import { uid, escapeHtml as esc, fmtFull, fmtShort, openSheet, closeSheet, showB
 import { LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES } from '../config';
 import { icon, catIcon } from './icons';
 import { renderAll } from './all';
+import { setLedgerCard } from './ledger';
 import { buildForecast, getCards } from '../forecast';
+import { guessStatementCard } from '../cardLimit';
 import { ledgerAsset, accountAssets, markSelfTransfers, ledgerOnly, ASSET_TYPES } from '../assets';
 import {
-  bytesToRows, rowsToTransactions, parseMessages, buildImportPlan, entryCategoryFor, ImportError, cardForIssuer, merchantKey,
+  bytesToRows, rowsToTransactions, parseMessages, buildImportPlan, entryCategoryFor, ImportError, cardForIssuer, cardIssuer, issuerIn, merchantKey,
 } from '../bankImport';
 
 const SHEET_ID = 'import-sheet';
@@ -28,6 +30,9 @@ let ui = {
   // 어느 통장 내역인가: '' 가계부 통장, 자산 ID, 'new' 새 통장, 'card' 신용카드 명세서
   acct: '',
   newAcctName: '',
+  // 명세서가 어느 카드인가: 카드 id, 'new' 새 카드, '' 모름
+  card: '',
+  newCardName: '',
   recurPick: new Set(),
   pickerFor: -1,
   result: null,
@@ -36,6 +41,9 @@ let ui = {
   // 비밀번호가 걸린 PDF: 다시 고르지 않도록 바이트를 잠깐 들고 있는다
   pdf: null, // { bytes, name, wrong }
 };
+
+// 카드 폼의 색과 같다
+const CARD_COLORS = ['#3b82f6', '#f97316', '#10b981', '#8b5cf6', '#ef4444', '#f59e0b', '#ec4899', '#6b7280'];
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const dLabel = (dk) => {
@@ -257,6 +265,7 @@ function acctHtml() {
         ${chip('new', '다른 통장', '자산에 새로 추가')}
         ${chip('card', '신용카드 명세서', '잔고에서 안 빼요')}
       </div>
+      ${ui.acct === 'card' ? stmtCardHtml() : ''}
       ${ui.acct === 'card' ? '<p class="imp-sum-note">카드로 쓴 돈은 지출에 넣고, 잔고에서는 빼지 않아요. 통장에서 카드값이 나갈 때(은행 내역의 카드 대금) 한 번만 빠져요.</p>' : ''}
       ${ui.acct === 'new' ? `<input type="text" class="imp-acct-name" id="imp-acct-name" maxlength="20" placeholder="통장 이름 (예: 토스 비상금 통장)" value="${esc(ui.newAcctName)}">` : ''}
       <label class="imp-owner"><span>내 이름<small>적으면 내 통장끼리 옮긴 돈을 찾아 지출과 수입에서 빼요</small></span>
@@ -264,6 +273,22 @@ function acctHtml() {
       ${self ? `<p class="imp-sum-note">${icon('swap', 14)}내 계좌 이동 ${self}건을 찾았어요. 분류는 '이체'로 두고 지출과 수입에서 빼요.</p>` : ''}
       ${fixedHit ? `<p class="imp-sum-note">${icon('calendar', 14)}고정 항목과 같은 돈 ${fixedHit}건을 찾았어요. 고정 항목 대신 이 기록으로 한 번만 세요.</p>` : ''}
     </section>`;
+}
+
+/** 명세서면 어느 카드인지: 고르면 가계부에서 카드별로 보고 한도와 견준다 */
+function stmtCardHtml() {
+  const cards = getCards();
+  const chip = (v, label, sub) => `<label class="imp-acct-chip"><input type="radio" name="imp-card" value="${esc(v)}"${ui.card === v ? ' checked' : ''}><span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
+  const picked = cards.find((c) => c.id === ui.card);
+  return `
+    <div class="imp-card-q"><b>어느 카드 명세서인가요?</b><small>고르면 가계부에서 이 카드 것만 모아 볼 수 있어요</small></div>
+    <div class="imp-acct-chips">
+      ${cards.map((c) => chip(c.id, c.name, c.use || (c.type === 'debit' ? '체크카드' : '신용카드'))).join('')}
+      ${chip('new', '새 카드', '이름만 적으면 돼요')}
+      ${chip('', '모르겠어요', '나중에 정할 수 있어요')}
+    </div>
+    ${ui.card === 'new' ? `<input type="text" class="imp-acct-name" id="imp-card-name" maxlength="20" placeholder="카드 이름 (예: 신한 생활비 카드)" aria-label="새 카드 이름" value="${esc(ui.newCardName)}">` : ''}
+    ${picked?.type === 'debit' ? '<p class="imp-sum-note">체크카드로 쓴 돈은 은행 내역에도 나와요. 은행 내역을 이미 불러왔다면 같은 결제가 두 번 들어가지 않게 아래에서 빼 주세요.</p>' : ''}`;
 }
 
 function reviewFoot() {
@@ -279,6 +304,8 @@ function doneHtml() {
   if (r.count) lines.push(`가계부에 <b>${r.count}건</b>을 넣었어요`);
   if (r.removed?.length) lines.push(`취소된 결제 <b>${r.removed.length}건</b>은 원래 기록을 지웠어요`);
   if (r.carded) lines.push(`카드 결제 <b>${r.carded}건</b>은 카드사 이름으로 내 카드에 붙였어요`);
+  if (r.stmt) lines.push(`모두 <b>${esc(r.stmt)}</b> 기록으로 묶었어요${r.newCard ? '. 결제일과 한도는 카드 화면에서 정해요' : ''}`);
+  else if (r.card) lines.push('어느 카드인지는 가계부의 카드 미지정에서 정할 수 있어요');
   if (r.fixedHit) lines.push(`고정 항목 몫 <b>${r.fixedHit}건</b>은 고정 항목과 짝지어 한 번만 세요`);
   if (r.entries.length) lines.push(`고정 항목 <b>${r.entries.length}개</b>를 추가했어요`);
   if (r.card) lines.push('신용카드 명세서라 잔고는 그대로예요. 통장에서 카드값이 나갈 때 빠져요');
@@ -371,6 +398,7 @@ function onClick(e) {
   if (act === 'apply') return apply();
   if (act === 'undo') return undo();
   if (act === 'go-ledger' || act === 'go-forecast') {
+    if (act === 'go-ledger' && ui.result?.card) setLedgerCard(ui.result.stmtId || '');
     close();
     window._nav?.(act === 'go-ledger' ? 'ledger' : 'forecast');
   }
@@ -399,6 +427,12 @@ function onChange(e) {
     if (ui.plan.latestBalance === cur && ui.acct !== 'new') ui.syncBalance = false;
     if (ui.acct === 'card') ui.syncBalance = false;
     rerenderReview(true);
+  } else if (t.name === 'imp-card') {
+    ui.card = t.value;
+    rerenderReview(true);
+    if (ui.card === 'new') document.getElementById('imp-card-name')?.focus({ preventScroll: true });
+  } else if (t.id === 'imp-card-name') {
+    ui.newCardName = t.value.trim();
   } else if (t.id === 'imp-acct-name') {
     ui.newAcctName = t.value.trim();
   } else if (t.id === 'imp-owner') {
@@ -532,6 +566,11 @@ function startReview(txs) {
   const outs = plan.rows.filter((r) => r.type === 'expense').length;
   ui.acct = plan.latestBalance == null && plan.rows.length >= 3 && outs / plan.rows.length >= 0.9 ? 'card' : '';
   ui.newAcctName = '';
+  // 파일 이름이나 줄에 카드사 이름이 있으면 그 카드로 골라 둔다
+  const issuer = issuerIn(ui.fileName) || plan.rows.map((r) => r.issuer).find(Boolean) || cardIssuer(ui.fileName);
+  ui.card = guessStatementCard(getCards(), issuer ? cardForIssuer(getCards(), issuer) : null, !!issuer);
+  ui.newCardName = issuer ? `${issuer}카드` : '';
+  if (!ui.card && (issuer || !getCards().length)) ui.card = 'new';
   markSelfTransfers(plan.rows, state.ownerName);
   ui.syncBalance = ui.acct === 'card' ? false : defaultSync(plan);
   render();
@@ -562,6 +601,16 @@ function apply() {
     state.assets.push(acct);
   }
 
+  // 명세서면 고른 카드를 줄마다 적는다 (새 카드는 이름을 적었을 때만 만든다)
+  let stmt = ui.acct === 'card' ? getCards().find((c) => c.id === ui.card) || null : null;
+  let newCard = '';
+  const cardName = (document.getElementById('imp-card-name')?.value || ui.newCardName || '').trim();
+  if (ui.acct === 'card' && ui.card === 'new' && cardName) {
+    stmt = { id: uid(), name: cardName, type: 'credit', color: CARD_COLORS[(state.cards || []).length % CARD_COLORS.length], payDay: 1, perfGoal: 0, use: '', limit: 0 };
+    state.cards = [...(state.cards || []), stmt];
+    newCard = stmt.id;
+  }
+
   const days = new Set();
   // 카드 문자: 카드사 이름이 들어간 내 카드가 하나뿐이면 그 카드로 적는다 (카드값에 알아서 더해진다)
   const cards = getCards();
@@ -583,7 +632,7 @@ function apply() {
         continue;
       }
     }
-    const cardId = !acct && ui.acct !== 'card' && r.issuer ? cardForIssuer(cards, r.issuer) : null;
+    const cardId = !acct && ui.acct !== 'card' && r.issuer ? cardForIssuer(cards, r.issuer) : stmt?.id || null;
     const item = { id: uid(), type: r.type, category: r.category, amount: r.amount, memo: r.desc.slice(0, 40), tag: null, cardId, imp: batch };
     if (acct) item.acct = acct.id;
     else if (ui.acct === 'card') item.acct = 'card';
@@ -598,7 +647,7 @@ function apply() {
     }
     (state.ledgerData[r.date] ||= []).push(item);
     days.add(r.date);
-    if (cardId) { cardMonths.add(`${r.date.slice(0, 4)}${r.date.slice(5, 7)}|${cardId}`); carded++; }
+    if (cardId && !stmt) { cardMonths.add(`${r.date.slice(0, 4)}${r.date.slice(5, 7)}|${cardId}`); carded++; }
   }
   for (const k of cardMonths) { const [ym, id] = k.split('|'); syncCardAuto(state, ym, id); }
   const entries = [];
@@ -644,7 +693,7 @@ function apply() {
   }
 
   ui.result = {
-    batch, count: rows.length - removed.length, entries, snapshot, balanceTo, acctTo, card: ui.acct === 'card', carded, fixedHit, removed,
+    batch, count: rows.length - removed.length, entries, snapshot, balanceTo, acctTo, card: ui.acct === 'card', stmt: stmt?.name || '', stmtId: stmt?.id || '', newCard, carded, fixedHit, removed,
     balanceAfter: state.balance, learned: _learned.size, undone: false,
   };
   // 고정 항목이나 잔고가 생겼으면 1년 흐름을 바로 맛보기로 보여 준다
@@ -669,6 +718,7 @@ function undo() {
     if (left.length) state.ledgerData[dk] = left; else delete state.ledgerData[dk];
   }
   state.entries = state.entries.filter((e) => e.imp !== r.batch);
+  if (r.newCard) state.cards = (state.cards || []).filter((c) => c.id !== r.newCard);
   state.balance = r.snapshot.balance;
   state.appliedCheckData = { ...r.snapshot.applied };
   if (r.snapshot.assets) state.assets = r.snapshot.assets;

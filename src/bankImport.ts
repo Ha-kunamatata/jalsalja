@@ -420,6 +420,13 @@ export function cardIssuer(text: string): string {
   return CARD_ISSUERS.find((names) => names.some((n) => n.toUpperCase() === w))?.[0] || '';
 }
 
+/** 파일 이름에 든 카드사 (예: '신한_이용내역_202612.pdf' → 신한). 못 찾으면 '' */
+export function issuerIn(name: string): string {
+  const s = String(name || '').normalize('NFC').toUpperCase();
+  const en: [RegExp, string][] = [[/SHINHAN/, '신한'], [/SAMSUNG/, '삼성'], [/HYUNDAI/, '현대'], [/LOTTE/, '롯데'], [/WOORI/, '우리'], [/HANA/, '하나'], [/KAKAO/, '카카오뱅크'], [/TOSS/, '토스뱅크']];
+  return CARD_ISSUERS.find((ns) => ns.some((n) => (/^[A-Z]+$/.test(n) ? new RegExp(`(^|[^A-Z])${n}([^A-Z]|$)`).test(s) : s.includes(n))))?.[0] || en.find(([r]) => r.test(s))?.[1] || '';
+}
+
 /** 그 카드사 이름이 들어간 내 카드가 딱 하나면 그 카드 id (여럿이거나 없으면 null) */
 export function cardForIssuer(cards: { id: string; name: string }[], issuer: string): string | null {
   const names = CARD_ISSUERS.find((n) => n[0] === issuer);

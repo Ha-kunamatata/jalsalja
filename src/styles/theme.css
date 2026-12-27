@@ -2230,3 +2230,35 @@ html:has(body[data-theme="dark"]), html[data-boot-theme="dark"] { color-scheme: 
 .lsum-pending { display: block; margin-top: 1px; font-family: inherit; font-size: var(--fs-micro); font-weight: 600; color: var(--c-text3, var(--text3)); letter-spacing: 0; }
 .hero-stat-pend { margin-top: 1px; font-size: var(--fs-micro); font-weight: 600; opacity: .72; }
 body.bal-hidden .hero-stat-pend { display: none; }
+
+/* 가계부 카드별 보기 */
+.ledger-cards { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -4px 12px; padding: 0 4px; }
+.ledger-cards[hidden], .ledger-card-panel[hidden] { display: none; }
+.ledger-cards::-webkit-scrollbar { display: none; }
+.ledger-cards .bs-qcat { min-height: 40px; }
+.lcard-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+body[data-theme] .lcard-on .ledger-cal-summary { display: none !important; }
+.ledger-card-panel { margin-bottom: 14px; padding: 14px; border-radius: 16px; background: var(--c-surface2); }
+.lcard-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lcard-top small { display: block; font-size: var(--fs-caption); color: var(--c-text2); overflow-wrap: anywhere; }
+.lcard-top b { font-size: var(--fs-title, 1.25rem); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--c-text); }
+.lcard-edit { font: inherit; font-size: var(--fs-caption); font-weight: 700; min-height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-accent-text); }
+.lcard-lim { margin-top: 10px; }
+.lcard-lim .cp-bar { height: 8px; background: var(--c-surface); }
+.lcard-lim-t { display: flex; justify-content: space-between; margin-top: 6px; font-size: var(--fs-caption); color: var(--c-text2); }
+.lcard-lim p { margin: 4px 0 0; font-size: var(--fs-label); font-weight: 600; color: var(--c-text); }
+.lcard-lim.near .cp-bar i, .lim-near .cp-bar i { background: var(--c-warn); }
+.lcard-lim.over .cp-bar i, .lim-over .cp-bar i { background: var(--c-neg); }
+.lcard-lim.over p, .lim-over .cp-msg, .pay-perf.lim-over { color: var(--c-neg); }
+.lcard-meta, .lcard-cats { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: var(--fs-caption); color: var(--c-text2); }
+.lcard-cats b { color: var(--c-text); font-variant-numeric: tabular-nums; }
+.lcard-note { margin: 0; font-size: var(--fs-caption); line-height: 1.6; color: var(--c-text2); }
+.lcard-batch { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--c-line); }
+.lcard-batch > b { display: block; font-size: var(--fs-label); }
+.lcard-batch > small { font-size: var(--fs-caption); color: var(--c-text2); }
+.lcard-batch-c { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.lcard-batch-c .bs-qcat { min-height: 40px; }
+.lcard-day { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--c-surface2); font-size: var(--fs-caption); color: var(--c-text2); }
+.lcard-day button { font: inherit; font-weight: 700; min-height: 40px; padding: 0 10px; border: 0; background: none; color: var(--c-accent-text); }
+.imp-card-q { display: grid; gap: 1px; margin: 14px 0 8px; }
+.imp-card-q b { font-size: var(--fs-label); } .imp-card-q small { font-size: var(--fs-caption); color: var(--c-text2); }

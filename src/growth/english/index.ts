@@ -48,7 +48,7 @@ function begin(kind: V.Session['kind'], unitId: string | null, n: number, queue:
     wordOk: {}, sentOk: {}, oks: [], line: 0, playing: false, showKo: false, wrong: [], noListen: false, noSpeak: false, heardTo: 0, played: -1, done: null, ...freshItem(),
   };
   SP.preload(queue.flatMap((x) => {
-    if ('w' in x) { const w = wordById(x.w)!; return x.k === 'learn' ? [{ text: w.en }, { text: w.ex }] : [{ text: w.en }]; }
+    if ('w' in x) { const w = wordById(x.w)!; return x.k === 'learn' || x.k === 'fill' ? [{ text: w.en }, { text: w.ex }] : [{ text: w.en }]; }
     if (x.k === 'talk') return TALKS[x.u].lines.map((l) => ({ text: l.en, tag: talkVoice(x.u, l.who) }));
     if (x.k === 'tip') return TIPS[x.u].ex.map((l) => ({ text: l.en }));
     return 's' in x ? [{ text: x.s.en, tag: tagOf(x) }] : [];
@@ -57,7 +57,7 @@ function begin(kind: V.Session['kind'], unitId: string | null, n: number, queue:
 
 /** 대화 문장은 그 역할의 목소리로 */
 const tagOf = (x: E.Ex): string => {
-  if (x.k !== 'build' && x.k !== 'speak') return '';
+  if (x.k !== 'build' && x.k !== 'speak' && x.k !== 'write') return '';
   const u = s?.unitId;
   const l = u ? TALKS[u]?.lines.find((y) => y.en === x.s.en) : undefined;
   return u && l && (s!.n === 3 || s!.kind === 'role') ? talkVoice(u, l.who) : '';
@@ -81,7 +81,7 @@ function playTalk(ctx: Ctx, from: number) {
   step(from);
 }
 
-const caps = (e: E.EngData): E.Caps => ({ listen: e.listen && SP.canSpeak(), speak: e.speak && SP.canListen() });
+const caps = (e: E.EngData): E.Caps => ({ listen: e.listen && SP.canSpeak(), speak: e.speak && SP.canListen(), lv: e.level });
 
 function startDeck(ctx: Ctx, id: string) {
   const e = ctx.data(), d = deckById(id)!;
@@ -111,11 +111,12 @@ export function afterRender(ctx: Ctx) {
   s.played = s.i;
   const x = s.queue[s.i];
   if (x.k === 'learn' || x.k === 'mcKo' || x.k === 'listen') SP.say(wordById(x.w)!.en);
+  else if (x.k === 'write') { if (x.audio) SP.say(x.s.en, false, tagOf(x)); document.getElementById('en-input')?.focus({ preventScroll: true }); }
   else if (x.k === 'build' && x.audio) SP.say(x.s.en, false, tagOf(x));
   else if (x.k === 'talk') playTalk(ctx, 0);
   else if (x.k === 'speak' && x.cue) SP.say(x.cue.en, false, talkVoice(s.unitId!, 'A'));
   else if (x.k === 'reply') { const l = TALKS[x.u].lines[x.at]; SP.say(l.en, false, talkVoice(x.u, l.who)); }
-  else if (x.k === 'type') document.getElementById('en-input')?.focus({ preventScroll: true });
+  else if (x.k === 'type' || x.k === 'fill') document.getElementById('en-input')?.focus({ preventScroll: true });
   document.querySelector('.en-body')?.scrollTo({ top: 0 });
 }
 
@@ -140,7 +141,8 @@ export function stop() {
 function answerText(x: E.Ex): string {
   if (x.k === 'mcKo') return wordById(x.w)!.ko;
   if (x.k === 'mcEn' || x.k === 'listen' || x.k === 'type') return wordById(x.w)!.en;
-  if (x.k === 'build' || x.k === 'cloze' || x.k === 'speak') return x.s.en;
+  if (x.k === 'fill') return wordById(x.w)!.ex;
+  if (x.k === 'build' || x.k === 'cloze' || x.k === 'speak' || x.k === 'write') return x.s.en;
   if (x.k === 'reply' || x.k === 'talkQ') return x.opts[x.ans];
   return '';
 }
@@ -148,6 +150,11 @@ function answerText(x: E.Ex): string {
 /** 왜 그게 답인지 한 줄 */
 function noteText(x: E.Ex, me: V.Session): string {
   if (x.k === 'mcKo' || x.k === 'mcEn' || x.k === 'listen' || x.k === 'type') { const w = wordById(x.w)!; return `${w.ex} (${w.exKo})`; }
+  if (x.k === 'fill') {
+    const w = wordById(x.w)!, want = E.gapAnswer(w);
+    return E.loose(me.typed) === E.loose(w.en) && E.loose(want) !== E.loose(w.en) ? `말은 맞았는데 문장에 맞게 꼴이 바뀌어요: ${w.en} → ${want}` : `${w.en}, ${w.ko}`;
+  }
+  if (x.k === 'write') return x.s.ko;
   if (x.k === 'build') {
     const i = E.firstDiff(me.built.map((j) => x.tiles[j]), x.s);
     const want = E.tokens(x.s.en);
@@ -177,11 +184,11 @@ function settle(ctx: Ctx, ok: boolean, typo = false) {
     if (!ok) { s.wordOk[id] = false; if (!s.wrong.includes(id)) s.wrong.push(id); }
     else if (s.wordOk[id] === undefined) s.wordOk[id] = true;
   }
-  if ((x.k === 'build' || x.k === 'cloze') && s.kind !== 'place') { if (!ok) s.sentOk[x.s.en] = false; else s.sentOk[x.s.en] ??= true; }
+  if ((x.k === 'build' || x.k === 'cloze' || x.k === 'write') && s.kind !== 'place') { if (!ok) s.sentOk[x.s.en] = false; else s.sentOk[x.s.en] ??= true; }
   if (!ok && !speaking && s.kind !== 'place') { s.queue.push(x); s.retry.push(true); }
   if (ctx.data().sfx) (ok ? SP.sfx.ok : SP.sfx.no)();
   ctx.vibrate(ok ? 12 : [30, 40, 30]);
-  if (ok && (x.k === 'mcEn' || x.k === 'build' || x.k === 'type' || x.k === 'cloze' || x.k === 'reply')) SP.say(answerText(x), false, x.k === 'reply' ? talkVoice(x.u, 'B') : tagOf(x));
+  if (ok && (x.k === 'mcEn' || x.k === 'build' || x.k === 'type' || x.k === 'fill' || x.k === 'write' || x.k === 'cloze' || x.k === 'reply')) SP.say(answerText(x), false, x.k === 'reply' ? talkVoice(x.u, 'B') : tagOf(x));
   ctx.render();
 }
 
@@ -191,6 +198,8 @@ function check(ctx: Ctx) {
   if (!V.ready(s, x)) return;
   if (x.k === 'mcKo' || x.k === 'mcEn' || x.k === 'listen' || x.k === 'cloze' || x.k === 'talkQ' || x.k === 'reply') settle(ctx, s.pick === x.ans);
   else if (x.k === 'build') settle(ctx, E.checkBuilt(s.built.map((i) => x.tiles[i]), x.s));
+  else if (x.k === 'write') { const r = E.checkSentence(s.typed, x.s); settle(ctx, r !== 'no', r === 'typo'); }
+  else if (x.k === 'fill') { const r = E.checkTyped(s.typed, [E.gapAnswer(wordById(x.w)!)]); settle(ctx, r !== 'no', r === 'typo'); }
   else if (x.k === 'type') {
     const w = wordById(x.w)!;
     const r = E.checkTyped(s.typed, [w.en, ...(w.alt || [])]);
@@ -207,7 +216,7 @@ function next(ctx: Ctx) {
   s.line = 0; s.playing = false; s.heardTo = 0; s.showKo = false;
   SP.hush();
   Object.assign(s, freshItem());
-  if (s.i >= s.queue.length) { complete(ctx); return; }
+  if (s.i >= s.queue.length || (s.kind === 'place' && E.placeOver(s.oks))) { complete(ctx); return; }
   ctx.render();
 }
 
@@ -239,7 +248,7 @@ function complete(ctx: Ctx) {
 function dropKind(ctx: Ctx, listen: boolean) {
   if (!s) return;
   if (listen) s.noListen = true; else s.noSpeak = true;
-  const bad = (x: E.Ex) => (listen ? x.k === 'listen' || (x.k === 'build' && x.audio) : x.k === 'speak');
+  const bad = (x: E.Ex) => (listen ? x.k === 'listen' || ((x.k === 'build' || x.k === 'write') && x.audio) : x.k === 'speak');
   // 역할극은 말하기 대신 문장 만들기로 이어 간다
   if (!listen && s.kind === 'role') s.queue = s.queue.map((x, j) => (j < s!.i ? x : E.roleToBuild(x)));
   const keep = s.queue.map((x, j) => ({ x, r: s!.retry[j] })).filter(({ x }, j) => j < s!.i || !bad(x));
@@ -390,6 +399,11 @@ export function onClick(t: HTMLElement, ctx: Ctx): void {
       return;
     }
     case 'goal': e.goal = Number(d.v); ctx.save(); return;
+    case 'level': {
+      e.level = Number(d.v) as E.Level;
+      ctx.save(e.level === 1 ? '보기에서 고르는 문제가 많이 나와요' : e.level === 2 ? '예문의 빈칸을 직접 채워요' : '받아쓰기와 문장 쓰기가 나와요');
+      return;
+    }
     case 'toggle': { const k = d.k as 'listen' | 'speak' | 'sfx'; e[k] = !e[k]; ctx.save(); return; }
     case 'quit': void quit(ctx); return;
     case 'finish': stop(); ctx.render(); window.scrollTo({ top: 0 }); return;

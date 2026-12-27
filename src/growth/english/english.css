@@ -240,7 +240,8 @@ body[data-theme="dark"] .en-lesson { --en-ok: #6ee79a; --en-no: #ff9c91; --en-ok
 .en-deck-b { display: block; height: 6px; border-radius: 3px; background: var(--c-surface2); overflow: hidden; margin-top: auto; }
 .en-deck-b i { display: block; height: 100%; background: var(--gr); border-radius: 3px; }
 
-.en-pane { grid-template-columns: repeat(3, 1fr); }
+.en-pane { grid-template-columns: repeat(4, 1fr); }
+.en-pane button { padding-left: 4px; padding-right: 4px; }
 /* 역할극 */
 .en-talks { display: grid; gap: 8px; margin-bottom: 14px; }
 .en-talk-row { font: inherit; text-align: left; color: var(--c-text); display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 16px; border-radius: 18px; background: var(--c-surface); border: 1px solid var(--c-line); }
@@ -277,3 +278,13 @@ body[data-theme="dark"] .en-lesson { --en-ok: #6ee79a; --en-no: #ff9c91; --en-ok
 .en-dots .on i { background: var(--gr); color: var(--c-surface); }
 .en-dots .hl-i { width: 16px; height: 16px; stroke-width: 3; }
 @media (prefers-reduced-motion: reduce) { .en-body.fresh > *, .en-opt.right, .en-fb, .en-pop { animation: none !important; } .en-conf { display: none; } }
+
+/* 난이도, 쓰기 문제 */
+.en-lv { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--c-line); }
+.en-lv > span { font-size: var(--fs-label); color: var(--c-text2); font-weight: 600; }
+.en-lv-b { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; flex: 1; max-width: 240px; padding: 4px; border-radius: 14px; background: var(--c-surface2); }
+.en-lv-b button { font: inherit; font-size: var(--fs-label); font-weight: 600; min-height: 40px; border: 0; border-radius: 10px; background: none; color: var(--c-text2); }
+.en-lv-b [aria-checked="true"] { background: var(--c-surface); color: var(--gr-text); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.en-mean { padding: 6px 14px; border-radius: 999px; background: var(--gr-soft); color: var(--gr-text); font-weight: 700; }
+.en-skel { margin: 0 0 12px; text-align: center; letter-spacing: .06em; line-height: 1.7; color: var(--c-text2); overflow-wrap: anywhere; }
+.en-cloze u { display: inline-block; }

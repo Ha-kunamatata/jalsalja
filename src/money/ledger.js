@@ -11,8 +11,9 @@ import { getLedgerDay, getLedgerMonth, getLedgerYear, getMonthCashflow, isSpend 
 import { fixedForDate, fixedCountForDate, ledgerFloorYm } from '../fixedSync';
 import { monthSpendLines, monthCategoryTotals } from '../monthSpend';
 import { _renderHeatmap } from './report';
-import { catIcon } from './icons';
+import { catIcon, icon } from './icons';
 import { buildMonthList, settledNote, monthAccounts } from './ledgerList';
+import { cardMonth, limitText, looseBatches, onCard } from '../cardLimit';
 
 export let currentLedgerYear = today().getFullYear();
 export let currentLedgerMonth = today().getMonth();
@@ -292,9 +293,68 @@ export function renderLedgerForecast() {
   }).join('');
 }
 
+// ── 카드별로 보기 ──────────────────────────────────────
+let _card = ''; // '' 전체, '-' 현금과 계좌, '?' 카드 미지정, 카드 id
+const _knownCards = () => new Set((state.cards || []).map((c) => c.id));
+/** 지금 가계부에서 골라 둔 카드 (날짜 시트와 새 기록이 따라간다) */
+export const ledgerCardPick = () => _card;
+export function setLedgerCard(id) { _card = id || ''; renderLedgerCalendar(); }
+export function cardPickName(pick) {
+  if (pick === '-') return '현금, 계좌';
+  if (pick === '?') return '카드 미지정';
+  return (state.cards || []).find((c) => c.id === pick)?.name || '전체';
+}
+
+function _renderCardBar(y, m) {
+  const bar = document.getElementById('ledger-cards');
+  const panel = document.getElementById('ledger-card-panel');
+  if (!bar || !panel) return;
+  const cards = state.cards || [];
+  const known = _knownCards();
+  const loose = looseBatches(state.ledgerData, cards);
+  const prefix = `${y}-${p2(m + 1)}-`;
+  let n = 0;
+  for (const [dk, items] of Object.entries(state.ledgerData || {})) if (dk.startsWith(prefix)) for (const it of items || []) if (onCard(it, '?', known)) n++;
+  const hasLoose = n > 0 || loose.length > 0;
+  if ((_card === '?' && !hasLoose) || (_card === '-' && !cards.length) || (_card && !'?-'.includes(_card) && !known.has(_card))) _card = '';
+  bar.hidden = !cards.length && !hasLoose;
+  const left = bar.scrollLeft;
+  const chip = (v, label, color) => `<button type="button" class="bs-qcat${_card === v ? ' on' : ''}" data-lcard="${escapeHtml(v)}" aria-pressed="${_card === v}">${color ? `<i class="lcard-dot" style="background:${escapeHtml(color)}"></i>` : ''}${escapeHtml(label)}</button>`;
+  bar.innerHTML = bar.hidden ? '' : chip('', '전체') + cards.map((c) => chip(c.id, c.name, c.color || 'var(--c-accent)')).join('')
+    + (cards.length ? chip('-', '현금, 계좌') : '') + (hasLoose ? chip('?', `카드 미지정${n ? ` ${n}` : ''}`) : '');
+  bar.scrollLeft = left;
+  bar.closest('.card')?.classList.toggle('lcard-on', !!_card);
+  panel.hidden = !_card;
+  panel.innerHTML = _card === '?' ? _loosePanel(loose, cards) : _card ? _cardPanel(cards.find((c) => c.id === _card), y, m) : '';
+}
+
+function _cardPanel(card, y, m) {
+  const r = cardMonth(_card, card?.limit || 0, state.cards || [], state.entries, state.ledgerData, y, m, today());
+  const cats = r.cats.length ? `<div class="lcard-cats">${r.cats.map(([c, v]) => `<span>${escapeHtml(c)} <b>${fmtShort(v)}</b></span>`).join('')}</div>` : '';
+  const pend = r.planned > 0 ? `<span>예정 ${fmtShort(r.planned)} 따로</span>` : '';
+  return `
+    <div class="lcard-top"><div><small>${card?.use ? escapeHtml(card.use) : `${m + 1}월에 쓴 돈`}</small><b>${fmtFull(r.spent)}</b></div>
+      ${card ? `<button type="button" class="lcard-edit" data-lcard-edit="${escapeHtml(card.id)}">${r.limit ? '한도 고치기' : '용도와 한도 정하기'}</button>` : ''}</div>
+    ${r.limit ? `<div class="lcard-lim ${r.state}"><div class="cp-bar"><i style="width:${Math.min(100, r.pct)}%"></i></div>
+      <div class="lcard-lim-t"><span>한도 ${fmtShort(r.limit)}</span><b>${r.pct}%</b></div><p>${limitText(r, fmtShort)}</p></div>` : ''}
+    <div class="lcard-meta"><span>${r.count}건</span>${pend}</div>${cats}`;
+}
+
+function _loosePanel(loose, cards) {
+  const day = (dk) => `${+dk.slice(5, 7)}월 ${+dk.slice(8, 10)}일`;
+  if (!loose.length) return '<p class="lcard-note">어느 카드인지 모르는 기록이에요. 기록을 눌러 결제 수단에서 카드를 골라 주세요.</p>';
+  return `<p class="lcard-note">불러온 카드 명세서가 어느 카드인지 알려 주세요. 고르면 그때 불러온 기록에 한 번에 붙어요. 잔고는 바뀌지 않아요.</p>${loose.slice(0, 6).map((b) => `
+    <div class="lcard-batch"><b>${day(b.from)}${b.to !== b.from ? `부터 ${day(b.to)}` : ''}까지</b><small>${b.count}건, ${fmtShort(b.total)}${b.at ? `, ${b.at.getMonth() + 1}월 ${b.at.getDate()}일에 불러옴` : ''}</small>
+      <div class="lcard-batch-c">${cards.map((c) => `<button type="button" class="bs-qcat" data-lcard-attach="${escapeHtml(c.id)}" data-imp="${escapeHtml(b.imp)}"><i class="lcard-dot" style="background:${escapeHtml(c.color || 'var(--c-accent)')}"></i>${escapeHtml(c.name)}</button>`).join('')}
+        <button type="button" class="bs-qcat bs-qcat-all" data-lcard-new>${icon('plus', 14)}새 카드</button></div></div>`).join('')}`;
+}
+
 function renderLedgerCalendar() {
   const y = currentLedgerYear;
   const m = currentLedgerMonth;
+  _renderCardBar(y, m);
+  // 카드를 골랐으면 달력 칸도 그 카드 기록만
+  const only = _card ? new Map(buildMonthList(state.entries || [], state.ledgerData || {}, y, m, { card: _card, cards: _knownCards() }).groups.map((g) => [g.dk, g])) : null;
 
   const firstDay  = new Date(y, m, 1);
   const lastDay   = new Date(y, m + 1, 0);
@@ -340,7 +400,7 @@ function renderLedgerCalendar() {
 
   // 달력 그리드 (진하기도 고정 지출을 합친 금액 기준)
   const dayTotal = (d) => (dayMap[d] || 0) + (fixedDay[d]?.fe || 0);
-  const maxDay = Math.max(...Object.keys({ ...dayMap, ...fixedDay }).map(dayTotal), 1);
+  const maxDay = only ? Math.max(...[...only.values()].map((g) => g.expense), 1) : Math.max(...Object.keys({ ...dayMap, ...fixedDay }).map(dayTotal), 1);
   let html = '';
   for (let i = 0; i < startWd; i++) {
     html += '<div class="ledger-day empty"></div>';
@@ -353,9 +413,12 @@ function renderLedgerCalendar() {
     const isSelected = dk === _selectedLedgerDate;
     const numClass   = 'ledger-day-num' + (dow === 0 ? ' sun' : dow === 6 ? ' sat' : '');
 
-    const { expense: ledExp, income: ledInc } = getLedgerDay(dk);
-    const dayExp = ledExp + (fixedDay[day]?.fe || 0);
-    const dayInc = ledInc + (fixedDay[day]?.fi || 0);
+    const og = only?.get(dk);
+    const fx = og ? og.rows.filter((r) => r.kind === 'F' && !r.settled) : [];
+    const fSum = (t) => fx.filter((r) => r.type === t).reduce((s, r) => s + r.amount, 0);
+    const { expense: ledExp, income: ledInc } = !only ? getLedgerDay(dk) : { expense: (og?.expense || 0) - fSum('expense'), income: (og?.income || 0) - fSum('income') };
+    const dayExp = only ? og?.expense || 0 : ledExp + (fixedDay[day]?.fe || 0);
+    const dayInc = only ? og?.income || 0 : ledInc + (fixedDay[day]?.fi || 0);
     // 오늘 뒤의 고정 항목은 아직 나간 돈이 아니라 예정이다: 히트맵에서 빼고 흐리게
     const future = dk > dateKey(today());
     const planned = future && !ledExp && !ledInc && (dayExp > 0 || dayInc > 0);
@@ -363,7 +426,7 @@ function renderLedgerCalendar() {
     const heatPct = maxDay > 0 && !future ? dayExp / maxDay : future && maxDay > 0 ? ledExp / maxDay : 0;
     const heatLevel = heatPct > 0.8 ? 4 : heatPct > 0.5 ? 3 : heatPct > 0.25 ? 2 : heatPct > 0 ? 1 : 0;
 
-    const itemCount = (state.ledgerData?.[dk] || []).length + fixedForDate(state.entries || [], dk, floorYm).length;
+    const itemCount = only ? og?.rows.length || 0 : (state.ledgerData?.[dk] || []).length + fixedForDate(state.entries || [], dk, floorYm).length;
     html += `
       <div class="ledger-day ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''} ${heatLevel > 0 ? 'heat-' + heatLevel : ''}${planned ? ' planned' : ''}" data-dk="${dk}">
         <div class="ledger-day-top">
@@ -441,8 +504,8 @@ export function renderLedgerList() {
     const chip = (v, label) => `<button type="button" class="bs-qcat${_listAcct === v ? ' on' : ''}" data-lacct="${escapeHtml(v)}" aria-pressed="${_listAcct === v}">${escapeHtml(label)}</button>`;
     acctBar.innerHTML = accts.length ? chip('', '모든 통장') + chip('ledger', acctLabel('')) + accts.map((a) => chip(a, acctLabel(a))).join('') : '';
   }
-  const res = buildMonthList(state.entries || [], state.ledgerData || {}, y, m, { q: _listQ, filter: _listFilter, acct: _listAcct });
-  const searching = !!_listQ.trim() || _listFilter !== 'all' || !!_listAcct;
+  const res = buildMonthList(state.entries || [], state.ledgerData || {}, y, m, { q: _listQ, filter: _listFilter, acct: _listAcct, card: _card, cards: _knownCards() });
+  const searching = !!_listQ.trim() || _listFilter !== 'all' || !!_listAcct || !!_card;
   if (!res.groups.length) {
     body.innerHTML = `<div class="ledger-list-empty">${searching ? '찾는 기록이 없어요' : `${m + 1}월 기록이 아직 없어요`}</div>`;
     return;
@@ -461,7 +524,7 @@ export function renderLedgerList() {
     const rows = g.rows.map((r) => {
       const sign = r.type === 'expense' ? '\u2212' : '+';
       const meta = r.kind === 'F'
-        ? (r.settled ? escapeHtml(settledNote(r.settled, r.type)) : `${future ? '예정' : '고정'}, ${escapeHtml(r.category)}`)
+        ? (r.settled ? escapeHtml(settledNote(r.settled, r.type)) : `${future ? '예정' : '고정'}, ${escapeHtml(r.category)}${r.cardId && cardMap[r.cardId] ? `, ${escapeHtml(cardMap[r.cardId])}` : ''}`)
         : escapeHtml(r.category) + (r.cardId && cardMap[r.cardId] ? `, ${escapeHtml(cardMap[r.cardId])}` : '') + (r.acct ? `<span class="acct-tag">${escapeHtml(acctLabel(r.acct))}</span>` : '');
       const attrs = r.kind === 'F' ? `data-fixed-id="${escapeHtml(r.id)}"` : `data-id="${escapeHtml(r.id)}" data-dk="${g.dk}"`;
       return `<div class="bs-tx-card${r.kind === 'F' ? ' bs-tx-fixed' : ''}${r.settled ? ' bs-tx-settled' : ''}${future && r.kind === 'F' && !r.settled ? ' bs-tx-upcoming' : ''}" ${attrs} role="button" tabindex="0" aria-label="${escapeHtml(r.name)} ${fmtFull(r.amount)} 고치기">
@@ -727,13 +790,14 @@ function _renderMonthlyStats() {
       const cards = state.cards || [];
       if (!cards.length) return '';
       const cardTotals = {}; // cardId → { total, count }
-      let cashTotal = 0, cashCount = 0;
+      let cashTotal = 0, cashCount = 0, looseTotal = 0, looseCount = 0;
       for (const [dk, items] of Object.entries(state.ledgerData || {})) {
         if (!dk.startsWith(pfx)) continue;
         for (const item of items) {
           // 쓴 돈만 (이체, 카드대금, 저축은 빼고)
           if (!isSpend(item)) continue;
-          if (item.cardId) {
+          if (onCard(item, '?', _knownCards())) { looseTotal += item.amount; looseCount++; }
+          else if (item.cardId) {
             if (!cardTotals[item.cardId]) cardTotals[item.cardId] = { total: 0, count: 0 };
             cardTotals[item.cardId].total += item.amount;
             cardTotals[item.cardId].count++;
@@ -743,7 +807,7 @@ function _renderMonthlyStats() {
           }
         }
       }
-      const hasAny = Object.keys(cardTotals).length > 0 || cashTotal > 0;
+      const hasAny = Object.keys(cardTotals).length > 0 || cashTotal > 0 || looseTotal > 0;
       if (!hasAny) return '';
       const rows = cards
         .filter(c => cardTotals[c.id])
@@ -757,15 +821,15 @@ function _renderMonthlyStats() {
             <span class="lstat-cat-amt">${count}건, ${fmtShort(total)}</span>
           </div>`;
         }).join('');
-      const cashRow = cashTotal > 0 ? `<div class="lstat-cat-row">
+      const etcRow = (name, total, count) => total > 0 ? `<div class="lstat-cat-row">
         <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--k5t);flex-shrink:0"></span>
-        <span class="lstat-cat-name" style="margin-left:4px">현금/기타</span>
-        <div class="lstat-cat-bar"><div style="width:${ledExp > 0 ? Math.round((cashTotal / ledExp) * 100) : 0}%;background:var(--k5t);height:100%;border-radius:4px;opacity:.6"></div></div>
-        <span class="lstat-cat-amt">${cashCount}건, ${fmtShort(cashTotal)}</span>
+        <span class="lstat-cat-name" style="margin-left:4px">${name}</span>
+        <div class="lstat-cat-bar"><div style="width:${ledExp > 0 ? Math.round((total / ledExp) * 100) : 0}%;background:var(--k5t);height:100%;border-radius:4px;opacity:.6"></div></div>
+        <span class="lstat-cat-amt">${count}건, ${fmtShort(total)}</span>
       </div>` : '';
       return `<div class="card" style="margin-bottom:12px">
         <div class="card-title">카드별 지출</div>
-        <div style="display:flex;flex-direction:column;gap:8px">${rows}${cashRow}</div>
+        <div style="display:flex;flex-direction:column;gap:8px">${rows}${etcRow('현금, 계좌', cashTotal, cashCount)}${etcRow('카드 미지정', looseTotal, looseCount)}</div>
       </div>`;
     })()}
   `;

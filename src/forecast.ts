@@ -74,7 +74,7 @@ export function buildForecast(
   const ledgerCard = new Map<string, number>();
   for (const [dk, items] of Object.entries(state.ledgerData || {})) {
     for (const it of items || []) {
-      if (it.type !== 'expense' || !it.cardId) continue;
+      if (it.type !== 'expense' || !it.cardId || it.acct) continue;
       const k = `${dk.slice(0, 4)}${dk.slice(5, 7)}|${it.cardId}`;
       ledgerCard.set(k, (ledgerCard.get(k) || 0) + (Number(it.amount) || 0));
     }

@@ -4,10 +4,11 @@ import * as E from './engine';
 import { UNITS, deckById, unitById, wordById, type Unit } from './content';
 import { TALKS, TIPS } from './content2';
 import { talkVoice } from './audio';
-import { DECKS, type Deck } from './decks';
+import { DECKS } from './decks';
+import type { Deck } from './parse';
 import { gloss } from './gloss';
 
-export type Pane = 'path' | 'decks' | 'talks';
+export type Pane = 'path' | 'decks' | 'phrasal' | 'talks';
 
 const EXTRA: Record<string, string> = {
   speaker: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 010 6M18 6.5a8 8 0 010 11"/>',
@@ -139,10 +140,17 @@ function talkList(e: E.EngData) {
     }).join('')}</div>`;
 }
 
-const LEVEL = { A1: '기초', A2: '초급', B1: '중급 첫걸음' };
+const isPhrasal = (d: Deck) => d.id.startsWith('pv');
+function phrasalList(e: E.EngData) {
+  const ds = DECKS.filter(isPhrasal);
+  return `<p class="hl-hint en-deck-hint">put off, figure out처럼 쉬운 동사에 짧은 말이 붙어 뜻이 바뀌는 게 구동사예요. 일상에서 자주 쓰는 ${ds.length * 20}개를 예문의 빈칸을 채우며 익혀요.</p>
+    <div class="en-decks">${ds.map((d) => deckCard(e, d)).join('')}</div>`;
+}
+
+const LEVEL = { A1: '기초', A2: '초급', B1: '중급 첫걸음', B2: '중급' };
 function deckList(e: E.EngData) {
-  return `<p class="hl-hint en-deck-hint">좋아하는 주제부터 골라요. 한 번에 다섯 개씩 배우고, 배운 단어는 복습에 섞여 나와요.</p>${(['A1', 'A2', 'B1'] as const).map((l) =>
-    `<h3 class="en-deck-h">${LEVEL[l]} (${l})</h3><div class="en-decks">${DECKS.filter((d) => d.level === l).map((d) => deckCard(e, d)).join('')}</div>`).join('')}`;
+  return `<p class="hl-hint en-deck-hint">좋아하는 주제부터 골라요. 한 번에 다섯 개씩 배우고, 배운 단어는 복습에 섞여 나와요.</p>${(['A1', 'A2', 'B1', 'B2'] as const).map((l) =>
+    `<h3 class="en-deck-h">${LEVEL[l]} (${l})</h3><div class="en-decks">${DECKS.filter((d) => d.level === l && !isPhrasal(d)).map((d) => deckCard(e, d)).join('')}</div>`).join('')}`;
 }
 
 function weekStrip(e: E.EngData, today: string) {
@@ -183,13 +191,15 @@ export function viewHome(e: E.EngData, today: string, tts: boolean, stt: boolean
       ${cur ? `<button class="hl-btn primary block en-go" data-eact="start" data-unit="${cur.unitId}" data-n="${cur.n}">${icon('play')}${esc(curU!.title)}, ${E.LESSON_NAMES[cur.n]} 시작</button>${start && !e.from ? `<button class="hl-btn ghost block" data-eact="place">${icon('target')}영어를 좀 한다면, 실력 확인하고 시작</button>` : ''}`
       : `<p class="en-alldone">${icon('trophy')}모든 레슨을 끝냈어요. 복습으로 기억을 지켜요.</p>`}
       ${learned ? `<button class="hl-btn ${due || miss ? 'tonal' : 'ghost'} block" data-eact="practice">${icon('sparkle')}${due ? `복습, 단어 ${due}개` : miss ? '복습' : '약한 단어 복습'}${miss ? `${due ? '와' : ','} 틀린 문장 ${miss}개` : ''}</button>` : ''}
+      <div class="en-lv"><span>난이도</span><div class="en-lv-b" role="radiogroup" aria-label="난이도">${(['쉽게', '보통', '어렵게'] as const).map((t, i) => `<button role="radio" aria-checked="${e.level === i + 1}" data-eact="level" data-v="${i + 1}">${t}</button>`).join('')}</div></div>
     </section>
     <div class="en-pane" role="tablist" aria-label="무엇으로 공부할까요">
       <button role="tab" aria-selected="${pane === 'path'}" data-eact="pane" data-v="path">레슨</button>
       <button role="tab" aria-selected="${pane === 'decks'}" data-eact="pane" data-v="decks">단어장</button>
+      <button role="tab" aria-selected="${pane === 'phrasal'}" data-eact="pane" data-v="phrasal">구동사</button>
       <button role="tab" aria-selected="${pane === 'talks'}" data-eact="pane" data-v="talks">역할극</button>
     </div>
-    ${pane === 'decks' ? deckList(e) : pane === 'talks' ? talkList(e) : unitList(e, cur)}
+    ${pane === 'decks' ? deckList(e) : pane === 'phrasal' ? phrasalList(e) : pane === 'talks' ? talkList(e) : unitList(e, cur)}
     ${words.length ? `
     <details class="hl-card en-words" data-k="en-words"><summary><h2>${icon('book')}내 단어장</h2><span class="hl-muted">${words.length}개</span></summary>
       <ul>${words.slice(0, 200).map(({ id, w, r }) => `<li><button class="en-say" data-eact="say" data-text="${esc(r.en)}" aria-label="${esc(r.en)} 듣기">${icon('speaker')}</button><span class="en-w-t"><b>${esc(r.en)}</b><small>${esc(r.ko)}</small></span><span class="en-str s${E.strength(w)}" aria-label="기억 세기 ${E.strength(w)}단계"><i></i><i></i><i></i><i></i></span></li>`).join('')}</ul>
@@ -200,7 +210,7 @@ export function viewHome(e: E.EngData, today: string, tts: boolean, stt: boolean
       <p class="hl-hint">레슨 하나가 10 XP, 한 문제도 안 틀리면 15 XP예요.</p>
       ${toggle('listen', '듣기 문제', e.listen, tts ? '' : '이 기기에서는 영어 소리를 낼 수 없어요')}
       ${toggle('speak', '말하기 문제', e.speak, stt ? '' : '이 기기에서는 음성 인식을 쓸 수 없어요')}
-      ${start ? '' : `<div class="en-set-row"><span>실력 확인<small>16문제를 풀고 맞는 단원부터 시작해요</small></span><button class="hl-btn tonal sm" data-eact="place">풀어 보기</button></div>`}
+      ${start ? '' : `<div class="en-set-row"><span>실력 확인<small>갈수록 어려워져요. 막히는 곳에서 끝나요</small></span><button class="hl-btn tonal sm" data-eact="place">풀어 보기</button></div>`}
       ${toggle('sfx', '효과음', e.sfx, '')}
     </details>`;
 }
@@ -249,7 +259,7 @@ function body(s: Session, x: E.Ex): { q: string; html: string } {
         <div class="en-learn">
           <div class="en-learn-w"><b lang="en">${esc(w.en)}</b><span>${esc(w.ko)}</span></div>
           <div class="en-plays">${speakBtn(w.en, true)}</div>
-          <button class="en-ex" data-eact="say" data-text="${esc(w.ex)}"><span lang="en">${icon('speaker')}${highlight(w.ex, w.en)}</span><small>${esc(w.exKo)}</small></button>
+          <button class="en-ex" data-eact="say" data-text="${esc(w.ex)}"><span lang="en">${icon('speaker')}${gapped(w, (t) => `<mark>${esc(t)}</mark>`)}</span><small>${esc(w.exKo)}</small></button>
         </div>` };
     }
     case 'mcKo': {
@@ -277,8 +287,21 @@ function body(s: Session, x: E.Ex): { q: string; html: string } {
     case 'type': {
       const w = wordById(x.w)!;
       return { q: '영어로 써 봐요', html: `
-        <div class="en-prompt"><b class="en-big">${esc(w.ko)}</b><small lang="en">${esc(w.ex.replace(new RegExp(escRe(w.en), 'i'), '____'))}</small></div>
+        <div class="en-prompt"><b class="en-big">${esc(w.ko)}</b><small lang="en">${gapped(w, () => '____')}</small></div>
         <input class="en-input ${s.result ? (s.result.ok ? 'right' : 'wrong') : ''}" id="en-input" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" maxlength="40" value="${esc(s.typed)}" placeholder="영어로 입력" aria-label="영어로 쓰기: ${esc(w.ko)}" ${s.result ? 'disabled' : ''}>` };
+    }
+    case 'fill': {
+      const w = wordById(x.w)!, want = E.gapAnswer(w);
+      const cls = s.result ? (s.result.ok ? 'right' : 'wrong') : '';
+      return { q: '빈칸에 들어갈 말을 써요', html: `
+        <div class="en-prompt"><p class="en-cloze" lang="en">${gapped(w, (t) => (s.result ? `<u class="${cls}">${esc(t)}</u>` : `<u style="min-width:${Math.max(2, t.length * 0.55)}em">&nbsp;</u>`))}</p><small>${esc(w.exKo)}</small><span class="en-mean">${esc(w.ko)}</span></div>
+        ${field(s, `빈칸 쓰기: ${w.ko}`, 40)}${s.result ? '' : hint(s, want)}` };
+    }
+    case 'write': {
+      return { q: x.audio ? '듣고 받아써요' : '영어 문장으로 써요', html: `
+        <div class="en-prompt">${x.audio ? `<div class="en-plays">${speakBtn(x.s.en, true)}</div>${s.result || s.showKo ? `<small>${esc(x.s.ko)}</small>` : ''}` : `<b class="en-sent">${esc(x.s.ko)}</b>`}</div>
+        ${x.audio || s.result ? '' : `<p class="en-skel" lang="en">${esc(E.initials(x.s.en))}</p>`}
+        ${field(s, x.audio ? '받아쓰기' : `영어로 쓰기: ${x.s.ko}`, 160)}${s.result || !x.audio ? '' : hint(s, x.s.en)}${x.audio && !s.result ? skipLink('listen') : ''}` };
     }
     case 'build': {
       const slot = s.built.map((ti) => `<button class="en-tile" data-eact="unpick" data-ti="${ti}" lang="en" ${s.result ? 'disabled' : ''}>${esc(x.tiles[ti])}</button>`).join('');
@@ -328,10 +351,13 @@ function bubble(l: { who: 'A' | 'B'; en: string; ko: string }, j: number, on: bo
   return `<button class="en-bub ${l.who === 'B' ? 'me' : ''} ${on ? 'on' : ''}" ${tag ? `data-eact="say" data-text="${esc(l.en)}" data-tag="${tag}"` : `data-eact="talk-line" data-j="${j}"`}><b lang="en">${tappable(l.en)}</b>${ko ? `<small>${esc(l.ko)}</small>` : ''}</button>`;
 }
 const skipLink = (k: 'listen' | 'speak') => `<button class="hl-link en-skip" data-eact="skip-${k}">${k === 'listen' ? '지금은 들을 수 없어요' : '지금은 말할 수 없어요'}</button>`;
-const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-function highlight(ex: string, w: string) {
-  return esc(ex).replace(new RegExp(`(${escRe(esc(w))})`, 'i'), '<mark>$1</mark>');
+/** 예문에서 배우는 말이 있는 자리만 바꿔 그린다 */
+function gapped(w: { en: string; ex: string; gap?: string[] }, f: (t: string) => string) {
+  const p = E.gapParts(w);
+  return p ? p.map((x) => (x.gap ? f(x.t) : esc(x.t))).join('') : esc(w.ex);
 }
+const field = (s: Session, label: string, max: number) => `<input class="en-input ${s.result ? (s.result.ok ? 'right' : 'wrong') : ''}" id="en-input" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" maxlength="${max}" value="${esc(s.typed)}" placeholder="영어로 입력" aria-label="${esc(label)}" ${s.result ? 'disabled' : ''}>`;
+const hint = (s: Session, want: string) => (s.showKo ? `<p class="en-skel" lang="en">${esc(E.initials(want))}</p>` : '<button class="hl-link en-skip" data-eact="talk-ko">첫 글자 힌트 보기</button>');
 
 /** 뜻을 아는 낱말은 눌러 볼 수 있게 */
 function tappable(en: string) {
@@ -363,7 +389,7 @@ export function ready(s: Session, x: E.Ex): boolean {
   if (!E.graded(x)) return true;
   if (x.k === 'mcKo' || x.k === 'mcEn' || x.k === 'listen' || x.k === 'cloze' || x.k === 'talkQ' || x.k === 'reply') return s.pick != null;
   if (x.k === 'build') return s.built.length > 0;
-  if (x.k === 'type') return !!s.typed.trim();
+  if (x.k === 'type' || x.k === 'fill' || x.k === 'write') return !!s.typed.trim();
   return false;
 }
 

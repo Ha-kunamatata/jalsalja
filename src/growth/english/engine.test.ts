@@ -48,7 +48,10 @@ describe('word decks', () => {
     for (const d of DECKS) {
       expect(d.words.length).toBe(20);
       expect(new Set(d.words.map((w) => w.ko)).size).toBe(20);
-      for (const w of d.words) expect(` ${E.loose(w.ex)} `).toContain(` ${E.loose(w.en)} `);
+      for (const w of d.words) {
+        if (!w.gap) expect(` ${E.loose(w.ex)} `).toContain(` ${E.loose(w.en)} `);
+        expect(E.gapParts(w)?.map((p) => p.t).join('')).toBe(w.ex);
+      }
     }
   });
   it('teaches five at a time, then reviews', () => {
@@ -101,10 +104,45 @@ describe('role play, missed sentences, gloss', () => {
   });
 });
 
+describe('difficulty', () => {
+  const at = (lv: 1 | 2 | 3) => ({ listen: true, speak: true, lv });
+  const picks = (ex: E.Ex[]) => ex.filter((x) => 'opts' in x || x.k === 'pairs').length;
+  it('asks for more writing as it gets harder', () => {
+    for (const [u, n] of [['regret', 0], ['regret', 2], ['regret', 4]] as const) {
+      const [a, b, c] = ([1, 2, 3] as const).map((l) => E.buildLesson(u, n, at(l), E.seeded(5)));
+      expect(picks(c)).toBe(0);
+      expect(picks(b)).toBeLessThan(picks(a));
+      for (const ex of [b, c]) expect(new Set(ex.flatMap(E.wordsOf)).size).toBeGreaterThan(2);
+    }
+    const e = E.emptyEng();
+    expect(E.buildDeck(e, 'pvwork', at(2), E.seeded(1))[0]).toEqual({ k: 'tip', u: 'pvwork' });
+    expect(E.buildDeck(e, 'pvwork', { listen: false, speak: false, lv: 3 }, E.seeded(1)).some((x) => x.k === 'speak' || ('audio' in x && x.audio))).toBe(false);
+    expect(E.normalizeEng({ level: 9 }).level).toBe(2);
+    expect(E.normalizeEng({ level: 3 }).level).toBe(3);
+  });
+  it('fills split and changed phrasal verbs', () => {
+    const w = allWords().find((x) => x.en === 'point out')!;
+    expect(E.gapAnswer(w)).toBe('pointing out');
+    expect(E.initials('turned off')).toBe('t_____ o__');
+    expect(E.checkTyped('get in', ['get on'])).toBe('no');
+    expect(E.checkTyped('figuer out', ['figure out'])).toBe('no');
+    expect(E.checkTyped('figue out', ['figure out'])).toBe('typo');
+  });
+  it('checks a whole sentence', () => {
+    const s = { en: 'I should have listened to you at three.', ko: '' };
+    expect(E.checkSentence("i should've listened to you", s)).toBe('no');
+    expect(E.checkSentence('I should have listened to you at 3', s)).toBe('ok');
+    expect(E.checkSentence('I should have lisened to you at three', s)).toBe('typo');
+    expect(E.checkSentence('I should have listen to you at three', s)).toBe('no');
+    expect(E.checkSentence("It wasn't me", { en: 'It was not me.', ko: '' })).toBe('ok');
+  });
+});
+
 describe('placement', () => {
   it('asks two questions per group and finds the start', () => {
     const q = E.buildPlacement(E.seeded(4));
-    expect(q.length).toBe(16);
+    expect(q.length).toBe(20);
+    expect([[true], [true, true], [true, true, true, false]].map(E.placeOver)).toEqual([false, false, true]);
     expect(E.placeAt([false, true])).toBe(0);
     expect(E.placeAt([true, true, true, true, true, false])).toBe(6);
     expect(E.placeAt(q.map(() => true))).toBe(UNITS.length - 1);

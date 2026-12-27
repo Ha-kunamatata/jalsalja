@@ -127,6 +127,8 @@ import {
   deleteEntry,
   updateCardData,
   openLedgerDaySheet,
+  attachStatement,
+  showAllCardsInDay,
   stepLedgerDay,
   closeLedgerDaySheet,
   openLedgerItemForm,
@@ -1354,6 +1356,16 @@ document.getElementById('ledger-list-accts')?.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest('[data-lacct]') as HTMLElement | null;
   if (b) void import('./money/ledger').then((m) => m.setLedgerListAcct(b.dataset.lacct || ''));
 });
+document.getElementById('ledger-cards')?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('[data-lcard]') as HTMLElement | null;
+  if (b) void import('./money/ledger').then((m) => m.setLedgerCard(b.dataset.lcard || ''));
+});
+document.getElementById('ledger-card-panel')?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('button') as HTMLElement | null;
+  if (b?.dataset.lcardEdit) openCardForm(b.dataset.lcardEdit);
+  else if (b?.dataset.lcardAttach) attachStatement(b.dataset.imp || '', b.dataset.lcardAttach);
+  else if (b && 'lcardNew' in b.dataset) openCardForm(null);
+});
 document.getElementById('ledger-list-body')?.addEventListener('click', (e) => {
   const row = (e.target as HTMLElement).closest('.bs-tx-card') as HTMLElement | null;
   if (!row) return;
@@ -1414,6 +1426,7 @@ document.getElementById('btn-ledger-add-item')?.addEventListener('click', () =>
 document.getElementById('ledger-day-items-list')?.addEventListener('click', (e) => {
   const delBtn  = e.target.closest('.lday-del-btn');
   if (delBtn?.dataset.id) { deleteLedgerCurrentDayItem(delBtn.dataset.id); return; }
+  if (e.target.closest('[data-lcard-all]')) { showAllCardsInDay(); return; }
   // 줄 전체를 누르면 고치기
   const fx = e.target.closest('[data-fixed-id]');
   if (fx) {

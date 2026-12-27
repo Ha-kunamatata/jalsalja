@@ -1,6 +1,6 @@
 /**
  * 공간별로 미리 적어 두는 알림 (앱을 안 열어도 서비스 워커가 보낸다, notifySchedule.ts).
- *  - 자금: 예적금 만기 7일 전과 전날, 카드 실적 마감 3일 전인데 아직 못 채웠을 때
+ *  - 자금: 예적금 만기 7일 전과 전날, 카드 실적 마감 3일 전인데 아직 못 채웠을 때, 카드 한도의 80%를 넘었을 때
  *  - 건강: 병원 다음 방문일 전날, 오늘 영양제를 덜 챙겼으면 밤 9시
  *  - 공부: 시험 7일 전과 전날, 복습 카드가 20장 넘게 밀렸으면 저녁 8시
  * 계산은 여기서만 하고 (테스트), 저장과 권한은 spaceNotesView.ts 가 맡는다.
@@ -11,6 +11,7 @@ import type { HealthData } from './health/model';
 import type { GrowthData } from './growth/model';
 import { assetSavings } from './savings';
 import { cardPerf } from './cardPerf';
+import { cardLimitNow, limitText } from './cardLimit';
 import { suppFor } from './health/wellness';
 import { dueCards, isNew } from './growth/cards';
 import { josa } from './utils';
@@ -42,6 +43,18 @@ export function moneyNotes(
   const now = at(today);
   const last = key(new Date(now.getFullYear(), now.getMonth() + 1, 0));
   const send = addDay(last, -3);
+  // 내가 정한 카드 한도의 80%를 넘었거나 다 쓰면 다음 날 아침에 한 번씩
+  for (const c of src.cards || []) {
+    const m = cardLimitNow(c, src.cards, src.entries, src.ledger, now);
+    if (!m || m.state === 'ok' || m.state === 'none') continue;
+    const next = addDay(today, 1);
+    if (next > last) continue;
+    out.push({
+      key: `lim_${m.state}_${c.id}_${last.slice(0, 7)}`, at: next, until: last, time: '09:00',
+      title: m.state === 'over' ? '카드 한도를 넘었어요' : '카드 한도가 얼마 안 남았어요',
+      body: `${c.name}, 이번 달 ${fmt(m.spent)} 썼어요. ${m.state === 'over' ? limitText(m, fmt) : `한도까지 ${fmt(m.left)} 남았어요`}`, url: '/?action=cards',
+    });
+  }
   if (send >= today) {
     for (const c of src.cards || []) {
       const p = cardPerf(c, src.entries, src.ledger, now);

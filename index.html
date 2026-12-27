@@ -418,6 +418,9 @@
           <button type="button" class="bs-seg-btn" data-lmode="list" aria-pressed="false" aria-label="내역으로 보기" title="내역"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
         </div>
       </div>
+      <!-- 카드별로 보기 (카드가 있을 때만, money/ledger.js _renderCardBar) -->
+      <div class="ledger-cards" id="ledger-cards" role="group" aria-label="카드별로 보기" hidden></div>
+      <div class="ledger-card-panel" id="ledger-card-panel" hidden></div>
       <div class="ledger-cal-summary">
         <div class="ledger-cal-sum-item"><span class="ledger-cal-sum-lbl">지출</span><span class="ledger-cal-sum-val red" id="ledger-total-spend">-</span></div>
         <div class="ledger-cal-sum-item"><span class="ledger-cal-sum-lbl">수입</span><span class="ledger-cal-sum-val green" id="ledger-total-income">-</span></div>
@@ -1505,7 +1508,7 @@
 
 <!-- 카드 추가/수정 폼 -->
 <div class="sheet-overlay" id="card-form-overlay">
-  <div class="sheet-panel" style="max-height:60vh">
+  <div class="sheet-panel" style="max-height:88vh">
     <div class="sheet-drag-handle"></div>
     <div class="sheet-title" id="card-form-title">카드 추가</div>
     <div style="display:flex;flex-direction:column;gap:12px;margin-top:4px">
@@ -1534,6 +1537,8 @@
       </div>
       <div id="cf-payday-wrap"><div class="form-label">결제일 (매월 며칠)</div><input class="form-input" id="cf-payday" type="number" placeholder="1" min="1" max="31" inputmode="numeric"></div>
       <p class="form-hint" id="cf-type-hint"></p>
+      <div><div class="form-label">용도 (이 카드로 무엇을 사나요)</div><input class="form-input" id="cf-use" type="text" placeholder="예: 생활비, 주유" maxlength="20" autocomplete="off"></div>
+      <div><div class="form-label">한 달 한도 (이 카드로 쓸 돈, 없으면 비워 두세요)</div><input class="form-input" id="cf-limit" type="text" placeholder="예: 500000" inputmode="numeric" autocomplete="off"><p class="form-hint">매달 1일부터 말일까지 쓴 돈과 견줘요. 80%를 넘으면 알려 드려요.</p></div>
       <div><div class="form-label">실적 조건 (한 달에 써야 하는 돈, 없으면 비워 두세요)</div><input class="form-input" id="cf-perf" type="text" placeholder="예: 300000" inputmode="numeric" autocomplete="off"></div>
     </div>
     <div class="form-actions" style="margin-top:16px">
