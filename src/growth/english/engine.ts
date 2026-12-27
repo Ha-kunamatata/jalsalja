@@ -2,7 +2,7 @@
 import * as D from '../../health/date';
 import { UNITS, allWords, deckById, unitById, wordById, wordId, type Sentence, type Unit, type WordRef } from './content';
 import { TALKS, TIPS } from './content2';
-import type { Deck } from './decks';
+import type { Deck } from './parse';
 
 // ---------- 저장 모양 ----------
 export interface EngWord {
@@ -35,11 +35,14 @@ export interface EngData {
   sec: Record<string, number>;
   /** 하루 목표 경험치 */
   goal: number;
+  /** 난이도: 1 쉽게(고르기 위주), 2 보통(빈칸 직접 쓰기), 3 어렵게(받아쓰기, 문장 쓰기) */
+  level: Level;
   listen: boolean;
   speak: boolean;
   sfx: boolean;
 }
 
+export type Level = 1 | 2 | 3;
 export const GOALS = [10, 20, 30, 50];
 export const LESSONS_PER_UNIT = 5;
 export const LESSON_XP = 10;
@@ -50,7 +53,7 @@ const DAY_KEEP = 400;
 const MISS_MAX = 60;
 
 export function emptyEng(): EngData {
-  return { done: {}, open: [], from: '', words: {}, miss: [], xp: {}, sec: {}, goal: 20, listen: true, speak: true, sfx: true };
+  return { done: {}, open: [], from: '', words: {}, miss: [], xp: {}, sec: {}, goal: 20, level: 2, listen: true, speak: true, sfx: true };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -100,6 +103,7 @@ export function normalizeEng(raw: unknown): EngData {
     xp: dayNums(raw.xp, 10000),
     sec: dayNums(raw.sec, 86400),
     goal: GOALS.includes(goal) ? goal : b.goal,
+    level: raw.level === 1 || raw.level === 3 ? raw.level : 2,
     listen: raw.listen !== false,
     speak: raw.speak !== false,
     sfx: raw.sfx !== false,
@@ -144,7 +148,8 @@ const CONTRACT: [RegExp, string][] = [
   [/\bit's\b/g, 'it is'], [/\bthat's\b/g, 'that is'], [/\bwhat's\b/g, 'what is'], [/\bhe's\b/g, 'he is'], [/\bshe's\b/g, 'she is'],
   [/\bdon't\b/g, 'do not'], [/\bdoesn't\b/g, 'does not'], [/\bdidn't\b/g, 'did not'], [/\bcan't\b/g, 'cannot'], [/\bcan not\b/g, 'cannot'],
   [/\bisn't\b/g, 'is not'], [/\baren't\b/g, 'are not'], [/\bwon't\b/g, 'will not'], [/\bi'll\b/g, 'i will'], [/\bi'd\b/g, 'i would'],
-  [/\blet's\b/g, 'let us'], [/\bi've\b/g, 'i have'],
+  [/\blet's\b/g, 'let us'], [/\b(i|you|we|they)'ve\b/g, '$1 have'], [/\b(you|we|they|he|she|it)'ll\b/g, '$1 will'],
+  [/\b(was|were|could|would|should|has|have|had)n't\b/g, '$1 not'], [/\bokay\b/g, 'ok'],
 ];
 
 /** 비교용: 소문자, 곧은 따옴표, 문장 부호 빼기 (낱말 속 '와 -는 둔다) */
@@ -152,11 +157,13 @@ export function norm(s: string): string {
   return s.toLowerCase().replace(/[‘’`]/g, "'").replace(/[^a-z0-9'\- ]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+const NUMS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 /** 줄임말을 풀어서 비교 (말하기, 쓰기) */
 export function loose(s: string): string {
   let t = norm(s);
   for (const [re, to] of CONTRACT) t = t.replace(re, to);
-  return t.replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+  // 음성 인식은 three를 3으로 적곤 한다
+  return t.replace(/-/g, ' ').replace(/\b(\d{1,2})\b/g, (d) => NUMS[+d] || d).replace(/\s+/g, ' ').trim();
 }
 
 /** 낱말 조각: 문장 끝 부호를 떼고 띄어쓰기로 나눈다 */
@@ -176,6 +183,41 @@ export function levenshtein(a: string, b: string): number {
   return prev[n];
 }
 
+/** 낱말 수가 같고, 다섯 글자 넘는 낱말의 한 글자짜리 실수만 max곳까지 있나 (get in과 get on은 다른 말이다) */
+function onlyTypos(a: string, b: string, max: number): boolean {
+  const x = a.split(' '), y = b.split(' ');
+  if (x.length !== y.length) return false;
+  const bad = y.map((w, i) => ({ w, d: x[i] === w ? 0 : levenshtein(x[i], w) })).filter((z) => z.d);
+  return bad.length <= max && bad.every((z) => z.d === 1 && z.w.length >= 5);
+}
+/** 문장 쓰기: 줄임말, 대소문자, 부호는 봐주고 긴 낱말의 철자 실수는 여섯 낱말에 하나까지 */
+export function checkSentence(input: string, s: Sentence): 'ok' | 'typo' | 'no' {
+  const a = loose(input);
+  const all = [s.en, ...(s.alt || [])].map(loose);
+  if (all.includes(a)) return 'ok';
+  return all.some((b) => onlyTypos(a, b, Math.ceil(b.split(' ').length / 6))) ? 'typo' : 'no';
+}
+
+/** 예문을 빈칸과 나머지로 나눈다. 예문에 그 단어가 그대로 없으면 null */
+export function gapParts(w: { en: string; ex: string; gap?: string[] }): { t: string; gap: boolean }[] | null {
+  const out: { t: string; gap: boolean }[] = [];
+  let rest = w.ex;
+  for (const g of w.gap || [w.en]) {
+    const m = new RegExp(`(^|[^A-Za-z])(${g.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?![A-Za-z])`, 'i').exec(rest);
+    if (!m) return null;
+    const at = m.index + m[1].length;
+    if (at) out.push({ t: rest.slice(0, at), gap: false });
+    out.push({ t: m[2], gap: true });
+    rest = rest.slice(at + m[2].length);
+  }
+  if (rest) out.push({ t: rest, gap: false });
+  return out;
+}
+/** 빈칸에 들어갈 말 (떨어져 있으면 차례로 이어서) */
+export const gapAnswer = (w: { en: string; ex: string; gap?: string[] }) => (gapParts(w) || []).filter((p) => p.gap).map((p) => p.t).join(' ') || w.en;
+/** 첫 글자만 남긴 힌트: turned off → t_____ o__ */
+export const initials = (s: string) => s.replace(/[A-Za-z']+/g, (x) => x[0] + '_'.repeat(x.length - 1));
+
 /** 쓰기 정답: 정확하면 'ok', 다섯 글자 넘는 낱말에서 한 글자 틀리면 'typo', 아니면 'no' */
 export function checkTyped(input: string, answers: string[]): 'ok' | 'typo' | 'no' {
   const a = loose(input);
@@ -184,7 +226,7 @@ export function checkTyped(input: string, answers: string[]): 'ok' | 'typo' | 'n
   for (const ans of answers) {
     const b = loose(ans);
     if (a === b) return 'ok';
-    if (b.length >= 5 && levenshtein(a, b) <= 1) typo = true;
+    if (onlyTypos(a, b, 1)) typo = true;
   }
   return typo ? 'typo' : 'no';
 }
@@ -234,6 +276,10 @@ export type Ex =
   | { k: 'listen'; w: string; opts: string[]; ans: number }
   | { k: 'pairs'; ws: string[]; right: string[] }
   | { k: 'type'; w: string }
+  /** 예문의 빈칸을 직접 쓰기 */
+  | { k: 'fill'; w: string }
+  /** 문장 통째로 쓰기 (audio면 받아쓰기) */
+  | { k: 'write'; s: Sentence; audio: boolean; ws: string[] }
   | { k: 'build'; s: Sentence; tiles: string[]; audio: boolean; ws: string[] }
   | { k: 'cloze'; s: Sentence; blank: number; opts: string[]; ans: number; ws: string[] }
   | { k: 'speak'; s: Sentence; ws: string[]; cue?: { en: string; ko: string }; /** 역할극에서 내가 말할 줄 */ role?: { u: string; at: number } }
@@ -305,6 +351,12 @@ function buildEx(s: Sentence, unit: Unit, audio: boolean, rng: Rng): Ex {
   return { k: 'build', s, tiles: shuffle([...toks, ...extra], rng), audio, ws: sentenceWords(s, unit) };
 }
 
+
+/** 문장 문제: 어렵게면 통째로 쓰고, 아니면 낱말 조각으로 만든다 */
+function sentEx(s: Sentence, unit: Unit, audio: boolean, caps: Caps, rng: Rng): Ex {
+  return caps.lv === 3 ? { k: 'write', s, audio, ws: sentenceWords(s, unit) } : buildEx(s, unit, audio, rng);
+}
+
 function clozeEx(s: Sentence, unit: Unit, rng: Rng): Ex | null {
   const toks = tokens(s.en);
   const low = toks.map((x) => x.toLowerCase());
@@ -323,11 +375,39 @@ function clozeEx(s: Sentence, unit: Unit, rng: Rng): Ex | null {
   return { k: 'cloze', s, blank, opts: all, ans: all.indexOf(ans.toLowerCase()), ws: sentenceWords(s, unit) };
 }
 
-export interface Caps { listen: boolean; speak: boolean }
+export interface Caps { listen: boolean; speak: boolean; lv?: Level }
+
+const fillEx = (w: WordRef): Ex => ({ k: gapParts(w) ? 'fill' : 'type', w: w.id });
+const exSentence = (w: WordRef): Sentence => ({ en: w.ex, ko: w.exKo });
+const speakEx = (w: WordRef): Ex => ({ k: 'speak', s: exSentence(w), ws: [] });
 
 /** 새 단어 몇 개를 배우는 묶음: 소개 → 뜻 고르기, 마지막에 짝 맞추기와 쓰기 */
 function wordBlock(ws: WordRef[], caps: Caps, rng: Rng): Ex[] {
   const out: Ex[] = [];
+  const mix = shuffle(ws, rng);
+  if (caps.lv === 3) {
+    // 어렵게: 고르기 없이 두 개씩 배우고 바로 빈칸, 그다음 뜻만 보고 쓰기와 받아쓰기
+    for (let i = 0; i < ws.length; i += 2) {
+      const two = ws.slice(i, i + 2);
+      out.push(...two.map((w): Ex => ({ k: 'learn', w: w.id })), ...shuffle(two, rng).map(fillEx));
+    }
+    out.push(...mix.map((w): Ex => ({ k: 'type', w: w.id })));
+    out.push(...mix.slice(0, 2).map((w, i): Ex => ({ k: 'write', s: exSentence(w), audio: caps.listen && i === 0, ws: [w.id] })));
+    if (caps.speak) out.push(...mix.slice(2, 4).map(speakEx));
+    return out;
+  }
+  if (caps.lv === 2) {
+    ws.forEach((w, i) => {
+      out.push({ k: 'learn', w: w.id });
+      out.push(choice(i % 2 ? (caps.listen ? 'listen' : 'mcEn') : 'mcKo', w, rng));
+      if (i > 0) out.push(fillEx(ws[i - 1]));
+    });
+    out.push({ k: 'pairs', ws: ws.map((w) => w.id), right: shuffle(ws.map((w) => w.id), rng) });
+    out.push(fillEx(ws[ws.length - 1]));
+    out.push(...mix.slice(0, 2).map((w): Ex => ({ k: 'type', w: w.id })));
+    if (caps.speak) out.push(speakEx(mix[2]));
+    return out;
+  }
   ws.forEach((w, i) => {
     out.push({ k: 'learn', w: w.id });
     out.push(choice('mcKo', w, rng));
@@ -354,8 +434,8 @@ function talkLesson(unit: Unit, caps: Caps, rng: Rng): Ex[] {
     out.push({ k: 'reply', u: unit.id, at: i - 1, opts, ans: opts.indexOf(l.en) });
   }
   const s = (x: { l: { en: string; ko: string } }): Sentence => ({ en: x.l.en, ko: x.l.ko });
-  out.push(buildEx(s(mine[1]), unit, false, rng));
-  out.push(buildEx(s(mine[2]), unit, caps.listen, rng));
+  out.push(sentEx(s(mine[1]), unit, false, caps, rng));
+  out.push(sentEx(s(mine[2]), unit, caps.listen, caps, rng));
   if (caps.speak) for (const x of [mine[0], mine[2]]) {
     const c = t.lines[x.i - 1];
     out.push({ k: 'speak', s: s(x), ws: [], cue: { en: c.en, ko: c.ko } });
@@ -403,6 +483,8 @@ export function buildPlacement(rng: Rng = Math.random): Ex[] {
 }
 export const PLACE_STEP = 3;
 /** 맞힌 결과(문제 순서대로)로 시작할 단원 번호를 정한다: 두 문제를 다 맞힌 묶음까지 건너뛴다 */
+/** 한 묶음에서 하나라도 틀렸으면 더 물어볼 것이 없다 */
+export const placeOver = (oks: boolean[]) => oks.length % 2 === 0 && oks.length > 0 && !(oks[oks.length - 1] && oks[oks.length - 2]);
 export function placeAt(oks: boolean[]): number {
   let g = 0;
   while (oks[g * 2] && oks[g * 2 + 1]) g++;
@@ -432,13 +514,15 @@ export function buildLesson(unitId: string, n: number, caps: Caps, rng: Rng = Ma
   if (n === 1) {
     const ex = wordBlock(words.slice(half), caps, rng);
     // 앞에서 배운 단어도 두 번 섞어 다시 본다
-    const back = shuffle(words.slice(0, half), rng).slice(0, 2).map((w) => choice('mcKo', w, rng));
+    const back = shuffle(words.slice(0, half), rng).slice(0, 2).map((w) => ((caps.lv ?? 1) > 1 ? fillEx(w) : choice('mcKo', w, rng)));
     return [...ex.slice(0, 6), back[0], ...ex.slice(6), back[1]].filter(Boolean);
   }
   const ss = unit.sentences;
   if (n === 2) {
     const out: Ex[] = TIPS[unit.id] ? [{ k: 'tip', u: unit.id }] : [];
     ss.forEach((s, i) => {
+      if (caps.lv === 3) { out.push(i ? { k: 'write', s, audio: caps.listen && i % 2 === 0, ws: sentenceWords(s, unit) } : buildEx(s, unit, false, rng)); return; }
+      if (caps.lv === 2 && i === 5) { out.push({ k: 'write', s, audio: caps.listen, ws: sentenceWords(s, unit) }); return; }
       if (i === 2 || i === 5) { const c = clozeEx(s, unit, rng); if (c) { out.push(c); return; } }
       out.push(buildEx(s, unit, caps.listen && i === 4, rng));
     });
@@ -447,6 +531,14 @@ export function buildLesson(unitId: string, n: number, caps: Caps, rng: Rng = Ma
   if (n === 3) return talkLesson(unit, caps, rng);
   // 마무리: 단어 쓰기, 듣고 고르기, 문장 조립, 빈칸, 말하기를 고루
   const sw = shuffle(words, rng);
+  if ((caps.lv ?? 1) > 1) {
+    const say = (i: number): Ex => (caps.speak ? { k: 'speak', s: ss[i], ws: [] } : buildEx(ss[i], unit, false, rng));
+    return [
+      { k: 'type', w: sw[0].id }, fillEx(sw[1]), sentEx(ss[0], unit, false, caps, rng), { k: 'type', w: sw[2].id }, say(1), fillEx(sw[3]),
+      sentEx(ss[2], unit, caps.listen, caps, rng), fillEx(sw[4]), { k: 'write', s: ss[3], audio: caps.listen, ws: sentenceWords(ss[3], unit) },
+      { k: 'type', w: sw[5].id }, say(4), sentEx(ss[5], unit, false, caps, rng),
+    ];
+  }
   const out: Ex[] = [
     { k: 'type', w: sw[0].id },
     choice(caps.listen ? 'listen' : 'mcEn', sw[1], rng),
@@ -478,8 +570,9 @@ export function buildDeck(e: EngData, id: string, caps: Caps, rng: Rng = Math.ra
   if (!d) return [];
   const ws = d.words.map((w) => wordById(wordId(id, w.en))!);
   const n = deckNext(e, d);
-  if (n != null) return wordBlock(ws.slice(n * DECK_STEP, (n + 1) * DECK_STEP), caps, rng);
+  if (n != null) return [...(n === 0 && TIPS[id] ? [{ k: 'tip', u: id } as Ex] : []), ...wordBlock(ws.slice(n * DECK_STEP, (n + 1) * DECK_STEP), caps, rng)];
   const weak = shuffle(ws, rng).sort((a, b) => (e.words[a.id]?.iv ?? 0) - (e.words[b.id]?.iv ?? 0)).slice(0, 10);
+  if ((caps.lv ?? 1) > 1) return shuffle(weak, rng).map((w, i): Ex => (i % 3 === 0 ? { k: 'type', w: w.id } : i % 3 === 2 && caps.lv === 2 && caps.listen ? choice('listen', w, rng) : fillEx(w)));
   return shuffle(weak, rng).map((w, i) => (i % 3 === 0 ? { k: 'type', w: w.id } : choice(i % 3 === 1 ? 'mcEn' : caps.listen ? 'listen' : 'mcKo', w, rng)));
 }
 
@@ -531,6 +624,8 @@ export function buildPractice(e: EngData, today: string, caps: Caps, rng: Rng = 
   const out: Ex[] = ws.map((w, i) => {
     // 막 배운 단어는 알아보기, 익숙해질수록 직접 떠올려 쓰기
     const lv = strength(e.words[w.id]);
+    if (caps.lv === 3) return i % 2 ? { k: 'type', w: w.id } : fillEx(w);
+    if (caps.lv === 2) return lv === 1 ? (caps.listen && i % 3 === 1 ? choice('listen', w, rng) : fillEx(w)) : i % 3 === 0 ? fillEx(w) : { k: 'type', w: w.id };
     const k = lv === 1 ? (caps.listen && i % 2 ? 'listen' : 'mcKo') : lv === 2 ? (i % 2 ? 'mcEn' : 'type') : 'type';
     return k === 'type' ? { k: 'type', w: w.id } : choice(k, w, rng);
   });
@@ -544,7 +639,7 @@ export function buildPractice(e: EngData, today: string, caps: Caps, rng: Rng = 
     for (const s of u.sentences) if (sentenceWords(s, u).some((id) => ids.includes(id))) sents.push({ s, u });
   }
   // 틀렸던 문장이 먼저, 모자라면 복습 단어가 나오는 문장으로
-  const tail = [...again, ...shuffle(sents.filter((x) => !again.some((y) => y.s.en === x.s.en)), rng)].slice(0, Math.max(2, again.length)).map(({ s, u }) => buildEx(s, u, false, rng));
+  const tail = [...again, ...shuffle(sents.filter((x) => !again.some((y) => y.s.en === x.s.en)), rng)].slice(0, Math.max(2, again.length)).map(({ s, u }) => sentEx(s, u, false, caps, rng));
   return [...shuffle(out, rng), ...tail];
 }
 

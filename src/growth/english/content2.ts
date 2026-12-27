@@ -1,12 +1,8 @@
 // 영어 레슨 내용 둘째 묶음 (13~24단원)과 모든 단원의 표현 설명, 대화. 한 줄에 하나씩, 칸은 | 로 나눈다
-import type { Sentence, Talk, Tip, Unit, Word } from './content';
-
-const words = (t: string): Word[] => t.trim().split('\n').map((l) => {
-  const [en, ko, ex, exKo, alt] = l.trim().split('|');
-  return { en, ko, ex, exKo, ...(alt ? { alt: alt.split(',') } : {}) };
-});
-const sents = (t: string): Sentence[] => t.trim().split('\n').map((l) => { const [en, ko] = l.trim().split('|'); return { en, ko }; });
-const unit = (id: string, title: string, mark: string, level: Unit['level'], w: string, s: string): Unit => ({ id, title, mark, level, words: words(w), sentences: sents(s) });
+import type { Talk, Tip, Unit } from './content';
+import { UPPER_TALKS, UPPER_TIPS } from './content3';
+import { talk, tip, unit } from './parse';
+import { DECK_TIPS } from './phrasal';
 
 export const MORE: Unit[] = [
   unit('phone', '전화와 약속', '📞', 'A2', `
@@ -191,7 +187,6 @@ It depends on the price.|가격에 따라 달라요.
 Could you explain that again?|다시 한번 설명해 주시겠어요?`),
 ];
 
-const tip = (title: string, body: string, ...ex: string[]): Tip => ({ title, body, ex: ex.map((x) => { const [en, ko] = x.split('|'); return { en, ko }; }) });
 /** 문장 레슨 앞에 보여 주는 표현 설명 */
 export const TIPS: Record<string, Tip> = {
   hello: tip('처음과 두 번째는 달라요', "처음 만나면 Nice to meet you, 이미 아는 사이면 Nice to see you라고 해요.", 'Nice to meet you.|처음 뵙겠습니다.', 'Nice to see you again.|또 만나서 반가워요.'),
@@ -218,14 +213,10 @@ export const TIPS: Record<string, Tip> = {
   job: tip('지금까지 해 온 일은 have worked', '예전부터 지금까지 이어진 일은 have와 for를 함께 써요.', 'I have lived here for ten years.|저는 여기서 십 년째 살고 있어요.', 'I have known her for a long time.|그녀와 알고 지낸 지 오래됐어요.'),
   tech: tip('try 뒤의 -ing', "try 뒤에 -ing를 쓰면 '한번 해 보세요'라는 뜻이에요.", 'Try clicking here.|여기를 한번 눌러 보세요.', 'Try using another browser.|다른 브라우저를 써 보세요.'),
   opinion: tip('생각을 부드럽게 말하기', 'I think를 앞에 두면 단정하는 느낌이 줄어요.', 'I think you are right.|당신 말이 맞는 것 같아요.', "I don't think so.|저는 그렇게 생각하지 않아요."),
+  ...UPPER_TIPS,
+  ...DECK_TIPS,
 };
 
-const talk = (place: string, lines: string, ...qs: string[]): Talk => ({
-  place,
-  lines: lines.trim().split('\n').map((l) => { const [who, en, ko] = l.trim().split('|'); return { who: who as 'A' | 'B', en, ko }; }),
-  // 보기의 첫째가 정답 (문제로 낼 때 섞는다)
-  qs: qs.map((x) => { const [q, ...opts] = x.split('|'); return { q, opts }; }),
-});
 /** 단원마다 두 사람 대화 하나. B가 배우는 사람 몫 */
 export const TALKS: Record<string, Talk> = {
   hello: talk('새 동료를 만났어요', `
@@ -396,4 +387,5 @@ A|That is true, but the hotels are expensive.|맞아요, 하지만 호텔이 비
 B|It depends on the season.|계절에 따라 달라요.
 A|What about going in September?|구월에 가는 건 어때요?
 B|I totally agree. It will be cheaper.|완전 찬성이에요. 더 쌀 거예요.`, 'B가 산을 고른 이유는?|더 시원해서|더 가까워서|호텔이 싸서', '언제 가기로 했나요?|구월|칠월|십이월'),
+  ...UPPER_TALKS,
 };

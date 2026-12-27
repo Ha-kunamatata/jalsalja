@@ -2,7 +2,9 @@
 //  단어 id는 단원 id와 영어로 만든다: 저장된 기록이 내용 순서와 상관없이 이어진다
 
 import { MORE } from './content2';
-import { DECKS, type Deck } from './decks';
+import { UPPER } from './content3';
+import { DECKS } from './decks';
+import type { Deck } from './parse';
 
 export interface Word {
   /** 단원 안에서 고유한 영어 (표제어) */
@@ -12,6 +14,8 @@ export interface Word {
   alt?: string[];
   ex: string;
   exKo: string;
+  /** 예문에서 이 단어가 쓰인 모양 (바뀌거나 떨어진 구동사: turn ... down) */
+  gap?: string[];
 }
 
 export interface Sentence {
@@ -30,7 +34,7 @@ export interface Unit {
   title: string;
   /** 단원 그림 (이모지 대신 짧은 한 글자) */
   mark: string;
-  level: 'A1' | 'A2' | 'B1';
+  level: 'A1' | 'A2' | 'B1' | 'B2';
   words: Word[];
   sentences: Sentence[];
 }
@@ -290,7 +294,7 @@ const BASE: Unit[] = [
   },
 ];
 
-export const UNITS: Unit[] = [...BASE, ...MORE];
+export const UNITS: Unit[] = [...BASE, ...MORE, ...UPPER];
 
 /** 단어 고유 id */
 export const wordId = (unitId: string, en: string) => `${unitId}:${en}`;

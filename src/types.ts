@@ -63,6 +63,10 @@ export interface Card {
   type?: 'credit' | 'debit'; // 신용카드 | 체크카드
   /** 혜택 받으려고 한 달에 써야 하는 돈 (전월 실적 조건, 없으면 0) */
   perfGoal?: number;
+  /** 이 카드를 쓰는 용도 (예: 생활비) */
+  use?: string;
+  /** 내가 정한 이 카드의 한 달 한도 (1일~말일, 없으면 0) */
+  limit?: number;
 }
 
 /** 자산 항목 */

@@ -292,13 +292,13 @@ export function migrateLedger(): void {
 }
 
 // ── 카드값: 직접 적은 것과 가계부에서 채운 것 ─────────────
-/** 그 달 그 카드로 가계부에 적은 지출 합계 */
+/** 그 달 그 카드로 가계부에 적은 지출 합계. 불러온 명세서(acct)는 잔고에서 빠진 적이 없어 카드값 셈에는 넣지 않는다 */
 export function ledgerCardTotal(ledger: LedgerData | null | undefined, ym: string, cardId: string): number {
   const prefix = `${ym.slice(0, 4)}-${ym.slice(4, 6)}-`;
   let s = 0;
   for (const [dk, items] of Object.entries(ledger || {})) {
     if (!dk.startsWith(prefix)) continue;
-    for (const i of items || []) if (i.type === 'expense' && i.cardId === cardId) s += Number(i.amount) || 0;
+    for (const i of items || []) if (i.type === 'expense' && i.cardId === cardId && !i.acct) s += Number(i.amount) || 0;
   }
   return s;
 }

@@ -61,8 +61,8 @@ export function taxBucket(
   let kind: 'credit' | 'debit';
   if (it.cardId) {
     const c = cards.find((x) => x.id === it.cardId);
-    if (!c) return null;
-    kind = c.type === 'debit' ? 'debit' : 'credit';
+    if (!c && it.acct !== 'card') return null;
+    kind = c?.type === 'debit' ? 'debit' : 'credit';
   } else if (it.acct === 'card') {
     kind = 'credit'; // 신용카드 명세서로 불러온 줄
   } else {

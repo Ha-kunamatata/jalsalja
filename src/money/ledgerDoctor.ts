@@ -98,7 +98,7 @@ export function diagnose(ledger: LedgerData | null | undefined): DoctorReport {
   // ── 내 통장끼리 오간 돈 ──
   const pairs: PairFix[] = [];
   const paired = new Set<LedgerItem>();
-  const outs = flat.filter((f) => f.it.type === 'expense' && f.it.category !== '이체' && !used.has(f.it) && f.it.amount >= 10000 && !f.it.cardId);
+  const outs = flat.filter((f) => f.it.type === 'expense' && f.it.category !== '이체' && !used.has(f.it) && f.it.amount >= 10000 && !(f.it.cardId && !f.it.acct));
   const ins = flat.filter((f) => f.it.type === 'income' && f.it.category !== '이체' && !used.has(f.it) && f.it.amount >= 10000);
   for (const o of outs) {
     let best: Flat | null = null;

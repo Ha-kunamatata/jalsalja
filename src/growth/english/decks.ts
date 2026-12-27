@@ -1,15 +1,7 @@
 // 주제별 단어장 (잘살자가 직접 쓴 것). 묶음마다 20개, 다섯 개씩 네 번에 나눠 배운다
 //  한 줄에 하나: 영어 | 뜻 | 예문 | 예문 뜻 | 맞게 치는 다른 답
-import type { Unit, Word } from './content';
-
-export interface Deck { id: string; title: string; mark: string; level: Unit['level']; words: Word[] }
-const deck = (id: string, title: string, mark: string, level: Unit['level'], t: string): Deck => ({
-  id, title, mark, level,
-  words: t.trim().split('\n').map((l) => {
-    const [en, ko, ex, exKo, alt] = l.trim().split('|');
-    return { en, ko, ex, exKo, ...(alt ? { alt: alt.split(',') } : {}) };
-  }),
-});
+import { deck, type Deck } from './parse';
+import { B2_DECKS, PHRASAL } from './phrasal';
 
 export const DECKS: Deck[] = [
   deck('dverb', '매일 쓰는 동사', '🏃', 'A1', `
@@ -432,4 +424,6 @@ chance|기회, 가능성|Give me another chance.|한 번 더 기회를 줘요.
 choice|선택|You made the right choice.|옳은 선택을 했어요.
 success|성공|The event was a success.|행사는 성공적이었어요.
 effort|노력|Thank you for your effort.|애써 줘서 고마워요.`),
+  ...B2_DECKS,
+  ...PHRASAL,
 ];

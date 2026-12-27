@@ -94,7 +94,7 @@ export function matchEntries(ledger: LedgerData, entries: Entry[], today: Date, 
         if (linked) ok = true;
         else if (byName) ok = rel <= (e.type === 'income' ? 0.4 : 0.5);
         else if (e.type === 'income') ok = rel <= 0.3 && Math.abs(gap) <= 5 && catFits(e, f.it);
-        else ok = rel <= 0.08 && Math.abs(gap) <= 3 && catFits(e, f.it) && !f.it.cardId;
+        else ok = rel <= 0.08 && Math.abs(gap) <= 3 && catFits(e, f.it) && !(f.it.cardId && !f.it.acct);
         if (!ok) continue;
         const score = (linked ? -1 : byName ? 0 : 1) + rel + Math.abs(gap) / 30;
         if (score < bestScore) { bestScore = score; best = f; }
@@ -226,7 +226,7 @@ export function findNewRecurring(ledger: LedgerData, entries: Entry[], today: Da
 
   const groups = new Map<string, Flat[]>();
   for (const f of flatten(ledger, from, key(t0))) {
-    if (matched.has(f.it) || (f.it.cardId && credit.has(f.it.cardId))) continue;
+    if (matched.has(f.it) || (f.it.cardId && !f.it.acct && credit.has(f.it.cardId))) continue;
     if (f.key.length < 2 || f.it.category === '저축') continue;
     const g = `${f.it.type}:${f.key}`;
     if (!groups.has(g)) groups.set(g, []);
@@ -472,7 +472,7 @@ export function biweeklySettled(ledger: LedgerData | null | undefined, e: Entry,
     let ok: boolean;
     if (byName) ok = rel <= (e.type === 'income' ? 0.4 : 0.5);
     else if (e.type === 'income') ok = rel <= 0.3 && catFits(e, f.it);
-    else ok = rel <= 0.08 && catFits(e, f.it) && !f.it.cardId;
+    else ok = rel <= 0.08 && catFits(e, f.it) && !(f.it.cardId && !f.it.acct);
     if (!ok) continue;
     const score = (byName ? 0 : 1) + rel + Math.abs(gap) / 30;
     if (score < bestScore) { bestScore = score; best = f; }

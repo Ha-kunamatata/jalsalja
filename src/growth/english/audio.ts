@@ -15,7 +15,7 @@ export function audioKey(text: string, voice = ''): string {
 export const audioUrl = (text: string, voice = '') => `/en-audio/${audioKey(text, voice)}.mp3`;
 
 /** A가 여자, B가 남자 목소리인 대화. 나머지는 반대 */
-const A_FEMALE = ['hello', 'family', 'day', 'food', 'way', 'health', 'hobby', 'cook', 'flight', 'tech', 'past', 'phone'];
+const A_FEMALE = ['hello', 'family', 'day', 'food', 'way', 'health', 'hobby', 'cook', 'flight', 'tech', 'past', 'phone', 'claim', 'news2', 'story'];
 export const talkVoice = (unitId: string, who: 'A' | 'B'): 'f' | 'm' => ((who === 'A') === A_FEMALE.includes(unitId) ? 'f' : 'm');
 
 /** 만들어야 할 음성 전부: 낱말은 또렷한 한 목소리, 문장은 두 목소리를 번갈아 */
@@ -32,5 +32,6 @@ export function audioList(): { key: string; text: string; voice: 'f' | 'm'; word
     for (const l of TALKS[u.id]?.lines || []) { const v = talkVoice(u.id, l.who); add(l.en, v, v); }
   }
   for (const d of DECKS) for (const w of d.words) { add(w.en, '', 'f', true); add(w.ex, '', out.size % 4 < 2 ? 'f' : 'm'); }
+  for (const d of DECKS) for (const x of TIPS[d.id]?.ex || []) add(x.en, '', 'f');
   return [...out.values()];
 }
