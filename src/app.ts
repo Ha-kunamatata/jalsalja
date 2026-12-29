@@ -2388,6 +2388,19 @@ document.getElementById('home-recent-tx')?.addEventListener('click', (e) => {
   });
 
   backdrop.addEventListener('click', closeDial);
+
+  // 아래로 읽는 동안에는 + 버튼이 금액을 가리지 않게 숨고, 위로 조금만 올려도 돌아온다.
+  // 화면 맨 위나 맨 아래에서는 늘 보인다 (맨 아래에는 버튼 자리가 비어 있다).
+  let lastY = window.scrollY, turn = window.scrollY, lastH = 0;
+  window.addEventListener('scroll', () => {
+    const y = window.scrollY, h = document.documentElement.scrollHeight;
+    if (h !== lastH) { lastH = h; turn = y; } // 화면이 바뀌면 다시 센다
+    if ((y > lastY) !== (lastY > turn)) turn = lastY;
+    lastY = y;
+    const away = document.body.classList.contains('fab-away');
+    if (y < 40 || y + window.innerHeight > h - 24 || y < turn - 12) { if (away) document.body.classList.remove('fab-away'); }
+    else if (y > turn + 24 && !away) document.body.classList.add('fab-away');
+  }, { passive: true });
 })();
 
 // ══════════════════════════════════════════════════════════════

@@ -1069,3 +1069,10 @@ body[data-theme="dark"] .hl-rest.done .ic, body[data-theme="dark"] .hl-rest.done
   :is(#health-root, #growth-root).two-col > .hl-strip { column-span: all; }
   :is(#health-root, #growth-root).two-col > .col-break { break-before: column; }
 }
+
+/* 접은 줄: 오른쪽 끝에 한 마디와 화살표를 붙여 둔다 */
+body[data-theme] #page-health details > summary > .hl-muted { margin-left: auto; }
+body[data-theme] #page-health .hl-body > summary:has(> .hl-muted)::after { margin-left: 4px; }
+body[data-theme] #page-health .hl-body > summary { gap: 10px; }
+.hl-chip.on .hl-i { color: inherit; }
+.hl-cond-more .hl-cond { border-top: 0; margin-top: 0; padding-top: 4px; }

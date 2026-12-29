@@ -7,8 +7,11 @@ import { DAYS_KR } from '../config';
 import { today, dateKey, yyyymm, p2, fmtShort, escapeHtml } from '../utils';
 import { state } from '../state';
 import { buildForecast, getSpendModel, estimateOn } from '../forecast';
-import { simulateBalance } from '../spendModel';
+import { simulateBalance, scaleModel } from '../spendModel';
+import { outlookNow, OUTLOOK_DAYS } from '../outlookNow';
+import { drawForecast } from './forecastChart';
 import { cashOutlook, simDays } from '../cashOutlook';
+import { fixedFits } from '../fixedSpread';
 import { backtestSpend } from '../backtest';
 import { getCards, spendEntries } from '../forecast';
 import { getMonthCashflow } from './ledgerData';
@@ -56,25 +59,9 @@ export function renderForecast() {
 }
 
 // ── 잔고 진단 ───────────────────────────────────────────
-const OUTLOOK_DAYS = 90;
-let _outlookCache = null; // { key, fc, model, o }
-
-function _outlookData() {
-  const model = estimateOn() ? getSpendModel() : null;
-  const fc = buildForecast(OUTLOOK_DAYS, [], { model });
-  // 날짜별 잔고 전체를 요약한 값: 항목 날짜만 바뀌어도 다시 계산한다
-  let sum = 0;
-  for (let i = 0; i < fc.length; i++) sum = (sum * 31 + Math.round(fc[i].balance)) % 2147483647;
-  const key = `${state.balance}|${state.dangerLine}|${sum}|${model?.ok ? model.daily : 0}`;
-  if (_outlookCache?.key === key) return _outlookCache;
-  const o = cashOutlook(fc, model, state.balance, state.dangerLine || 0);
-  _outlookCache = { key, fc, model, o };
-  return _outlookCache;
-}
-
 /** 다른 화면(홈)에서도 쓰는 요약 */
 export function getCashOutlook() {
-  return _outlookData().o;
+  return outlookNow().o;
 }
 
 const _md = (d) => `${d.getMonth() + 1}월 ${d.getDate()}일`;
@@ -94,7 +81,7 @@ export function outlookHeadline(o) {
 function renderOutlook() {
   const el = document.getElementById('fc-outlook');
   if (!el) return;
-  const { o } = _outlookData();
+  const { o } = outlookNow();
   const hl = outlookHeadline(o);
   const badge = { ok: '안전', warn: '주의', danger: '위험' }[o.level];
   const until = o.nextIncome ? `${escapeHtml(o.nextIncome.name)}(${o.nextIncome.date.getMonth() + 1}/${o.nextIncome.date.getDate()}) 전까지` : '30일 동안';
@@ -173,9 +160,10 @@ function renderAccuracy() {
   const how = `
     <ol class="fca-how">
       <li><b>정해진 돈</b> 월급, 월세, 구독, 카드값처럼 고정 항목에 넣은 돈은 그 날짜에 그 금액 그대로 넣어요.</li>
-      <li><b>생활비</b> 지난 6개월 가계부에서 고정 항목을 뺀 지출로 하루 평균을 구해요. 달마다 합계의 중앙값을 써서 한 번 크게 쓴 달에 덜 흔들려요. 주말에 더 쓰는 것처럼 요일별 차이도 반영해요. 최근 6주 씀씀이가 그 전과 뚜렷이 달라지면 바뀐 수준을 따라가고, 달마다 꾸준히 늘거나 줄면 그 흐름도 반영해요. 1년에 몇 번 크게 나가는 지출은 따로 모아 하루 몫으로 나눠 넣어요.</li>
+      <li><b>생활비</b> 지난 1년 가계부에서 고정 항목을 뺀 지출을 주마다 모아, 지금 씀씀이 수준을 따라가요. 한 주만 튀면 덜 믿고, 바뀐 채로 이어지면 따라 움직여요. 주말, 월급 직후, 설과 추석 앞에 더 쓰는 버릇도 기록에서 찾아 넣어요. 1년에 몇 번 크게 나가는 지출은 따로 세요.</li>
       <li><b>카드값</b> 은행 내역에 찍힌 카드 결제(현대카드 결제 등)를 카드사별로 모아, 최근 6개월 중앙값을 평소 결제일에 넣어요. 고정 지출이나 카드 관리에 이미 넣은 카드는 빼요.</li>
-      <li><b>범위와 확률</b> 지난 기록의 하루하루를 같은 요일끼리 무작위로 다시 뽑아 앞날을 400번 굴려 봐요. 달마다 수준이 얼마나 달라지는지도 "지난달까지로 이번 달을 맞혀 본 오차"만큼 함께 흔들어요. 그중 가운데 80%가 차트의 띠이고, 위험 기준선 아래로 간 비율이 위험 확률이에요.</li>
+      <li><b>공과금처럼 달마다 다른 돈</b> 지난 기록에서 얼마나 달라지는지 재서 범위에 넣어요. 적어 둔 금액보다 늘 많이 나갔으면 최근 금액으로 바꿔 계산해요.</li>
+      <li><b>범위와 확률</b> 씀씀이 수준, 하루하루, 큰 지출, 공과금을 함께 흔들어 앞날을 400번 굴려 봐요. 가운데 80%가 차트의 옅은 띠, 가운데 50%가 짙은 띠예요. 위험 기준선 아래로 간 비율이 위험 확률이에요.</li>
     </ol>`;
   let body;
   if (!bt) {
@@ -186,13 +174,20 @@ function renderAccuracy() {
     const grade = bt.typicalError <= 0.1 ? '잘 맞는 편이에요' : bt.typicalError <= 0.2 ? '대체로 맞아요' : '오차가 큰 편이에요';
     const vsNaive = bt.naiveError != null && bt.naiveError > bt.typicalError + 0.02
       ? `<p class="fca-note">"지난달만큼 또 쓴다"고 단순히 볼 때(오차 ${pct(bt.naiveError)})보다 정확해요.</p>` : '';
-    const rows = bt.windows.slice(0, 4).map((w) => `
-      <li><span>${md(w.from)}~${md(w.to)}</span><span>예측 ${fmtShort(w.predicted)}</span><span>실제 <b>${fmtShort(w.actual)}</b></span><em class="${Math.abs(w.error) > 0.2 ? 'off' : ''}">${w.error >= 0 ? '+' : ''}${pct(w.error)}</em></li>`).join('');
+    // 한 줄에 하나: 옅은 막대 = 그때 말한 범위, 세로 줄 = 예측, 점 = 실제로 쓴 돈
+    const ws = bt.windows.slice(0, 5);
+    const lo = Math.min(...ws.flatMap((w) => [w.lo, w.actual])) * 0.96, hi = Math.max(...ws.flatMap((w) => [w.hi, w.actual])) * 1.03;
+    const at = (v) => `${(((v - lo) / (hi - lo || 1)) * 100).toFixed(1)}%`;
+    const rows = ws.map((w) => `
+      <li aria-label="${md(w.from)}부터 ${md(w.to)}까지 예측 ${fmtShort(w.predicted)}, 실제 ${fmtShort(w.actual)}">
+        <span class="fcb-when">${md(w.from)}~${md(w.to)}</span><span class="fcb-val">실제 <b>${fmtShort(w.actual)}</b>, 예측 ${fmtShort(w.predicted)}</span>
+        <span class="fcb-track"><i class="fcb-band" style="left:${at(w.lo)};width:calc(${at(w.hi)} - ${at(w.lo)})"></i><i class="fcb-mid" style="left:${at(w.predicted)}"></i><i class="fcb-dot${w.inBand ? '' : ' off'}" style="left:${at(w.actual)}"></i></span></li>`).join('');
     body = `
       <p class="fca-sum">생활비 예측 오차는 보통 <b>${pct(bt.typicalError)}</b>, ${grade}</p>
       <p class="fca-sub">지난 ${n}번(30일씩) 그때까지의 가계부만으로 예측해 실제와 비교했어요. 실제 지출이 80% 범위 안에 든 건 ${n}번 중 ${inB}번이에요.</p>
       ${vsNaive}
-      <ul class="fca-list">${rows}</ul>`;
+      <ul class="fcb-list">${rows}</ul>
+      <div class="fcb-leg"><span><i class="fcb-band"></i>예상 범위</span><span><i class="fcb-mid"></i>예측</span><span><i class="fcb-dot"></i>실제</span></div>`;
   }
   el.innerHTML = `
     <div class="card-title">예측은 얼마나 맞나요?</div>
@@ -208,7 +203,7 @@ function runWhatIf() {
   const amt = parseInt((inp?.value || '').replace(/[^\d]/g, ''), 10) || 0;
   _whatIf.amt = amt;
   if (!amt) { _whatIf.html = ''; renderOutlook(); return; }
-  const { fc, model, o } = _outlookData();
+  const { fc, model, o } = outlookNow();
   const line = state.dangerLine || 0;
   const now = cashOutlook(fc, model, state.balance, line, { extra: { 1: amt } });
   const rows = [_wiRow('내일 사면', now, o)];
@@ -235,123 +230,62 @@ function _wiRow(label, x, base) {
   return `<li><em>${label}</em><span>가장 낮을 때 <b>${_bal(x.low.mid)}</b></span>${p}</li>`;
 }
 
+// 생활비를 몇 % 바꿔 볼지 (0이면 그대로). 화면에서만 쓰고 저장하지 않는다
+let _scn = 0;
+
 export function renderForecastChart() {
   const el = document.getElementById('forecast-chart');
   if (!el) return;
   const model = estimateOn() ? getSpendModel() : null;
-  const fc = buildForecast(_chartPeriod, [], { model });
-  if (!fc.length) { el.innerHTML = ''; return; }
-  const sim = model?.ok ? _simulate(fc, model) : null;
-  _renderEstimateNote(model, fc, sim);
+  const base = buildForecast(_chartPeriod, [], { model });
+  if (!base.length) { el.innerHTML = ''; return; }
+  const m2 = model?.ok && _scn ? scaleModel(model, 1 + _scn / 100) : model;
+  const fc = m2 === model ? base : buildForecast(_chartPeriod, [], { model: m2 });
+  const sim = m2?.ok ? _simulate(fc, m2) : null;
+  drawForecast(el, { fc, sim, compare: fc === base ? null : base, line: state.dangerLine || 0, axis: _axis, bal: _bal });
+  _renderEstimateNote(model, sim);
+  _renderScenario(model);
+}
 
-  const vals = fc.map((f) => f.balance).concat(sim ? [...sim.p10, ...sim.p90] : []);
-  const min = Math.min(...vals, 0);
-  const max = Math.max(...vals, state.dangerLine);
-  const range = max - min || 1;
-
-  const W = 360, H = 156;
-  const pT = 12, pR = 10, pB = 24, pL = 46;
-  const cW = W - pL - pR, cH = H - pT - pB;
-
-  el.setAttribute('viewBox', `0 0 ${W} ${H}`);
-
-  const px = (i) => pL + (i / Math.max(fc.length - 1, 1)) * cW;
-  const py = (v) => pT + cH - ((v - min) / range) * cH;
-
-  const coords = fc.map((f, i) => [px(i), py(f.balance)]);
-
-  function smoothPath(points) {
-    if (points.length < 2) return `M ${points[0][0].toFixed(1)},${points[0][1].toFixed(1)}`;
-    let d = `M ${points[0][0].toFixed(1)},${points[0][1].toFixed(1)}`;
-    for (let i = 0; i < points.length - 1; i++) {
-      const p0 = points[Math.max(0, i - 1)];
-      const p1 = points[i];
-      const p2 = points[i + 1];
-      const p3 = points[Math.min(points.length - 1, i + 2)];
-      const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
-      const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
-      const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
-      const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
-      d += ` C ${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
-    }
-    return d;
+/** '생활비를 바꾸면' 조절 막대 */
+function _renderScenario(model) {
+  const el = document.getElementById('fc-scenario');
+  if (!el) return;
+  if (!model?.ok) { el.innerHTML = ''; return; }
+  if (!el.dataset.bound) {
+    el.dataset.bound = '1';
+    el.innerHTML = `
+      <div class="fcs-head"><label for="fcs-range">생활비를 바꾸면?</label><b id="fcs-val"></b></div>
+      <input type="range" id="fcs-range" min="-40" max="40" step="5" value="0">
+      <p id="fcs-out" aria-live="polite"></p>`;
+    const r = el.querySelector('#fcs-range');
+    r.addEventListener('input', () => { _scn = Number(r.value) || 0; _scnLabel(); });
+    r.addEventListener('change', () => renderForecastChart());
   }
+  _scnLabel();
+  const out = document.getElementById('fcs-out');
+  if (!_scn) { out.textContent = '막대를 움직이면 1년 뒤 잔고와 위험 확률이 어떻게 달라지는지 보여 드려요'; return; }
+  const k = 1 + _scn / 100;
+  const m2 = scaleModel(model, k);
+  const { o } = outlookNow();
+  const o2 = cashOutlook(buildForecast(OUTLOOK_DAYS, [], { model: m2 }), m2, state.balance, state.dangerLine || 0);
+  const y1 = buildForecast(365, [], { model }), y2 = buildForecast(365, [], { model: m2 });
+  const diff = y2[y2.length - 1].balance - y1[y1.length - 1].balance;
+  out.innerHTML = `1년 뒤 잔고가 <b>${fmtShort(Math.abs(diff))} ${diff >= 0 ? '늘어요' : '줄어요'}</b>. ` +
+    (Math.round(o.pBelow * 100) === Math.round(o2.pBelow * 100)
+      ? `3개월 안 위험 확률은 ${_pct(o2.pBelow)}로 같아요.`
+      : `3개월 안 위험 확률은 ${_pct(o.pBelow)}에서 <b>${_pct(o2.pBelow)}</b>${josaRo(o2.pBelow)} ${o2.pBelow < o.pBelow ? '줄어요' : '올라가요'}.`);
+}
+const josaRo = (p) => (p > 0 && p < 0.01 ? '으로' : '로');
 
-  const linePath = smoothPath(coords);
-  // 80% 범위 띠: 위쪽(90%)을 따라가고 아래쪽(10%)으로 돌아온다
-  let bandHtml = '';
-  if (sim) {
-    const up = sim.p90.map((v, i) => `${px(i).toFixed(1)},${py(v).toFixed(1)}`);
-    const dn = sim.p10.map((v, i) => `${px(i).toFixed(1)},${py(v).toFixed(1)}`).reverse();
-    bandHtml = `<polygon points="${up.concat(dn).join(' ')}" fill="var(--c-accent)" opacity="0.16" clip-path="url(#fcClip)"/>`;
-  }
-  const bottomY = (pT + cH).toFixed(1);
-  const areaPath = `${linePath} L ${(pL + cW).toFixed(1)},${bottomY} L ${pL.toFixed(1)},${bottomY} Z`;
-
-  let gridHtml = '';
-  // 눈금은 딱 떨어지는 값으로 (1, 2, 2.5, 5 × 10^n): 487만, 365만 같은 어색한 숫자 대신 100만, 200만
-  const rough = range / 4;
-  const mag = Math.pow(10, Math.floor(Math.log10(rough || 1)));
-  const tickStep = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((v) => v >= rough) || rough;
-  const ticks = [];
-  for (let v = Math.ceil(min / tickStep) * tickStep; v <= max + 1e-6 && ticks.length < 8; v += tickStep) ticks.push(v);
-  for (const v of ticks) {
-    const y = py(v).toFixed(1);
-    gridHtml += `
-      <line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--c-line)" stroke-width="1"/>
-      <text x="${pL - 6}" y="${(parseFloat(y) + 3.5).toFixed(1)}" fill="var(--text3)" font-size="10.5" text-anchor="end" font-family="Pretendard Variable,Pretendard,sans-serif" class="bal-amt">${_axis(v)}</text>`;
-  }
-
-  const dangerY = py(state.dangerLine);
-  const zeroY = py(0);
-  let dangerHtml = '';
-  if (state.dangerLine > min && state.dangerLine <= max) {
-    dangerHtml = `
-      <rect x="${pL}" y="${dangerY.toFixed(1)}" width="${cW}" height="${Math.max(0, zeroY - dangerY).toFixed(1)}" fill="color-mix(in srgb, var(--yellow) 6%, transparent)"/>
-      <line x1="${pL}" y1="${dangerY.toFixed(1)}" x2="${W - pR}" y2="${dangerY.toFixed(1)}" stroke="var(--c-warn)" stroke-width="1.2" stroke-dasharray="4 3"/>
-      <text x="${pL + 4}" y="${(dangerY - 4).toFixed(1)}" fill="var(--c-warn)" stroke="var(--c-surface, #fff)" stroke-width="3" paint-order="stroke" font-size="10" font-family="Pretendard Variable,Pretendard,sans-serif">위험</text>`;
-  }
-
-  // 날짜 글자(약 34칸 폭)가 서로 겹치지 않게: 기간이 길면 눈금 간격을 넓힌다
-  const baseStep = _chartPeriod <= 30 ? 7 : _chartPeriod <= 90 ? 14 : 30;
-  const maxLabels = Math.max(2, Math.floor(cW / 38));
-  const step = Math.max(baseStep, Math.ceil((fc.length - 1) / maxLabels / baseStep) * baseStep);
-  let dateLabels = '';
-  fc.forEach((f, i) => {
-    const last = i === fc.length - 1;
-    // 마지막 날짜와 겹치는 눈금은 건너뛴다
-    if (!last && (i % step !== 0 || fc.length - 1 - i < step * 0.6)) return;
-    dateLabels += `<text x="${px(i).toFixed(1)}" y="${H - 4}" fill="var(--text3)" font-size="10.5" text-anchor="${last ? 'end' : i === 0 ? 'start' : 'middle'}" font-family="Pretendard Variable,Pretendard,sans-serif">${f.date.getMonth() + 1}/${f.date.getDate()}</text>`;
-  });
-
-  let dots = '';
-  fc.forEach((f, i) => {
-    if (!f.income && !(f.expense - (f.est || 0))) return;
-    const fill = f.balance < state.dangerLine ? 'var(--c-neg)' : f.income > 0 ? 'var(--c-pos)' : 'var(--c-neg)';
-    dots += `<circle cx="${px(i).toFixed(1)}" cy="${py(f.balance).toFixed(1)}" r="2.5" fill="${fill}" opacity="0.9"/>`;
-  });
-
-  el.innerHTML = `
-    <defs>
-      <linearGradient id="fcLineGrad" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="var(--c-accent)"/>
-        <stop offset="100%" stop-color="var(--c-accent)"/>
-      </linearGradient>
-      <linearGradient id="fcAreaGrad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="var(--c-accent)" stop-opacity="0.28"/>
-        <stop offset="100%" stop-color="var(--c-accent)" stop-opacity="0.01"/>
-      </linearGradient>
-      <clipPath id="fcClip">
-        <rect x="${pL}" y="${pT}" width="${cW}" height="${cH}"/>
-      </clipPath>
-    </defs>
-    ${gridHtml}
-    ${dangerHtml}
-    ${sim ? '' : `<path d="${areaPath}" fill="url(#fcAreaGrad)" clip-path="url(#fcClip)"/>`}
-    ${bandHtml}
-    <path d="${linePath}" fill="none" stroke="url(#fcLineGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" clip-path="url(#fcClip)"/>
-    ${dots}
-    ${dateLabels}`;
+function _scnLabel() {
+  const v = document.getElementById('fcs-val');
+  const model = outlookNow().model;
+  if (!v || !model?.ok) return;
+  const now = fmtShort(Math.round(model.daily * (1 + _scn / 100)));
+  v.textContent = _scn ? `${_scn > 0 ? '+' : '\u2212'}${Math.abs(_scn)}%, 하루 ${now}` : `지금처럼 하루 ${now}`;
+  const r = document.getElementById('fcs-range');
+  if (r) { r.value = String(_scn); r.style.setProperty('--p', `${((_scn + 40) / 80) * 100}%`); r.setAttribute('aria-valuetext', v.textContent); }
 }
 
 function _simulate(fc, model) {
@@ -361,12 +295,10 @@ function _simulate(fc, model) {
   return simulateBalance(state.balance, days, model, state.dangerLine, { seed });
 }
 
-function _renderEstimateNote(model, fc, sim) {
+function _renderEstimateNote(model, sim) {
   const el = document.getElementById('fc-est-note');
   if (!el) return;
   const on = estimateOn();
-  const legendBand = document.getElementById('fc-legend-band');
-  if (legendBand) legendBand.style.display = sim ? '' : 'none';
   const btn = (label) => `<button type="button" class="fc-est-toggle" data-fc-est="${on ? 'off' : 'on'}">${label}</button>`;
   if (!on) {
     el.innerHTML = `<div class="fc-est-row"><span>고정 항목과 카드값만으로 계산하고 있어요</span>${btn('생활비 넣기')}</div>`;
@@ -386,18 +318,11 @@ function _renderEstimateNote(model, fc, sim) {
   }
   if (model.shift && Math.abs(model.shift) >= 0.1) {
     const up = model.shift > 0;
-    html += `<p class="fc-shift">최근 6주 생활비가 그 전보다 <b>${Math.round(Math.abs(model.shift) * 100)}% ${up ? '늘었어요' : '줄었어요'}</b>. 바뀐 수준으로 예측했어요.</p>`;
-  } else if (model.trend && Math.abs(model.trend) >= 0.05) {
-    const up = model.trend > 0;
-    html += `<p class="fc-shift">생활비가 달마다 꾸준히 <b>${up ? '늘고' : '줄고'} 있어요</b>. 그 흐름을 반영해 ${Math.round(Math.abs(model.trend) * 100)}% ${up ? '높여' : '낮춰'} 잡았어요.</p>`;
+    html += `<p class="fc-shift">요즘 생활비가 평소보다 <b>${Math.round(Math.abs(model.shift) * 100)}% ${up ? '많아요' : '적어요'}</b>. 당분간 이 수준으로 보고, 뒤로 갈수록 평소 쪽으로 돌아가게 했어요.</p>`;
   }
-  if (sim) {
-    const last = fc[fc.length - 1];
-    const lo = sim.p10[sim.p10.length - 1], hi = sim.p90[sim.p90.length - 1];
-    html += `<div class="fc-range">
-      <div class="fc-range-item"><span class="fc-range-k">${last.date.getMonth() + 1}/${last.date.getDate()} 잔고 (80% 확률)</span><b class="bal-amt">${_axis(lo)}~${_axis(hi)}원</b></div>
-    </div>`;
-  }
+  const moved = [...fixedFits(state.ledgerData || {}, state.entries || [], today())].filter(([, f]) => f.moved)
+    .map(([id, f]) => { const e = state.entries.find((x) => x.id === id); return `${escapeHtml(e.name)} ${fmtShort(f.amount)}`; });
+  if (moved.length) html += `<p class="fc-shift">실제로 나간 금액이 적어 둔 것보다 늘 많아서 최근 금액으로 계산했어요: <b>${moved.join(', ')}</b></p>`;
   el.innerHTML = html;
 }
 

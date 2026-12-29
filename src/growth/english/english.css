@@ -288,3 +288,9 @@ body[data-theme="dark"] .en-lesson { --en-ok: #6ee79a; --en-no: #ff9c91; --en-ok
 .en-mean { padding: 6px 14px; border-radius: 999px; background: var(--gr-soft); color: var(--gr-text); font-weight: 700; }
 .en-skel { margin: 0 0 12px; text-align: center; letter-spacing: .06em; line-height: 1.7; color: var(--c-text2); overflow-wrap: anywhere; }
 .en-cloze u { display: inline-block; }
+
+/* 접힌 카드는 한 줄 높이로, 오른쪽에 화살표 */
+details.hl-card:is(.en-words, .en-set):not([open]) { padding-block: 8px; }
+#page-growth :is(.en-words, .en-set) > summary h2 { flex: 1; margin: 0; }
+:is(.en-words, .en-set) > summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: 0 4px 0 12px; border: solid var(--c-text3); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+:is(.en-words, .en-set)[open] > summary::after { transform: translateY(1px) rotate(-135deg); }

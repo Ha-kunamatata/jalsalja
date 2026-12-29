@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════
 import { escapeHtml } from '../utils';
 import { state } from '../state';
+import { emptyState } from '../emptyState';
 
 // 재테크 탭
 // ════════════════════════════════════════════════════════
@@ -48,20 +49,18 @@ export function renderFinance() {
 }
 
 // ── 보유종목 탭 ────────────────────────────────────────
+/** 하나도 없을 땐 빈 화면의 버튼 하나만 */
+function _topAdd(show) { document.getElementById('btn-add-watchlist')?.toggleAttribute('hidden', !show); }
+
 function _renderPortfolioTab(holdings, container) {
+  _topAdd(holdings.length > 0);
   if (!holdings.length) {
-    container.innerHTML = `
-      <div class="fin-empty">
-        <div class="fin-empty-icon">
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/></svg>
-        </div>
-        <div class="fin-empty-title">보유종목이 없어요</div>
-        <div class="fin-empty-desc">종목을 추가하고 평균단가와 수량을<br>입력하면 수익률을 추적할 수 있어요</div>
-        <button class="fin-empty-btn" id="fin-add-holding-empty">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          보유종목 추가
-        </button>
-      </div>`;
+    container.innerHTML = `<div class="card">${emptyState({
+      icon: '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/></svg>',
+      title: '가진 종목이 없어요',
+      body: '평균단가와 수량을 넣으면<br>얼마나 벌었는지 보여 드려요',
+      action: '<button class="btn btn-primary fin-empty-btn" id="fin-add-holding-empty">가진 종목 추가</button>',
+    })}</div>`;
     container.querySelector('#fin-add-holding-empty')?.addEventListener('click', () => {
       document.getElementById('btn-add-watchlist')?.click();
       setTimeout(() => {
@@ -131,21 +130,14 @@ function _renderWatchlistTab(watchOnly, container) {
     ${filters.map(f => `<button class="fin-market-pill${_finMarketFilter === f.key ? ' active' : ''}" data-filter="${f.key}">${f.label}</button>`).join('')}
   </div>`;
 
+  _topAdd(watchOnly.length > 0);
   if (!filtered.length) {
-    html += `<div class="fin-empty">
-      <div class="fin-empty-icon">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
-      </div>
-      <div class="fin-empty-title">${watchOnly.length ? _finMarketFilter + ' 관심종목이 없어요' : '관심종목이 없어요'}</div>
-      <div class="fin-empty-desc">${watchOnly.length ? '다른 시장 필터를 선택해 보세요' : '주식, ETF, 코인을 추가하면<br>실시간 시세를 확인할 수 있어요'}</div>
-      ${!watchOnly.length ? `<button class="fin-empty-btn" id="fin-add-watch-empty">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        관심종목 추가
-      </button>
-      <div class="fin-empty-tips">
-        <span>🇰🇷 005930 삼성전자</span><span>🇺🇸 AAPL 애플</span><span>₿ BTC-USD</span>
-      </div>` : ''}
-    </div>`;
+    html += `<div class="card">${emptyState({
+      icon: '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>',
+      title: watchOnly.length ? `${_finMarketFilter} 관심종목이 없어요` : '관심종목이 없어요',
+      body: watchOnly.length ? '다른 시장을 눌러 보세요' : '눈여겨보는 주식, ETF, 코인을 담고<br>가격을 적어 두면 모아서 볼 수 있어요',
+      action: watchOnly.length ? '' : '<button class="btn btn-primary fin-empty-btn" id="fin-add-watch-empty">관심종목 추가</button>',
+    })}</div>`;
   } else {
     html += filtered.map(item => _renderWatchCard(item)).join('');
   }

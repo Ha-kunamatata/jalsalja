@@ -7,6 +7,7 @@ import type { Card, Entry, LedgerData, LedgerItem } from './types';
 import { NON_SPENDING } from './insights';
 import { merchantKey, entryCategoryFor } from './bankImport';
 import { matchEntries } from './fixedSync';
+import { fitLevel, shrunkFactors, nearHoliday, payPhase, KEEP } from './spendLevel';
 
 export interface SpendModel {
   ok: boolean;
@@ -24,20 +25,28 @@ export interface SpendModel {
   cardBill: Record<string, number>;
   /** 요일별 하루 지출 관측값 (시뮬레이션용) */
   pool: number[][];
-  /** 달마다의 수준 차이 (중앙값 대비 비율, 시뮬레이션용) */
-  levelPool: number[];
   /** 카드값만 넣는 카드의 월 금액 관측값 (시뮬레이션용) */
   billPool: Record<string, number[]>;
-  /** 최근 6주 수준이 바뀌어 옮긴 비율 (0이면 그대로, 0.3이면 30% 올림) */
+  /** 요즘 수준이 평소(기록 전체)와 다른 비율 (0.3이면 30% 높다). 우연으로 볼 만하면 0 */
   shift?: number;
   /** 1년에 한두 번 나가는 큰 지출을 하루로 나눈 몫 (daily 안에 포함) */
   lumpy?: number;
   /** 은행 내역에서 찾은 카드값 흐름 (예측에 결제일마다 넣는다) */
   billStreams?: BillStream[];
-  /** 서서히 늘거나 주는 추세로 옮긴 비율 */
-  trend?: number;
-  /** 한 달 앞 수준 예측의 로그 오차 폭 (있으면 levelPool 대신 로그정규로 뽑는다) */
-  levelSigma?: number;
+  /** 지금 수준을 모르는 정도와, 한 주마다 수준이 움직이는 폭 (비율의 표준편차) */
+  levelSd?: number;
+  drift?: number;
+  /** 기록 전체 평균 수준이 지금 수준의 몇 배인지 (앞날로 갈수록 이쪽으로 서서히 돌아간다) */
+  home?: number;
+  /** 기준일 (이날부터 며칠 뒤인지로 위 되돌아가기를 센다) */
+  asOf?: number;
+  /** 월급날과, 월급 뒤 구간별 비중 */
+  payday?: number;
+  phase?: number[];
+  /** 설날, 추석 직전 한 주 비중 */
+  holiday?: number;
+  /** 큰 지출이 하루에 생길 확률, 나온 횟수, 금액들 */
+  big?: { rate: number; n: number; pool: number[] };
 }
 
 export interface BillStream { id: string; name: string; day: number; amount: number; lastPaid: string }
@@ -121,7 +130,7 @@ export function buildSpendModel(
   const lookback = opts.lookback ?? 365;
   const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const end = new Date(t0.getTime() - DAY); // 어제까지 (오늘은 아직 진행 중)
-  const empty: SpendModel = { ok: false, days: 0, months: 0, daily: 0, weekday: [1, 1, 1, 1, 1, 1, 1], cardMonthly: {}, cardBill: {}, pool: [[], [], [], [], [], [], []], levelPool: [], billPool: {} };
+  const empty: SpendModel = { ok: false, days: 0, months: 0, daily: 0, weekday: [1, 1, 1, 1, 1, 1, 1], cardMonthly: {}, cardBill: {}, pool: [[], [], [], [], [], [], []], billPool: {} };
 
   const credit = new Set(cards.filter((c) => c.type !== 'debit').map((c) => c.id));
   const fixedFn = fixedMatcher(entries, 'expense', ledger, t0);
@@ -154,10 +163,8 @@ export function buildSpendModel(
   const isBig = (it: LedgerItem) => (Number(it.amount) || 0) >= bigLine;
 
   const byDay: number[] = [];
-  const bigDay: number[] = []; // 그날 큰 지출 (시뮬레이션에서 다시 섞어 뽑는다)
   const wdOf: number[] = [];
   const monthTotal = new Map<string, number>();
-  const monthBig = new Map<string, number>();
   const monthCard = new Map<string, Map<string, number>>();
   const monthDays = new Map<string, number>();
   for (let i = 0; i < days; i++) {
@@ -166,10 +173,9 @@ export function buildSpendModel(
     const mk = dk.slice(0, 7);
     monthDays.set(mk, (monthDays.get(mk) || 0) + 1);
     let sum = 0;
-    let big = 0;
     for (const it of ledger[dk] || []) {
       if (!isVariable(it, isFixed)) continue;
-      if (isBig(it)) { big += Number(it.amount) || 0; continue; }
+      if (isBig(it)) continue;
       const amt = Number(it.amount) || 0;
       sum += amt;
       if (it.cardId && !it.acct && credit.has(it.cardId)) {
@@ -179,124 +185,72 @@ export function buildSpendModel(
       }
     }
     byDay.push(sum);
-    bigDay.push(big);
-    monthBig.set(mk, (monthBig.get(mk) || 0) + big);
     wdOf.push(d.getDay());
     monthTotal.set(mk, (monthTotal.get(mk) || 0) + sum);
   }
 
-  // 수준: 다 채운 달이 2개 이상이면 월 합계의 중앙값 (큰 한 번의 지출에 덜 흔들린다)
   const fullMonths = [...monthDays].filter(([mk, n]) => {
     const [y, m] = mk.split('-').map(Number);
     return n === new Date(y, m, 0).getDate();
   }).map(([mk]) => mk);
   const meanDaily = byDay.reduce((s, v) => s + v, 0) / days;
-  let daily = meanDaily;
-  let levelPool: number[] = [];
-  let levelSigma = 0;
-  if (fullMonths.length >= 2) {
-    const perDay = fullMonths.map((mk) => (monthTotal.get(mk) || 0) / (monthDays.get(mk) || 1));
-    const med = median(perDay.slice(-6));
-    daily = med;
-    if (med > 0) levelPool = perDay.map((v) => v / med);
-    // 실제로 앞을 맞혀 본 오차로 흔들림을 잡는다: 각 달을 그 전 달들의 중앙값으로 예측했을 때의 비율.
-    // 같은 달을 자기 자신과 비교하면 퍼짐이 작게 나와 (특히 꾸준히 늘거나 계절을 타면) 범위가 너무 좁았다.
-    // 흔들림은 큰 지출까지 넣은 달 합계로 본다 (큰 지출이 낀 달도 범위 안에 들어오게)
-    const allPerDay = fullMonths.map((mk) => ((monthTotal.get(mk) || 0) + (monthBig.get(mk) || 0)) / (monthDays.get(mk) || 1));
-    const ahead: number[] = [];
-    for (let j = 1; j < allPerDay.length; j++) {
-      const p = median(allPerDay.slice(0, j));
-      if (p > 0) ahead.push(allPerDay[j] / p);
-    }
-    // 몇 개 안 되는 비율을 그대로 뽑으면 들쭉날쭉하니, 로그 오차의 제곱평균으로 매끄러운 로그정규 폭을 만든다.
-    // (치우침까지 폭에 넣고, 표본이 적은 만큼 √(1+1/k)로 넓힌다)
-    if (ahead.length >= 2) {
-      const ms = ahead.reduce((s2, r) => s2 + Math.log(r) ** 2, 0) / ahead.length;
-      levelSigma = Math.min(0.8, Math.sqrt(ms * (1 + 1 / ahead.length)));
-    }
-  }
 
-  // 최근 수준 변화: 최근 6주가 그 전과 뚜렷이 다르면 (이사, 이직, 생활 변화) 최근 쪽으로 옮긴다.
-  // 한 번 크게 쓴 날에 흔들리지 않게 상위 5%를 잘라 비교하고, 웰치 t가 충분히 클 때만 움직인다.
-  const R = 42;
-  let shift = 0, shiftSe = 0;
-  if (days >= R + 28) {
-    const cap = quantile([...byDay].sort((x, y) => x - y), 0.95);
-    const clip = byDay.map((v) => Math.min(v, cap));
-    const rec = clip.slice(-R), old = clip.slice(0, -R);
-    const mv = (xs: number[]) => {
-      const m = xs.reduce((s2, v) => s2 + v, 0) / xs.length;
-      return { m, v: xs.reduce((s2, x) => s2 + (x - m) ** 2, 0) / Math.max(1, xs.length - 1) };
-    };
-    const a = mv(rec), b = mv(old);
-    const t = (a.m - b.m) / Math.sqrt(a.v / rec.length + b.v / old.length || 1);
-    if (Math.abs(t) >= 3 && b.m > 0) {
-      // 잘라낸 평균의 비율만큼 수준을 옮긴다 (큰 지출이 섞인 원래 수준은 그대로 둔다)
-      const ratio = a.m / b.m;
-      shift = ratio - 1;
-      daily *= ratio;
-      // 6주로 잡은 새 수준도 확실하지 않다: 로그 비율의 표준오차(델타법)만큼 폭을 더 넓힌다
-      shiftSe = Math.sqrt(a.v / (rec.length * a.m ** 2) + b.v / (old.length * b.m ** 2));
-    }
-  }
-
-  if (shiftSe) levelSigma = Math.min(0.8, Math.sqrt(levelSigma ** 2 + shiftSe ** 2));
-
-  // 서서히 늘거나 주는 추세: 달마다 수준의 로그 기울기를 테일-센(쌍별 기울기의 중앙값)으로 잡는다.
-  // 석 달짜리 무작위 값도 셋 중 하나는 한 방향으로 줄 서기 때문에, 4개월 이상에서
-  // 켄달 순위검정의 정확한 p값이 0.1 아래일 때만 다음 달로 감쇠(0.6)해 늘린다.
-  // 계단처럼 한 번에 바뀐 경우는 위 수준 변화가 이미 맡으니 겹쳐 쓰지 않는다.
-  let trend = 0;
-  if (!shift && fullMonths.length >= 4 && daily > 0) {
-    const lv = fullMonths.map((mk) => Math.log(Math.max(1, (monthTotal.get(mk) || 0) / (monthDays.get(mk) || 1))));
-    const k = lv.length;
-    const slopes: number[] = [];
-    let inv = 0, up = 0;
-    for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) {
-      const sl = (lv[j] - lv[i]) / (j - i);
-      slopes.push(sl);
-      if (sl > 0) up++; else if (sl < 0) inv++;
-    }
-    if (kendallP(k, Math.min(inv, up)) <= 0.1) {
-      const b = median(slopes);
-      // 중앙값은 가운데 달 수준이니, 다음 달까지 (k-1)/2+1 달을 감쇠 0.6으로 늘린다
-      const t = Math.max(-0.4, Math.min(0.6, Math.exp(b * ((k - 1) / 2 + 1) * 0.6) - 1));
-      // 3%도 안 되는 움직임은 순서만 맞았을 뿐 의미가 없다
-      if (Math.abs(t) >= 0.03) { trend = t; daily *= 1 + t; }
-    }
-  }
-
-  // 요일 비중: 관측이 적은 요일은 평균(1) 쪽으로 당긴다
-  const wdSum = Array(7).fill(0), wdN = Array(7).fill(0);
-  const pool: number[][] = [[], [], [], [], [], [], []];
-  // 요일 비중은 평소 지출로, 뽑기 주머니는 큰 지출까지 넣은 실제 하루로 (가끔 크게 나가는 날도 그대로 나오게)
-  // 뽑기 주머니는 최근 반년 (요즘 쓰는 모습에 가깝게)
-  byDay.forEach((v, i) => { wdSum[wdOf[i]] += v; wdN[wdOf[i]]++; if (i >= days - 183) pool[wdOf[i]].push(v + bigDay[i]); });
-  const K = 4;
-  let weekday = wdSum.map((s, i) => {
-    const raw = meanDaily > 0 && wdN[i] ? s / wdN[i] / meanDaily : 1;
-    return (raw * wdN[i] + K) / (wdN[i] + K);
-  });
+  // ── 그날의 평소 비중: 요일 × 월급 뒤 며칠째 × 명절 앞. 관측이 적으면 1로 당긴다 ──
+  const payday = paydayOf(entries);
+  const dates = byDay.map((_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+  // 하루 한 번 크게 쓴 날이 비중을 흔들지 않게 상위 2%를 자른 값으로 본다
+  const cap = quantile([...byDay].sort((x, y) => x - y), 0.98);
+  const clip = byDay.map((v) => Math.min(v, cap));
+  const ones = byDay.map(() => 1);
+  let weekday = shrunkFactors(clip, wdOf, 7, ones, 0.35);
   const wAvg = weekday.reduce((s, v) => s + v, 0) / 7;
   weekday = weekday.map((w) => w / wAvg);
+  let base = wdOf.map((w) => weekday[w]);
+  let phase: number[] | undefined;
+  if (payday && days >= 56) {
+    const g = dates.map((d) => payPhase(d, payday));
+    const f = shrunkFactors(clip, g, 4, base, 0.2);
+    // 한 달을 평균 내면 1이 되게
+    const fAvg = (f[0] * 4 + f[1] * 6 + f[2] * 10 + f[3] * 10.4) / 30.4;
+    phase = f.map((v) => v / fAvg);
+    base = base.map((w, i) => w * phase![g[i]]);
+  }
+  const hol = dates.map((d) => (nearHoliday(d) ? 0 : -1));
+  const holiday = hol.some((h) => h === 0) ? Math.max(0.7, Math.min(2.5, shrunkFactors(byDay, hol, 1, base, 0.4)[0])) : 1;
+  base = base.map((w, i) => (hol[i] === 0 ? w * holiday : w));
+
+  const fit = fitLevel(byDay, base);
+  let daily = fit ? fit.level : meanDaily;
+  const home = fit ? fit.mean / fit.level : 1;
+  // 요즘 수준이 평소와 다르다고 말할 만한가 (모르는 정도의 1.3배를 넘을 때만)
+  const shift = fit && Math.abs(fit.level / fit.mean - 1) > Math.max(0.1, 1.3 * fit.sd) ? fit.level / fit.mean - 1 : 0;
+
+  // 뽑기 주머니는 최근 반년 (요즘 쓰는 모습에 가깝게). 큰 지출은 따로 뽑는다
+  const pool: number[][] = [[], [], [], [], [], [], []];
+  byDay.forEach((v, i) => { if (i >= days - 183) pool[wdOf[i]].push(v / base[i]); });
 
   // 큰 지출은 최근 1년(기록이 그보다 짧으면 그 기간, 최소 90일)에 나간 총액을 하루로 나눠 더한다
   let lumpy = 0;
+  let big: SpendModel['big'];
   {
     const yFrom = new Date(end.getTime() - 364 * DAY);
-    let first: string | null = null, total = 0, n = 0;
+    let first: string | null = null, n = 0;
+    const amts: number[] = [];
     for (const [dk, items] of Object.entries(ledger || {})) {
       if (dk < key(yFrom) || dk > endKey) continue;
       for (const it of items || []) {
         if (it.type !== 'expense') continue;
         if (!first || dk < first) first = dk;
-        if (isVariable(it, isFixed) && isBig(it)) { total += Number(it.amount) || 0; n++; }
+        if (isVariable(it, isFixed) && isBig(it)) { amts.push(Number(it.amount) || 0); n++; }
       }
     }
-    if (first && total > 0) {
+    if (first && n) {
       const span = Math.round((end.getTime() - new Date(+first.slice(0, 4), +first.slice(5, 7) - 1, +first.slice(8, 10)).getTime()) / DAY) + 1;
-      // 한두 번 본 것만으로 앞으로도 똑같이 나간다고 보긴 이르다: n/(n+1)로 줄인다 (한 번이면 절반)
-      if (span >= 90) lumpy = (total / span) * (n / (n + 1));
+      // 횟수: 1년에 두 번쯤은 누구나 있다고 보고 (반년치 사전값) 관측과 섞는다. 짧은 기록의 한 번을 1년 내내로 늘리지 않게
+      const rate = (n + 1) / (span + 182);
+      const avg = amts.reduce((a, b) => a + b, 0) / n;
+      lumpy = rate * avg;
+      big = { rate, n, pool: amts };
     }
   }
   daily += lumpy;
@@ -382,29 +336,45 @@ export function buildSpendModel(
     cardMonthly,
     cardBill,
     pool,
-    levelPool,
     billPool,
     shift,
-    trend,
-    levelSigma,
+    home,
+    asOf: t0.getTime(),
+    payday,
+    phase,
+    holiday,
+    big,
+    levelSd: fit?.sd ?? 0.3,
+    drift: fit?.drift ?? 0.05,
   };
 }
 
-/**
- * 켄달 순위검정의 정확한 양쪽 p값: 무작위 순서 k개에서 뒤집힌 쌍이 inv개 이하로 나올 확률 × 2.
- * (마호니안 수로 뒤집힌 쌍 개수의 분포를 센다)
- */
-export function kendallP(k: number, inv: number): number {
-  let dist = [1];
-  for (let n = 2; n <= k; n++) {
-    const next = Array(dist.length + n - 1).fill(0);
-    for (let i = 0; i < dist.length; i++) for (let j = 0; j < n; j++) next[i + j] += dist[i];
-    dist = next;
+/** 월급날: 매달 들어오는 가장 큰 고정 수입의 날짜 (없으면 0) */
+export function paydayOf(entries: Entry[]): number {
+  let best = 0, day = 0;
+  for (const e of entries || []) {
+    if (e.type !== 'income' || e.repeat !== '매월') continue;
+    const a = Number(e.amount) || 0, d = Number(e.day) || 0;
+    if (a > best && d > 0) { best = a; day = d; }
   }
-  const total = dist.reduce((a, b) => a + b, 0);
-  let tail = 0;
-  for (let i = 0; i <= inv && i < dist.length; i++) tail += dist[i];
-  return Math.min(1, (2 * tail) / total);
+  return day;
+}
+
+/** 생활비를 k배로 바꾼 모델 ('10% 줄이면 어떻게 될까') */
+export function scaleModel(m: SpendModel, k: number): SpendModel {
+  return { ...m, daily: m.daily * k, lumpy: (m.lumpy || 0) * k, big: m.big && { ...m.big, pool: m.big.pool.map((v) => v * k) } };
+}
+
+/** 그날 생활비가 평소 하루(daily)의 몇 배인지: 요일, 월급 뒤 며칠째, 명절, 그리고 평소 수준으로 서서히 돌아가기 */
+export function dayWeight(m: SpendModel, d: Date): number {
+  let w = m.weekday[d.getDay()];
+  if (m.phase && m.payday) w *= m.phase[payPhase(d, m.payday)];
+  if (m.holiday && m.holiday !== 1 && nearHoliday(d)) w *= m.holiday;
+  if (m.home && m.asOf) {
+    const weeks = Math.max(0, (d.getTime() - m.asOf) / (7 * DAY));
+    w *= m.home + (1 - m.home) * Math.pow(KEEP, weeks);
+  }
+  return w;
 }
 
 /** 같은 입력이면 같은 결과가 나오는 난수 (차트가 그릴 때마다 흔들리지 않게) */
@@ -419,6 +389,24 @@ export function rng(seed: number) {
   };
 }
 
+/** 표준정규분포의 역함수 (에이클럼 근사, 오차 1e-9 아래) */
+export function normInv(p: number): number {
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  if (p <= 0) return -Infinity;
+  if (p >= 1) return Infinity;
+  const lo = 0.02425;
+  if (p < lo || p > 1 - lo) {
+    const q = Math.sqrt(-2 * Math.log(p < lo ? p : 1 - p));
+    const x = (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+    return p < lo ? x : -x;
+  }
+  const q = p - 0.5, r = q * q;
+  return ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q) / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
 export interface SimDayInput {
   /** 추정치를 뺀 확정 증감 (수입 - 고정 지출) */
   fixedDelta: number;
@@ -427,10 +415,14 @@ export interface SimDayInput {
   est: number;
   /** 이 날 결제될 카드 예상액 */
   bills: { id: string; amt: number }[];
+  /** 금액이 흔들리는 고정 항목 (들어오면 +, 나가면 -). fixedDelta에 이미 들어 있고, 여기서는 흔들림만 더한다 */
+  shaky?: { amt: number; sd: number }[];
 }
 
 export interface SimResult {
   p10: number[];
+  p25: number[];
+  p75: number[];
   p50: number[];
   p90: number[];
   /** 기간 안에 한 번이라도 기준선 아래로 내려갈 확률 */
@@ -444,7 +436,7 @@ export interface SimResult {
 
 /**
  * 몬테카를로: 지난 기록의 하루하루를 같은 요일끼리 다시 뽑고,
- * 달마다의 수준 차이도 한 번씩 뽑아 미래 잔고를 여러 번 굴린다.
+ * 지금 수준을 모르는 정도, 수준이 주마다 움직이는 폭, 가끔 나가는 큰 지출까지 함께 흔든다.
  */
 export function simulateBalance(
   start: number,
@@ -474,24 +466,40 @@ export function simulateBalance(
   const poolMean = model.pool.map((p) => (p.length ? p.reduce((s, v) => s + v, 0) / p.length : 0));
   const billMed: Record<string, number> = {};
   for (const [id, p] of Object.entries(model.billPool)) billMed[id] = median(p);
+  const nrm = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+  const sd0 = model.levelSd ?? 0, drift = model.drift ?? 0;
+  const lumpShare = model.big && model.daily > 0 ? Math.min(1, (model.lumpy || 0) / model.daily) : 0;
+  const zs = Array.from({ length: runs }, (_, r) => normInv((r + 0.5) / runs));
+  for (let i = runs - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [zs[i], zs[j]] = [zs[j], zs[i]]; }
   let below = 0, neg = 0;
   for (let r = 0; r < runs; r++) {
-    let level = 1;
-    if (model.levelSigma && model.levelSigma > 0) {
-      // 박스-뮬러 정규난수, 평균이 1이 되게 -σ²/2로 맞춘다
-      const z = Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
-      level = Math.exp(model.levelSigma * z - model.levelSigma ** 2 / 2);
-    } else if (model.levelPool.length >= 3) level = model.levelPool[Math.floor(rand() * model.levelPool.length)];
+    // 첫 수준은 고르게 나눠 뽑는다 (층화): 같은 횟수로도 범위가 덜 출렁인다
+    let dev = sd0 * zs[r];
+    let lv = Math.exp(dev - (sd0 * sd0) / 2);
+    let v = sd0 * sd0;
+    // 큰 지출이 얼마나 자주 생기는 해인지도 모른다
+    const bigP = model.big ? model.big.rate * Math.exp(0.7 / Math.sqrt(model.big.n + 1) * nrm() - 0.245 / (model.big.n + 1)) : 0;
     let bal = start, hitBelow = false, hitNeg = false, lo = Infinity;
     for (let i = 0; i < n; i++) {
       const d = daysIn[i];
       bal += d.fixedDelta;
+      if (i > 0 && i % 7 === 0 && drift > 0) {
+        dev = dev * KEEP + drift * nrm();
+        v = v * KEEP * KEEP + drift * drift;
+        lv = Math.exp(dev - v / 2);
+      }
       if (d.est > 0) {
         const p = model.pool[d.weekday];
         const pm = poolMean[d.weekday];
-        const draw = p.length && pm > 0 ? p[Math.floor(rand() * p.length)] * (d.est / pm) : d.est;
-        bal -= draw * level * scale;
+        const reg = d.est * (1 - lumpShare);
+        const draw = p.length && pm > 0 ? p[Math.floor(rand() * p.length)] * (reg / pm) : reg;
+        bal -= draw * lv * scale;
+        if (model.big && rand() < bigP) {
+          const bp = model.big.pool;
+          bal -= bp[Math.floor(rand() * bp.length)] * Math.exp(0.35 * nrm() - 0.06) * (d.est / (model.daily || 1)) * scale;
+        }
       }
+      if (d.shaky) for (const f of d.shaky) bal += f.amt * (Math.exp(f.sd * nrm() - (f.sd * f.sd) / 2) - 1);
       for (const c of d.bills) {
         const p = model.billPool[c.id];
         const pm = billMed[c.id] || 0;
@@ -508,15 +516,17 @@ export function simulateBalance(
     if (hitBelow) below++;
     if (hitNeg) neg++;
   }
-  const p10: number[] = [], p50: number[] = [], p90: number[] = [];
+  const p10: number[] = [], p25: number[] = [], p50: number[] = [], p75: number[] = [], p90: number[] = [];
   const col = new Float64Array(runs);
   for (let i = 0; wantPaths && i < n; i++) {
     for (let r = 0; r < runs; r++) col[r] = out[r * n + i];
     col.sort();
     p10.push(quantile(col, 0.1));
+    p25.push(quantile(col, 0.25));
     p50.push(quantile(col, 0.5));
+    p75.push(quantile(col, 0.75));
     p90.push(quantile(col, 0.9));
   }
   mins.sort((a, b) => a - b);
-  return { p10, p50, p90, pBelow: below / runs, pNegative: neg / runs, runs, mins };
+  return { p10, p25, p50, p75, p90, pBelow: below / runs, pNegative: neg / runs, runs, mins };
 }

@@ -493,14 +493,18 @@ function conditionBox(h: HealthData, ui: UIState) {
       </div></div>`;
   };
   const pain = c.pain || [];
+  const cup = (v: number | undefined, l: string) => (v == null ? '' : v === 0 ? `${l} 안 마심` : `${l} ${v}잔`);
+  const said = [cup(c.caffeine, '카페인'), cup(c.alcohol, '술'), pain.length > 1 ? `${pain[0]} 외 ${pain.length - 1}` : pain[0] || ''].filter(Boolean).join(', ');
   const chips = PAIN_TAGS.map((t) => `<button type="button" class="hl-chip${pain.includes(t) ? ' on' : ''}" data-hact="pain" data-v="${t}" aria-pressed="${pain.includes(t)}">${t}</button>`).join('');
   return `
+      <details class="hl-body hl-cond-more" data-k="cond">
+      <summary>카페인, 음주, 불편한 곳 <span class="hl-muted">${esc(said || '더 적기')}</span></summary>
       <div class="hl-cond">
         ${step('caffeine', '카페인')}
         ${step('alcohol', '음주')}
         <p class="hl-hint top0">안 마신 날은 빼기를 눌러 '안 마심'으로 남겨 두세요. 수면과 비교할 때 써요.</p>
         <div class="hl-chips-wrap"><span class="lbl">불편한 곳</span><div class="hl-chips">${chips}</div></div>
-      </div>`;
+      </div></details>`;
 }
 
 // ---------- 영양제와 약 ----------
@@ -646,7 +650,7 @@ function vitalsCard(h: HealthData, ui: UIState) {
         <div><h2>${icon('heart')}심박과 혈압</h2><p class="sub">${has ? esc(parts.join(', ')) : '편히 쉰 상태에서 잰 값을 적어 보세요'}</p></div>
         ${v.sys != null && v.dia != null ? bpBadge(v.sys, v.dia) : ''}
       </div>
-      <details class="hl-body hl-vitals-more" ${has ? 'open' : ''}>
+      <details class="hl-body hl-vitals-more">
       <summary>${has ? '고치기' : '잰 값 적기'}</summary>
       <form class="hl-form hl-vitals-form" data-hform="vitals">
         <div class="three">

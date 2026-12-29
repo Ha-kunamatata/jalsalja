@@ -14,6 +14,7 @@ import { upcomingCardBills, ddayText } from '../cardBills';
 import { upcomingLoanPayments } from '../loans';
 import { onboardSteps, onboardActive, sawForecast } from '../onboard';
 import { getCashOutlook, outlookHeadline } from './forecast';
+import { outlookNow } from '../outlookNow';
 import { isBalanceHidden, applyBalanceVisibility } from '../balanceMask';
 import { unusualPayments } from '../insights';
 import { fixedMatcher } from '../spendModel';
@@ -269,7 +270,7 @@ export function renderHome() {
     if (o) {
       const hl = outlookHeadline(o);
       const until = o.nextIncome ? `${escapeHtml(o.nextIncome.name)}까지` : '30일 동안';
-      const safe = o.safeDaily != null ? `<span class="hoc-safe">${until} 하루 <b>${o.safeDaily === 0 ? '0원' : fmtShort(o.safeDaily)}</b></span>` : '';
+      const safe = o.safeDaily != null ? `<span class="hoc-safe"><span>${until} 하루에 써도 되는 돈</span><b>${o.safeDaily === 0 ? '0원' : fmtShort(o.safeDaily)}</b></span>` : '';
       alertEl.className = `home-outlook lv-${o.level}`;
       alertEl.setAttribute('role', 'button');
       alertEl.setAttribute('tabindex', '0');
@@ -278,8 +279,10 @@ export function renderHome() {
       alertEl.style.display = '';
       alertEl.innerHTML = `
         <span class="hoc-ic">${icon(o.level === 'ok' ? 'shield' : 'alert', 18)}</span>
-        <span class="hoc-txt"><b>${hl.title}</b><small>${hl.sub}</small>${safe}</span>
-        <span class="hoc-chev">${icon('chev', 16)}</span>`;
+        <span class="hoc-txt"><b>${hl.title}</b><small>${hl.sub}</small></span>
+        <span class="hoc-chev">${icon('chev', 16)}</span>
+        ${_miniForecast(o)}
+        ${safe}`;
     } else {
       alertEl.style.display = 'none';
     }
@@ -352,42 +355,29 @@ export function renderHome() {
     return;
   }
 
-  ul.innerHTML = upcoming
-    .map((f, i) => {
-      const isDanger = f.balance < state.dangerLine;
-      const dow = f.date.getDay();
-      const dayColor =
-        dow === 0
-          ? 'color:var(--red2)'
-          : dow === 6
-            ? 'color:var(--accent2)'
-            : 'color:var(--text3)';
-
-      return `
-        <div class="event-row stagger-item" data-forecast-idx="${i}" style="--stagger-idx:${Math.min(i,8)}">
-          <div class="event-left">
-            <span class="event-date">${f.date.getMonth() + 1}월 ${f.date.getDate()}일</span>
-            <span class="event-day" style="${dayColor}">${DAYS_KR[dow]}</span>
-            <div class="event-tags">
-              ${f.events
-                .slice(0, 2)
-                .map((ev) => `<span class="event-tag">${escapeHtml(ev.name)}</span>`)
-                .join('')}
-              ${f.events.length > 2 ? `<span class="event-tag">+${f.events.length - 2}</span>` : ''}
-            </div>
-          </div>
-          <div class="event-right">
-            ${f.income > 0 ? `<div class="event-delta money-strong" style="color:var(--green2)">${fmtSigned(f.income)}</div>` : ''}
-            ${f.expense - (f.est || 0) > 0 ? `<div class="event-delta money-strong" style="color:var(--red2)">${fmtSigned(-(f.expense - (f.est || 0)))}</div>` : ''}
-            <div class="event-bal" style="color:${isDanger ? 'var(--orange)' : 'var(--text3)'}">→ <span class="bal-amt">${fmtShort(f.balance)}</span></div>
-          </div>
-        </div>
-      `;
-    })
-    .join('');
+  ul.innerHTML = upcoming.map((f, i) => {
+    const dow = f.date.getDay();
+    const out = f.expense - (f.est || 0);
+    const names = f.events.slice(0, 2).map((ev) => escapeHtml(ev.name)).join(', ') + (f.events.length > 2 ? ` 외 ${f.events.length - 2}` : '');
+    const low = f.balance < state.dangerLine;
+    return `<div class="event-row" data-forecast-idx="${i}">
+      <div class="ev-date"><b>${f.date.getMonth() + 1}/${f.date.getDate()}</b><span class="${dow === 0 ? 'sun' : dow === 6 ? 'sat' : ''}">${DAYS_KR[dow]}</span></div>
+      <div class="ev-main"><b>${names}</b><span class="${low ? 'low' : ''}">잔고 <span class="bal-amt">${fmtShort(f.balance)}</span></span></div>
+      <div class="ev-amt">${f.income > 0 ? `<b class="in">${fmtSigned(f.income)}</b>` : ''}${out > 0 ? `<b>${fmtSigned(-out)}</b>` : ''}</div>
+    </div>`;
+  }).join('');
 }
 
-
+/** 잔고 진단 카드의 작은 3개월 선 */
+function _miniForecast(o) {
+  const { fc } = outlookNow();
+  const v = fc.map((f) => f.balance), line = state.dangerLine || 0;
+  const lo = Math.min(...v, 0), hi = Math.max(...v, line, 1), W = 320, H = 56;
+  const x = (i) => 4 + (i / (v.length - 1)) * (W - 8), y = (a) => 5 + (1 - (a - lo) / (hi - lo)) * (H - 10);
+  const d = v.map((a, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(a).toFixed(1)}`).join('');
+  return `<svg class="hoc-line bal-amt" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+    ${line > 0 ? `<line x1="4" x2="${W - 4}" y1="${y(line).toFixed(1)}" y2="${y(line).toFixed(1)}" class="hol-d"/>` : ''}<path d="${d}" class="hol-l"/></svg>`;
+}
 
 // ════════════════════════════════════════════════════════
 // 월별 결산 카드 (새 달 첫 접속 시)

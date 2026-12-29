@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const css = readFileSync(fileURLToPath(new URL('./styles/theme.css', import.meta.url)), 'utf8');
+const money = readFileSync(fileURLToPath(new URL('./styles/money.css', import.meta.url)), 'utf8').replace(/\s+/g, ' ');
 const flat = css.replace(/\s+/g, ' ');
 
 describe('화면 깨짐 방지 규칙', () => {
@@ -24,8 +25,8 @@ describe('화면 깨짐 방지 규칙', () => {
     expect(flat).toMatch(/\(orientation: landscape\) and \(max-height: 900px\) \{ body\[data-theme\] \.sheet-overlay:not\(\.ai-fullscreen\) \{ align-items: center;/);
     expect(flat).toMatch(/body\[data-theme\] \.bs-entry-panel \{[^}]*grid-template-areas/);
   });
-  it('홈 잔고 카드는 좁으면 수입, 지출을 한 줄씩 세우고 잔고 숫자는 카드 폭에 맞춘다', () => {
-    expect(flat).toMatch(/@container \(max-width: 21rem\) \{ body\[data-theme\] \.hero-stats-row \{ flex-direction: column;/);
+  it('홈 잔고 카드는 좁으면 세 칸을 두 칸으로 접고 잔고 숫자는 카드 폭에 맞춘다', () => {
+    expect(money).toMatch(/@container \(max-width: 15rem\) \{ body\[data-theme\] \.hero-stats-row \{ grid-template-columns: 1fr 1fr;/);
     expect(flat).toContain('.balance-display-wrap .balance-amount { font-size: min(var(--fs-hero), 15.5cqi);');
   });
   it('시트는 화면보다 길면 안에서 스크롤한다 (위가 잘리지 않게)', () => {
@@ -34,9 +35,8 @@ describe('화면 깨짐 방지 규칙', () => {
   it('그래프는 최소 폭 없이 카드에 맞춰 줄어든다 (끝 날짜가 숨지 않게)', () => {
     expect(flat).toContain('.chart-wrap svg { min-width: 0; }');
   });
-  it('가계부 요약과 전월 비교는 좁으면 칸 수를 줄인다', () => {
+  it('가계부 요약은 좁으면 칸 수를 줄인다', () => {
     expect(flat).toMatch(/body\[data-theme\] \.ledger-cal-summary \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\) !important;/);
-    expect(flat).toMatch(/body\[data-theme\] \.report-mom-grid \{ grid-template-columns: 1fr; \}/);
   });
 });
 

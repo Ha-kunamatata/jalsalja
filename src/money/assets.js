@@ -23,7 +23,8 @@ export function renderAssets() {
   trackAssetHistory(assets, dateKey(today()));
   const linked = ledgerAsset(assets);
   const total = getTotalAssets(assets);
-  const usable = getUsableMoney(assets);
+  // 가계부 통장을 자산에 안 넣었으면 가계부 잔고도 바로 쓸 수 있는 돈이다 (0원이라고 하면 헷갈린다)
+  const usable = getUsableMoney(assets) + (ledgerAsset(assets) ? 0 : Math.max(0, state.balance || 0));
   const byPurpose = getAssetsByPurpose(assets);
 
   // 용도별 비율 막대
@@ -139,7 +140,7 @@ export function renderAssets() {
         <div class="nw-line"><span>자산</span><b class="bal-amt">${fmtShort(total)}</b></div>
         <button type="button" class="nw-line nw-debt" data-nw-loans><span>부채 <small>대출 남은 원금</small></span><b class="bal-amt">−${fmtShort(debt)}</b></button>
       </div>` : ''}
-      ${assets.length ? `<div class="ah-usable"><span>바로 쓸 수 있는 돈 <small>비상금, 저축, 투자금, 부동산 빼고</small></span><b class="bal-amt">${fmtShort(usable)}</b></div>` : ''}
+      ${assets.length ? `<div class="ah-usable"><span>바로 쓸 수 있는 돈 <small>${linked ? '비상금, 저축, 투자금, 부동산 빼고' : '가계부 잔고를 더하고 비상금과 저축은 뺐어요'}</small></span><b class="bal-amt">${fmtShort(usable)}</b></div>` : ''}
       ${_doubleDebtHint(assets, hasDebt)}
       ${purposeBar}
       ${historyChart}

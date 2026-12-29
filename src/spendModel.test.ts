@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildSpendModel, simulateBalance, median, fixedMatcher, kendallP, type SimDayInput } from './spendModel';
+import { buildSpendModel, simulateBalance, median, normInv, fixedMatcher, type SimDayInput } from './spendModel';
 import type { Card, Entry, LedgerData } from './types';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -64,10 +64,10 @@ describe('buildSpendModel', () => {
       return out;
     });
     const m = buildSpendModel(l, [], cards, today);
-    // 평소 수준은 그대로, 큰 지출은 따로 절반 무게로 나눠 넣는다
+    // 평소 수준은 그대로. 큰 지출은 1년에 두 번쯤이라는 사전값과 섞은 횟수로 따로 넣는다
     expect(m.daily - (m.lumpy || 0)).toBeLessThan(10600);
-    expect(m.lumpy).toBeGreaterThan(2500000 / 185 / 2 - 500);
-    expect(m.lumpy).toBeLessThan(2500000 / 185 / 2 + 500);
+    expect(m.big).toMatchObject({ n: 1, pool: [2500000] });
+    expect(m.lumpy).toBeCloseTo((2500000 * 2) / (185 + 182), 0);
   });
 
   it('follows a lasting change in the recent six weeks', () => {
@@ -85,18 +85,17 @@ describe('buildSpendModel', () => {
       return [{ amount: Math.round(20000 * 1.08 ** m * (0.8 + ((d.getDate() * 7) % 5) / 10)) }];
     });
     const m = buildSpendModel(l, [], [], today);
-    // 최근 6주가 뚜렷이 높으면 수준 변화가, 아니면 추세가 맡는다
-    expect((m.shift || 0) + (m.trend || 0)).toBeGreaterThan(0.05);
+    expect(m.shift).toBeGreaterThan(0.05);
     // 가장 최근 달(11월) 수준 근처까지 따라온다
     expect(m.daily).toBeGreaterThan(20000 * 1.08 ** 4.5);
   });
 
-  it('leaves a flat spender without a trend and with a narrow level spread', () => {
+  it('calls a flat spender flat and keeps the level spread narrow', () => {
     const l = ledgerFor(new Date(2026, 5, 1), new Date(2026, 11, 2), (d) => [{ amount: 15000 + ((d.getDate() * 13) % 7) * 1000 }]);
     const m = buildSpendModel(l, [], [], today);
-    expect(m.trend).toBe(0);
-    expect(m.levelSigma).toBeGreaterThan(0);
-    expect(m.levelSigma).toBeLessThan(0.15);
+    expect(m.shift).toBe(0);
+    expect(m.levelSd).toBeGreaterThan(0);
+    expect(m.levelSd).toBeLessThan(0.15);
   });
 
   it('does not chase one big week', () => {
@@ -158,14 +157,11 @@ describe('bill streams from bank statements', () => {
   });
 });
 
-describe('kendallP', () => {
-  it('matches the exact rank test', () => {
-    // 4개가 완전히 한 방향: 24가지 중 양쪽 2가지
-    expect(kendallP(4, 0)).toBeCloseTo(2 / 24);
-    // 3개는 완전히 한 방향이어도 1/3이라 근거가 못 된다
-    expect(kendallP(3, 0)).toBeCloseTo(1 / 3);
-    // 6개에서 뒤집힌 쌍 2개 이하: (1+5+14)/720 × 2
-    expect(kendallP(6, 2)).toBeCloseTo(40 / 720);
+describe('normInv', () => {
+  it('matches the standard normal quantiles', () => {
+    expect(normInv(0.5)).toBeCloseTo(0, 8);
+    expect(normInv(0.9)).toBeCloseTo(1.2815515655, 6);
+    expect(normInv(0.01)).toBeCloseTo(-2.326347874, 6);
   });
 });
 

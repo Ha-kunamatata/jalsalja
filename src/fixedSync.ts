@@ -28,16 +28,17 @@ export function dayDist(a: number, b: number) {
 
 export interface Occ { dk: string; month: string; day: number; amount: number; item: LedgerItem }
 
-interface Flat { dk: string; it: LedgerItem; key: string; amount: number; day: number }
+interface Flat { /** 그날 0시 */ t: number; dk: string; it: LedgerItem; key: string; amount: number; day: number }
 
 function flatten(ledger: LedgerData, from: string, to: string): Flat[] {
   const out: Flat[] = [];
   for (const [dk, items] of Object.entries(ledger || {})) {
     if (dk < from || dk > to) continue;
+    const t = parse(dk).getTime();
     for (const it of items || []) {
       const amount = Number(it.amount) || 0;
       if (amount <= 0) continue;
-      out.push({ dk, it, key: merchantKey(it.memo || '') || merchantKey(it.category || ''), amount, day: +dk.slice(8, 10) });
+      out.push({ t, dk, it, key: merchantKey(it.memo || '') || merchantKey(it.category || ''), amount, day: +dk.slice(8, 10) });
     }
   }
   return out.sort((a, b) => (a.dk < b.dk ? -1 : a.dk > b.dk ? 1 : 0));
@@ -79,15 +80,16 @@ export function matchEntries(ledger: LedgerData, entries: Entry[], today: Date, 
       const ym = new Date(y, m0, 1);
       const mk = `${ym.getFullYear()}-${pad(ym.getMonth() + 1)}`;
       const due = effectiveDay(Number(e.day) || 1, ym.getFullYear(), ym.getMonth());
+      const dueT = new Date(ym.getFullYear(), ym.getMonth(), due).getTime();
       let best: Flat | null = null, bestScore = Infinity;
       for (const f of flat) {
+        // 달 경계 근처(1일 월급이 전달 말일에 들어오는 경우)도 그 달 몫으로 본다. 기록은 날짜순이다
+        const gap = Math.round((f.t - dueT) / DAY);
+        if (gap < -10) continue;
+        if (gap > 10) break;
         if (f.it.type !== e.type || used.has(f.it)) continue;
         const linked = f.it.fixedId === e.id;
         if (f.it.fixedId && !linked && fixedIds.has(f.it.fixedId)) continue; // 다른 항목 몫으로 정해진 기록
-        // 달 경계 근처(1일 월급이 전달 말일에 들어오는 경우)도 그 달 몫으로 본다
-        const dueDate = new Date(ym.getFullYear(), ym.getMonth(), due);
-        const gap = Math.round((parse(f.dk).getTime() - dueDate.getTime()) / DAY);
-        if (Math.abs(gap) > 10) continue;
         const rel = Math.abs(f.amount - e.amount) / Math.max(e.amount, 1);
         const byName = nameMatch(ek, f.key) || aliases.some((a) => nameMatch(a, f.key));
         let ok: boolean;

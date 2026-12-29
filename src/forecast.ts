@@ -2,8 +2,9 @@
 // forecast.ts — 잔고 예측 계산 로직
 // ════════════════════════════════════════════════════════
 import { today, addDays, dateKey, keyDate, yyyymm } from './utils';
-import { buildSpendModel, type SpendModel } from './spendModel';
+import { buildSpendModel, dayWeight, type SpendModel } from './spendModel';
 import { effectiveDay, settledInMonth, biweeklySettled, yearlyOn } from './fixedSync';
+import { fixedFits } from './fixedSpread';
 import { ledgerOnly } from './assets';
 import { state, DEFAULT_CARDS } from './state';
 import { loanPaymentsBetween, loanStatus, paidThisMonth } from './loans';
@@ -88,6 +89,7 @@ export function buildForecast(
     return settledMemo.get(ym)!;
   };
   const todayKey = dateKey(base);
+  const fits = useEst ? fixedFits(state.ledgerData || {}, state.entries as Entry[], base) : new Map();
   // 오늘 카드값을 이미 냈는지 (은행 '카드 대금' 줄이나 카드대금 기록이 비슷한 금액으로 있으면)
   const paidToday = (amt: number) => (state.ledgerData?.[todayKey] || []).some((it) =>
     it.type === 'expense' && (it.category === '이체' || it.category === '카드대금') && Math.abs((Number(it.amount) || 0) - amt) <= amt * 0.1);
@@ -138,10 +140,11 @@ export function buildForecast(
       // 31일 항목은 30일까지인 달엔 30일에 (2월은 말일에)
       if (e.repeat === '매월' && effectiveDay(Number(e.day), d.getFullYear(), d.getMonth()) === dom) {
         if (settledIn(ym).has(e.id)) continue;
-        pushEvent(e, amt, events, (v) => {
+        const fit = fits.get(e.id);
+        pushEvent(e, fit?.amount ?? amt, events, (v) => {
           if (e.type === 'income') income += v;
           else expense += v;
-        });
+        }, fit?.sd);
       } else if (e.repeat === '1회성' && e.date && String(e.date).slice(0, 10) === dk) {
         pushEvent(e, amt, events, (v) => {
           if (e.type === 'income') income += v;
@@ -234,7 +237,7 @@ export function buildForecast(
 
     // ── 생활비 추정 (현금, 체크카드) ── 오늘은 이미 잔고에 반영됐다고 본다
     if (est && i >= 1 && est.daily > 0) {
-      estCash = Math.round(est.daily * est.weekday[d.getDay()] * Math.max(0, 1 - typedShare));
+      estCash = Math.round(est.daily * dayWeight(est, d) * Math.max(0, 1 - typedShare));
       expense += estCash;
     }
 
@@ -261,12 +264,14 @@ function pushEvent(
   amt: number,
   events: ForecastEvent[],
   addFn: (v: number) => void,
+  sd?: number,
 ): void {
   addFn(amt);
   events.push({
     name: entry.name,
     amt,
     type: entry.type,
+    ...(sd ? { sd } : {}),
   });
 }
 

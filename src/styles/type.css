@@ -86,7 +86,7 @@ body[data-theme] :is(
   .balance-amount, .topbar-balance-amount, #topbar-balance, .summary-item-value, .hero-stat-val, .bal-amt, .money-strong,
   .entry-amount, .recent-tx-amount, .bs-tx-amount, .lday-card-amount, .bs-day-sum-val, .ledger-cal-sum-val,
   .ledger-day-expense, .ledger-day-income, .ledger-day-fixed, .ledger-day-amount, .lstat-cat-amt, .entries-summary-value,
-  .report-hdr-val, .report-mom-value, .report-mom-delta, .rcl-amt, .rcl-pct, .rti-amt,
+  .report-hdr-val, .rcl-amt, .rcl-pct, .rti-amt,
   .asset-amount, .detail-item-value, .card-month-total, .bar-value, .event-delta, .event-date, .wish-price,
   .imp-amt, .loan-big, .door-val b, .rg-leg-pct, .rg-sheet-num b, .t-value, .rw-val b,
   .hl-water-num b, .hl-week-grid b, .hl-bmi-val b, .hl-lift-vol b, .hl-lift-bests b, .hl-rest-time,
@@ -101,7 +101,7 @@ body[data-theme] :is(.entry-amount, .recent-tx-amount, .bs-tx-amount, .lday-card
   font-weight: var(--fw-num);
 }
 /* 카드의 주인공 숫자는 한 굵기 더 (900은 쓰지 않는다: 라벨과 겨루지 않게) */
-body[data-theme] :is(.balance-amount, .summary-item-value, .entries-summary-value, .report-hdr-val, .report-mom-value, .loan-big, .door-val b, .rg-sheet-num b, .t-value, .rw-val b, .yr-big) {
+body[data-theme] :is(.balance-amount, .summary-item-value, .entries-summary-value, .report-hdr-val, .loan-big, .door-val b, .rg-sheet-num b, .t-value, .rw-val b, .yr-big) {
   font-weight: var(--fw-num-focal);
 }
 
