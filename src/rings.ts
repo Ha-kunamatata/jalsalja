@@ -153,7 +153,7 @@ export function growthRing(ctx: RingContext, dk: string): Ring {
     raw,
     closed: raw >= 1,
     value: `${fmtMin(total)} / ${fmtMin(goal)}`,
-    short: `${fmtMin(total)} / ${fmtMin(goal)}`,
+    short: total > 0 ? fmtMin(total) : '아직',
     status,
     rule: `하루 목표 ${fmtMin(goal)}만큼 공부하면 차요. 복습 카드 2장은 1분으로 치고, 복습만으로는 절반까지 차요`,
     hint: raw >= 1 ? (raw >= 1.2 ? `목표보다 ${fmtMin(total - goal)} 더 했어요` : '오늘 목표를 채웠어요') : `공부 ${fmtMin(left)} 남았어요`,

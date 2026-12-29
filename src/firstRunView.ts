@@ -4,6 +4,7 @@
 //  계산은 firstRun.ts (순수 함수).
 // ════════════════════════════════════════════════════════
 import './styles/firstrun.css';
+import { outlookNow } from './outlookNow';
 import * as FR from './firstRun';
 import * as D from './health/date';
 import { projection, weightSeries } from './health/analytics';
@@ -366,7 +367,11 @@ function moneyInput(rec: FR.FirstRunRecord | null): FR.MoneyInsightInput {
 
 /** 홈 자금 카드: 월급날까지 하루에 쓸 돈 (월급날이나 잔고를 모르면 null) */
 export function paydayAllowanceNow(): FR.PaydayAllowance | null {
-  return FR.paydayAllowance(moneyInput(readRecord()));
+  const simple = FR.paydayAllowance(moneyInput(readRecord()));
+  if (!simple || simple.days === 0) return simple;
+  // 가계부가 쌓여 있으면 잔고 예측과 같은 숫자를 쓴다 (열에 아홉은 기준선 위에 남는 금액)
+  const { o } = outlookNow();
+  return o.probabilistic && o.safeDaily != null && o.nextIncome?.i === simple.days ? { ...simple, perDay: o.safeDaily } : simple;
 }
 
 function insights(rec: FR.FirstRunRecord): FR.Insight[] {

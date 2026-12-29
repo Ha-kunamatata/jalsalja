@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // money/wishlist.js — 위시리스트
 // ════════════════════════════════════════════════════════
+import { emptyState } from '../emptyState';
 import { icon } from './icons';
 import { fmtShort, escapeHtml } from '../utils';
 import { state } from '../state';
@@ -81,11 +82,11 @@ export function renderWishlist() {
 
   if (!filtered.length) {
     const isEmpty = !wishlist.length;
-    container.innerHTML = `<div class="empty-state">
-      <div class="empty-state-icon">${icon(_wishFilter === 'bought' ? 'check' : 'bag', 32, 1.5)}</div>
-      <div class="empty-state-title">${isEmpty ? '아직 담은 물건이 없어요' : _wishFilter === 'bought' ? '아직 산 물건이 없어요' : '이 조건에 맞는 물건이 없어요'}</div>
-      <div class="empty-state-desc">${isEmpty ? '사고 싶은 물건을 담으면<br>언제 사도 괜찮은지 계산해 드려요' : '다른 조건을 눌러 보세요'}</div>
-    </div>`;
+    container.innerHTML = `<div class="card">${emptyState({
+      icon: icon(_wishFilter === 'bought' ? 'check' : 'bag', 32, 1.5),
+      title: isEmpty ? '아직 담은 물건이 없어요' : _wishFilter === 'bought' ? '아직 산 물건이 없어요' : '이 조건에 맞는 물건이 없어요',
+      body: isEmpty ? '사고 싶은 물건을 담으면<br>언제 사도 괜찮은지 계산해 드려요' : '다른 조건을 눌러 보세요',
+    })}</div>`;
     // 하나도 없으면 거를 것도 없으니 필터 칩을 숨긴다
     document.querySelector('[data-wish-filter]')?.parentElement?.toggleAttribute('hidden', isEmpty);
     return;

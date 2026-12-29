@@ -148,7 +148,10 @@ function render() {
     exercise: () => V.viewExercise(data, ui),
   };
   root.classList.remove('enter'); // 나타나는 움직임은 탭을 옮길 때만 (setTab)
+  // 다시 그려도 펼쳐 둔 줄은 그대로
+  const open = new Set([...root.querySelectorAll<HTMLDetailsElement>('details[data-k][open]')].map((d) => d.dataset.k));
   root.innerHTML = views[ui.tab]();
+  if (open.size) root.querySelectorAll<HTMLDetailsElement>('details[data-k]').forEach((d) => { if (open.has(d.dataset.k)) d.open = true; });
   applyTwoCol(root, `health:${ui.tab}`);
   ui.celebrate = false;
   ui.liftFlash = null;

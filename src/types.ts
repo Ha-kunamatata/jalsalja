@@ -161,6 +161,8 @@ export interface ForecastEvent {
   cardId?: string;
   /** 대출 상환이면 대출 ID */
   loanId?: string;
+  /** 달마다 흔들리는 폭 (비율의 표준편차, 공과금 등) */
+  sd?: number;
 }
 
 export interface ForecastDay {

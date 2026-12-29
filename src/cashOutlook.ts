@@ -18,9 +18,9 @@ export interface CashOutlook {
   probabilistic: boolean;
   /** 기간 안에 기준선 아래로 한 번이라도 갈 확률 */
   pBelow: number | null;
-  /** 가장 낮아지는 날 (중앙값 경로 기준) */
+  /** 가장 낮아지는 날 (기대 경로 기준) */
   low: { i: number; dk: string; date: Date; mid: number; bad: number | null };
-  /** 처음 기준선 아래로 내려가는 날 (중앙값 경로 기준, 없으면 null) */
+  /** 처음 기준선 아래로 내려가는 날 (기대 경로 기준, 없으면 null) */
   firstBelow: { i: number; dk: string; date: Date } | null;
   /** 다음 고정 수입 (없으면 null) */
   nextIncome: { i: number; dk: string; date: Date; amt: number; name: string } | null;
@@ -40,7 +40,9 @@ export function simDays(fc: ForecastDay[], extra: Record<number, number> = {}): 
   return fc.map((f, i) => {
     const bills = f.events.filter((e) => e.estimate && e.cardId).map((e) => ({ id: e.cardId as string, amt: e.amt }));
     const billSum = bills.reduce((s, b) => s + b.amt, 0);
+    const shaky = f.events.filter((e) => e.sd).map((e) => ({ amt: e.type === 'income' ? e.amt : -e.amt, sd: e.sd as number }));
     return {
+      ...(shaky.length ? { shaky } : {}),
       fixedDelta: f.income - (f.expense - (f.est || 0) - billSum) - (extra[i] || 0),
       weekday: f.date.getDay(),
       est: f.est || 0,
@@ -85,7 +87,8 @@ export function cashOutlook(
     const input = simDays(days, extra);
     const seed = seedOf(start, horizon, model);
     const sim = simulateBalance(start, input, model, line, { runs: RUNS, seed });
-    mid = sim.p50;
+    // 화면의 선, 표, 문장이 모두 같은 숫자를 말하게: 가운데 길은 예측의 기대값을 쓴다
+    mid = days.map((f, i) => f.balance - sumExtra(extra, i));
     bad = sim.p10;
     pBelow = sim.pBelow;
     // 90% 시행에서 기준선 위: 최저 잔고의 10% 분위가 기준선에 닿으면 된다
@@ -135,7 +138,7 @@ export function cashOutlook(
     level,
     probabilistic: ok,
     pBelow,
-    low: { i: li, dk: days[li].dk, date: days[li].date, mid: Math.round(minMid), bad: bad ? Math.round(bad[li]) : null },
+    low: { i: li, dk: days[li].dk, date: days[li].date, mid: Math.round(minMid), bad: bad ? Math.round(Math.min(bad[li], minMid)) : null },
     firstBelow: fb >= 0 ? { i: fb, dk: days[fb].dk, date: days[fb].date } : null,
     nextIncome,
     safeDaily,

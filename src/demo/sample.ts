@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════
 // demo/sample.ts — 둘러보기에 쓰는 예시 생활 (순수 함수)
 //  같은 날, 같은 씨앗이면 늘 같은 결과. 날짜는 모두 오늘 기준이라 언제 열어도 지금 같은 기록이다.
-//  서울에 사는 직장인 한 명의 5주: 월급과 고정 지출, 가계부, 체중 감량, 자격증 공부.
+//  서울에 사는 직장인 한 명의 5주(가계부는 반년): 월급과 고정 지출, 가계부, 체중 감량, 자격증 공부.
 // ════════════════════════════════════════════════════════
 import * as D from '../health/date';
 import { badges } from '../health/analytics';
@@ -91,8 +91,40 @@ export function buildDemoLife(now: Date, seed = 20261204): DemoLife {
     if (!isToday && rnd() < 0.08) add(dk, { type: 'expense', category: '쇼핑', amount: won(between(19000, 69000)), memo: pick(shops) });
     if (!isToday && rnd() < 0.05) add(dk, { type: 'expense', category: '택시', amount: won(between(9000, 16000)), memo: '야근 후 택시' });
   }
+  // 그 전 다섯 달은 돈 기록만: 잔고 예측과 추세가 어떻게 보이는지 볼 수 있게. 사이에 하루를 비워 연속 기록은 5주로 둔다
+  const past = seeded(seed + 7);
+  const pastPick = <T>(xs: readonly T[]): T => xs[Math.floor(past() * xs.length)];
+  const level = [0.92, 1.12, 0.97, 1.05, 0.9, 1];
+  for (let off = -DEMO_DAYS - 160; off < -DEMO_DAYS; off++) {
+    const dk = day(off);
+    const weekend = D.dow(dk) % 6 === 0;
+    const k = level[Math.floor((-off - DEMO_DAYS) / 30) % level.length];
+    const put = (category: string, lo: number, hi: number, memo: string) => add(dk, { type: 'expense', category, amount: won((lo + past() * (hi - lo)) * k), memo });
+    if (weekend) {
+      if (past() < 0.7) put('외식', 24000, 58000, pastPick(dinners));
+      if (D.dow(dk) === 6) put('식료품', 42000, 78000, '주말 장보기');
+    } else {
+      put('외식', 8500, 13000, pastPick(lunches));
+      add(dk, { type: 'expense', category: '대중교통', amount: 2900, memo: '출퇴근' });
+      if (past() < 0.55) put('카페', 4500, 6100, '아메리카노');
+    }
+    if (past() < 0.12) put('배달', 18000, 29000, pastPick(['치킨', '떡볶이', '마라탕']));
+    if (past() < 0.1) put('쇼핑', 19000, 69000, pastPick(shops));
+  }
+  // 고정으로 오가는 돈도 기록에 있다 (관리비는 달마다 조금씩 다르다). 빈 하루는 건너뛴다
+  for (let off = -DEMO_DAYS - 160; off < 0; off++) {
+    if (off === -DEMO_DAYS) continue;
+    const dk = day(off);
+    const dom = Number(dk.slice(8));
+    if (dom === 25) add(dk, { type: 'income', category: '월급', amount: 3_150_000, memo: '월급' });
+    if (dom === 1) add(dk, { type: 'expense', category: '기타지출', amount: 650_000, memo: '월세' });
+    if (dom === 3) add(dk, { type: 'expense', category: '운동, 헬스', amount: 99_000, memo: '헬스장 한 달' });
+    if (dom === 10) add(dk, { type: 'expense', category: '보험', amount: 38_000, memo: '실손보험' });
+    if (dom === 15) add(dk, { type: 'expense', category: '공과금', amount: 72_000, memo: '휴대폰, 인터넷' });
+    if (dom === 20) add(dk, { type: 'expense', category: '공과금', amount: won(112_000 + past() * 34_000), memo: '관리비, 가스' });
+    if (dom === 26) add(dk, { type: 'expense', category: '저축, 투자', amount: 500_000, memo: '청년 적금' });
+  }
   // 한 달에 한 번씩 있는 것들
-  add(day(-29), { type: 'expense', category: '운동, 헬스', amount: 99_000, memo: '헬스장 한 달' });
   add(day(-18), { type: 'expense', category: '도서', amount: 32_400, memo: '정보처리기사 실기 책' });
   add(day(-12), { type: 'expense', category: '구독', amount: 13_900, memo: '음악 스트리밍' });
   add(day(-9), { type: 'expense', category: '경조사', amount: 100_000, memo: '대학 동기 결혼식' });

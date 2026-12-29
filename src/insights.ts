@@ -8,7 +8,7 @@ const key = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 const dim = (y: number, m: number) => new Date(y, m + 1, 0).getDate();
 
 /** 예산과 지출 비교에서 빼는 항목: 돈이 내 계좌 안에서 움직이는 것들 */
-export const NON_SPENDING = new Set(['이체', '저축, 투자', '카드대금']);
+export const NON_SPENDING = new Set(['이체', '저축, 투자', '저축', '카드대금']);
 
 /** 쓴 돈인가: 이체, 저축, 카드대금은 내 돈을 옮긴 것이라 지출 합계에서 뺀다 (앱 전체 같은 기준) */
 export function isSpendItem(it: { type: string; category?: string }): boolean {

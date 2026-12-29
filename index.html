@@ -156,7 +156,8 @@
             <span class="balance-label">내 잔고</span>
             <span class="hero-month-badge" id="hero-month-badge"></span>
           </div>
-          <div style="display:flex;align-items:center;gap:8px">
+          <div style="display:flex;align-items:center;gap:4px">
+            <div class="balance-card-edit-chip">잔고 수정</div>
             <button type="button" class="balance-eye-btn" id="btn-toggle-balance" aria-label="잔고 보기" aria-pressed="false">
               <svg id="balance-eye-open" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               <svg id="balance-eye-closed" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
@@ -192,7 +193,6 @@
           <span id="balance-warning-text"></span>
         </div>
 
-        <div class="balance-card-edit-chip">잔고 수정</div>
       </div>
 
       <!-- 알림 배너 -->
@@ -249,7 +249,7 @@
 
 <div class="home-side">
   <div class="card">
-    <div class="card-title">다가오는 입출금 <span style="color:var(--text3);font-size:var(--fs-micro);font-weight:600;text-transform:none">30일</span></div>
+    <div class="card-title">30일 안에 들어오고 나갈 돈</div>
     <div id="upcoming-list"></div>
   </div>
 </div>
@@ -275,25 +275,19 @@
   <div class="forecast-grid">
     <div class="forecast-main">
       <section class="card fc-outlook" id="fc-outlook" aria-live="polite"></section>
-      <div class="chart-container">
-        <div class="chart-header">
-          <span class="chart-title">잔고 예측</span>
-          <div class="chart-period-btns">
-            <button class="period-btn active" id="period-30">1개월</button>
-            <button class="period-btn" id="period-90">3개월</button>
-            <button class="period-btn" id="period-180">6개월</button>
-            <button class="period-btn" id="period-365">1년</button>
-          </div>
+      <div class="chart-container fc-chart-card">
+        <div class="fc-read" id="fc-read" aria-live="polite"></div>
+        <div class="fc-chart" id="fc-chart" tabindex="0" role="slider" aria-label="날짜별 예상 잔고, 좌우로 움직여 보기"><svg id="forecast-chart" viewBox="0 0 360 208" aria-hidden="true"></svg></div>
+        <div class="chart-period-btns fc-periods">
+          <button type="button" class="period-btn active" id="period-30">1개월</button>
+          <button type="button" class="period-btn" id="period-90">3개월</button>
+          <button type="button" class="period-btn" id="period-180">6개월</button>
+          <button type="button" class="period-btn" id="period-365">1년</button>
         </div>
-        <div class="chart-wrap"><svg id="forecast-chart" viewBox="0 0 360 156" style="width:100%"></svg></div>
-        <div class="chart-legend">
-          <div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div>잔고</div>
-          <div class="legend-item"><div class="legend-dot" style="background:var(--orange)"></div>위험 기준선</div>
-          <div class="legend-item" id="fc-legend-band" style="display:none"><div class="legend-dot" style="background:color-mix(in srgb, var(--c-accent) 30%, transparent)"></div>80% 범위</div>
-        </div>
+        <div class="fc-scenario" id="fc-scenario"></div>
         <div id="fc-est-note"></div>
         <label class="fc-danger-row" for="danger-line-input">
-          <span>위험 기준선</span>
+          <span>위험 기준선<small>이보다 적어질 것 같으면 알려 드려요</small></span>
           <span class="setting-input-wrap"><input type="text" inputmode="numeric" id="danger-line-input" class="setting-input" autocomplete="off" enterkeyhint="done"><span class="unit">원</span></span>
         </label>
       </div>
@@ -317,7 +311,7 @@
     </div>
     <div class="forecast-side">
       <div class="card">
-        <div class="card-title">월별 수입 / 지출 분석</div>
+        <div class="card-title">달마다 들어오고 나갈 돈</div>
         <div id="monthly-chart" style="min-height:120px"></div>
       </div>
     </div>
@@ -513,12 +507,16 @@
 <!-- ⑥ 리포트 -->
 
 <div class="page" id="page-report">
-  <div id="report-yr-banner"></div>
   <!-- 이달 요약 헤더 카드 -->
   <div class="report-summary-header" id="report-header-card"></div>
 
   <!-- '기타'로 남은 불러온 기록 다시 나누기 (있을 때만) -->
   <div id="report-recat" hidden style="margin-bottom:12px"></div>
+  <!-- 지난달 이맘때와 견주기 -->
+  <div class="card" style="margin-bottom:12px">
+    <div class="card-title">이번 달 속도</div>
+    <div id="report-pace"></div>
+  </div>
   <!-- 이번 달 카테고리별 지출 (고정 지출 + 가계부, 누르면 전체 보기) -->
   <div class="card report-cat-card" id="report-cat-card" role="button" tabindex="0" aria-label="이번 달 카테고리별 지출 전체 보기" style="margin-bottom:12px;cursor:pointer">
     <div class="card-title rpt-title-row">
@@ -536,13 +534,13 @@
 
   <!-- 월별 현금 흐름 트렌드 -->
   <div class="card" style="margin-bottom:12px">
-    <div class="card-title">6개월 현금 흐름</div>
+    <div class="card-title">달마다 들어오고 나간 돈</div>
     <div id="report-net-chart" style="min-height:100px"></div>
   </div>
 
   <!-- 카테고리별 6개월 트렌드 -->
   <div class="card" style="margin-bottom:12px">
-    <div class="card-title">카테고리 지출 트렌드 <span style="font-size:var(--fs-micro);font-weight:400;color:var(--text3)">(최근 6개월)</span></div>
+    <div class="card-title">어디에 쓰는 돈이 늘었나요</div>
     <div id="report-cat-trend-chips" class="ledger-tag-row" style="margin-bottom:10px"></div>
     <div id="report-cat-trend-chart" style="min-height:80px"></div>
   </div>
@@ -551,12 +549,6 @@
   <div class="card" style="margin-bottom:12px">
     <div class="card-title">재정 건강 지수</div>
     <div id="report-health-score"></div>
-  </div>
-
-  <!-- 전월 비교 -->
-  <div class="card" style="margin-bottom:12px">
-    <div class="card-title">전월 비교</div>
-    <div id="report-mom-compare"></div>
   </div>
 
   <!-- AI 주간 소비 코칭 -->

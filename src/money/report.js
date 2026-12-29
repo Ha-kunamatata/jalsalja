@@ -2,7 +2,7 @@
 // money/report.js — 통계 리포트
 // ════════════════════════════════════════════════════════
 import { fixedActiveIn } from '../fixedSync';
-import { yearReviewBanner, openYearReview } from './yearReview';
+import { openYearReview } from './yearReview';
 import { buildYearReview, reviewYearFor } from '../yearReview';
 import { openYearStory, hasStory } from '../storyView';
 import { CAT_COLORS, LEDGER_CAT_COLORS } from '../config';
@@ -13,6 +13,7 @@ import { state } from '../state';
 import { hasGeminiKey, renderMarkdown, getWeeklyCoachingInsight } from '../ai';
 import { getMonthCashflow, isSpend } from './ledgerData';
 import { monthSpendLines, monthCategoryTotals } from '../monthSpend';
+import { spendPace } from '../spendPace';
 import { icon } from './icons';
 import { renderRecat } from './recat';
 import { replaceOldCategoryNames } from '../categoryNames';
@@ -86,13 +87,15 @@ function _calcMonthCF(d) {
 function _buildDonutSvg(cats, total, R = 52, CX = 60, CY = 60, hole = 0.48) {
   if (!cats.length || total === 0) return '';
   let paths = '', angle = -Math.PI / 2;
-  cats.forEach(([, amt], ci) => {
+  cats.forEach(([name, amt], ci) => {
     const pct = amt / total;
     const a = pct * 2 * Math.PI;
     const x1 = CX + R * Math.cos(angle), y1 = CY + R * Math.sin(angle);
     const x2 = CX + R * Math.cos(angle + a), y2 = CY + R * Math.sin(angle + a);
     const large = a > Math.PI ? 1 : 0;
-    const col = _pal(ci);
+    const col = name ? _pal(ci) : 'var(--c-text4)'; // 이름 없는 조각은 '그 밖에'
+    // 분류가 하나뿐이면 시작과 끝이 겹쳐 호가 사라지니 원으로 그린다
+    if (pct > 0.9999) { paths += `<circle cx="${CX}" cy="${CY}" r="${R}" fill="${col}" opacity="0.88"/>`; return; }
     paths += `<path d="M${CX},${CY} L${x1.toFixed(1)},${y1.toFixed(1)} A${R},${R} 0 ${large},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${col}" opacity="0.88"/>`;
     angle += a;
   });
@@ -191,18 +194,12 @@ function _renderCategoryTrend() {
 
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const prefix = `${d.getFullYear()}-${p2(d.getMonth() + 1)}`;
-    const catMonth = {};
-    for (const [dk, items] of Object.entries(state.ledgerData || {})) {
-      if (!dk.startsWith(prefix)) continue;
-      for (const item of items) {
-        if (!isSpend(item)) continue;
-        catMonth[item.category] = (catMonth[item.category] || 0) + item.amount;
-        allCatTotals[item.category] = (allCatTotals[item.category] || 0) + item.amount;
-      }
-    }
-    months.push({ label: `${d.getMonth() + 1}월`, cats: catMonth });
+    // 위 '어디에 썼나요'와 같은 기준 (고정 지출 + 카드 + 기록)
+    const cats = Object.fromEntries(monthCategoryTotals(monthSpendLines(state.entries || [], state.ledgerData || {}, d.getFullYear(), d.getMonth(), state.cardData || {})).cats);
+    for (const [c, v] of Object.entries(cats)) allCatTotals[c] = (allCatTotals[c] || 0) + v;
+    months.push({ label: `${d.getMonth() + 1}월`, cats });
   }
+  while (months.length > 2 && !Object.keys(months[0].cats).length) months.shift();
 
   // 상위 6개 카테고리 (6개월 합산 기준)
   const topCats = Object.entries(allCatTotals)
@@ -234,41 +231,26 @@ function _renderTrendChart() {
   }
 
   const COLORS = CHART_PALETTE;
-  const W = 320, H = 80, PAD = { t: 10, b: 24, l: 40, r: 10 };
-  const innerW = W - PAD.l - PAD.r;
-  const innerH = H - PAD.t - PAD.b;
-  const N = months.length;
-  const stepX = innerW / (N - 1);
-
-  const allVals = _trendSelectedCats.flatMap(cat => months.map(m => m.cats[cat] || 0));
-  const maxVal = Math.max(...allVals, 1);
-
-  let paths = '', dots = '', labels = '';
-
-  labels = months.map((m, i) =>
-    `<text x="${PAD.l + i * stepX}" y="${H}" fill="var(--text3)" font-size="8" text-anchor="middle" font-family="Pretendard Variable,Pretendard,sans-serif">${m.label}</text>`
-  ).join('');
-
+  const W = 340, H = 168, PAD = { t: 12, b: 24, l: 42, r: 14 };
+  const innerW = W - PAD.l - PAD.r, innerH = H - PAD.t - PAD.b;
+  const N = months.length, stepX = innerW / Math.max(1, N - 1);
+  const top = Math.max(..._trendSelectedCats.flatMap((c) => months.map((m) => m.cats[c] || 0)), 1);
+  const rough = top / 3, mag = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((v) => v >= rough);
+  const max = Math.ceil(top / step) * step;
+  const X = (i) => (PAD.l + i * stepX).toFixed(1), Y = (v) => (PAD.t + innerH - (v / max) * innerH).toFixed(1);
+  let out = '';
+  for (let v = 0; v <= max + 1; v += step) {
+    out += `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--c-line)"/><text x="${PAD.l - 6}" y="${(+Y(v) + 3.5).toFixed(1)}" text-anchor="end" font-size="10.5" fill="var(--c-text3)">${v ? fmtShort(v).replace(/원$/, '') : '0'}</text>`;
+  }
+  out += months.map((m, i) => `<text x="${X(i)}" y="${H - 5}" text-anchor="middle" font-size="10.5" fill="var(--c-text3)">${m.label}</text>`).join('');
   _trendSelectedCats.forEach((cat, ci) => {
     const col = COLORS[ci % COLORS.length];
-    const pts = months.map((m, i) => {
-      const v = m.cats[cat] || 0;
-      const x = PAD.l + i * stepX;
-      const y = PAD.t + innerH - (v / maxVal) * innerH;
-      return { x, y, v };
-    });
-    paths += `<polyline points="${pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>`;
-    dots += pts.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="${col}"><title>${escapeHtml(cat)}: ${fmtShort(p.v)}</title></circle>`).join('');
+    out += `<path d="${months.map((m, i) => `${i ? 'L' : 'M'}${X(i)},${Y(m.cats[cat] || 0)}`).join('')}" fill="none" stroke="${col}" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>`;
+    out += months.map((m, i) => `<circle cx="${X(i)}" cy="${Y(m.cats[cat] || 0)}" r="4" fill="${col}" stroke="var(--c-surface)" stroke-width="1.5"><title>${m.label} ${escapeHtml(cat)} ${fmtShort(m.cats[cat] || 0)}</title></circle>`).join('');
   });
-
-  // 범례
-  const legend = _trendSelectedCats.map((cat, ci) =>
-    `<div style="display:flex;align-items:center;gap:4px;font-size:var(--fs-micro);color:var(--text2)"><div style="width:10px;height:3px;background:${COLORS[ci % COLORS.length]};border-radius:2px"></div>${escapeHtml(cat)}</div>`
-  ).join('');
-
-  chartEl.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="overflow:visible">${labels}${paths}${dots}</svg>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px">${legend}</div>`;
+  const legend = _trendSelectedCats.map((cat, ci) => `<span><i style="background:${COLORS[ci % COLORS.length]}"></i>${escapeHtml(cat)} <b>${fmtShort(months[N - 1].cats[cat] || 0)}</b></span>`).join('');
+  chartEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="rp-svg" role="img" aria-label="카테고리별 달마다 지출">${out}</svg><div class="rp-leg">${legend}</div>`;
 }
 
 
@@ -308,8 +290,6 @@ export async function renderWeeklyCoachingCard(force = false) {
 
 export function renderReport() {
   const now = today();
-  const yrEl = document.getElementById('report-yr-banner');
-  if (yrEl) { try { yrEl.innerHTML = yearReviewBanner('report', now); } catch { yrEl.innerHTML = ''; } }
 
   // ── 6개월 데이터 수집 ─────────────────────────────────
   const months = [];
@@ -320,8 +300,12 @@ export function renderReport() {
   }
   const curMonth = months[months.length - 1];
   const prevMonth = months[months.length - 2];
+  // 기록을 시작하기 전 달은 0원이 아니라 '모르는 달'이다: 차트에서 뺀다 (비교하려면 두 달은 남긴다)
+  while (months.length > 2 && !months[0].income && !months[0].expense) months.shift();
 
   // ── 이달 요약 헤더 ────────────────────────────────────
+  const pace = spendPace(state.entries || [], state.ledgerData || {}, state.cardData || {}, now);
+  _renderPace(pace);
   const headerEl = document.getElementById('report-header-card');
   if (headerEl) {
     headerEl.onclick = (e) => {
@@ -333,24 +317,23 @@ export function renderReport() {
     const srColor = savingsRate >= 20 ? 'var(--c-pos)' : savingsRate >= 0 ? 'var(--c-text)' : 'var(--c-neg)';
     const netColor = curMonth.net >= 0 ? 'var(--c-pos)' : 'var(--c-neg)';
     const vsInc = prevMonth.income > 0 ? Math.round(((curMonth.income - prevMonth.income) / prevMonth.income) * 100) : 0;
-    const vsExp = prevMonth.expense > 0 ? Math.round(((curMonth.expense - prevMonth.expense) / prevMonth.expense) * 100) : 0;
-    const trendBadge = (pct, inv = false) => {
-      if (pct === 0) return '';
+    const at = pace.prev[Math.min(pace.today, pace.prev.length) - 1];
+    const vsExp = pace.diff != null && at > 0 ? Math.round((pace.diff / at) * 100) : 0;
+    const badge = (pct, label, inv = false) => {
+      if (!pct) return '';
       const good = inv ? pct < 0 : pct > 0;
-      const col = good ? 'var(--c-pos)' : 'var(--c-neg)';
-      const arrow = pct > 0 ? '▲' : '▼';
-      return `<span style="font-size:var(--fs-micro);color:${col};font-weight:700;margin-left:4px">${arrow}${Math.abs(pct)}%</span>`;
+      return `<small>${label} <b style="color:${good ? 'var(--c-pos)' : 'var(--c-neg)'}">${pct > 0 ? '▲' : '▼'}${Math.abs(pct)}%</b></small>`;
     };
     headerEl.innerHTML = `
       <div class="report-hdr-top"><div class="report-hdr-title">${now.getFullYear()}년 ${now.getMonth() + 1}월</div><button type="button" class="ms-open" data-ms-open>${icon('chart', 15)}월 결산</button></div>
       <div class="report-hdr-grid">
         <div class="report-hdr-cell">
           <div class="report-hdr-label">수입</div>
-          <div class="report-hdr-val" style="color:var(--green2)">${fmtShort(curMonth.income)}${trendBadge(vsInc)}</div>
+          <div class="report-hdr-val" style="color:var(--green2)">${fmtShort(curMonth.income)}</div>${badge(vsInc, '지난달보다')}
         </div>
         <div class="report-hdr-cell">
           <div class="report-hdr-label">지출</div>
-          <div class="report-hdr-val">${fmtShort(curMonth.expense)}${trendBadge(vsExp, true)}</div>
+          <div class="report-hdr-val">${fmtShort(curMonth.expense)}</div>${badge(vsExp, '지난달 이맘때보다', true)}
         </div>
         <div class="report-hdr-cell">
           <div class="report-hdr-label">남는 돈</div>
@@ -453,7 +436,7 @@ export function renderReport() {
     if (total === 0) {
       donutEl.innerHTML = '<div class="empty-state" style="padding:16px 0"><div class="empty-state-desc">이번 달 지출을 기록하면<br>어디에 썼는지 나눠서 보여 드려요</div></div>';
     } else {
-      const svgPaths = _buildDonutSvg(cats, total, 48, 52, 52, 0.66);
+      const svgPaths = _buildDonutSvg(cats.length > 5 ? [...cats.slice(0, 5), ['', cats.slice(5).reduce((t, [, v]) => t + v, 0)]] : cats, total, 48, 52, 52, 0.66);
       const shown = cats.slice(0, 5);
       const rest = cats.slice(5).reduce((s, [, v]) => s + v, 0);
       const legend = shown.map(([cat, amt], li) => {
@@ -465,9 +448,9 @@ export function renderReport() {
           <span class="rcl-amt">${fmtShort(amt)}</span>
           <span class="rcl-pct">${pct}%</span>
         </div>`;
-      }).join('') + (rest > 0 ? `<div class="report-cat-legend-row rcl-rest"><span class="rcl-dot" style="background:var(--c-surface2)"></span><span class="rcl-name">그 밖에 ${cats.length - 5}개</span><span class="rcl-amt">${fmtShort(rest)}</span><span class="rcl-pct">${Math.round((rest / total) * 100)}%</span></div>` : '');
+      }).join('') + (rest > 0 ? `<div class="report-cat-legend-row rcl-rest"><span class="rcl-dot" style="background:var(--c-text4)"></span><span class="rcl-name">그 밖에</span><span class="rcl-amt">${fmtShort(rest)}</span><span class="rcl-pct">${Math.round((rest / total) * 100)}%</span></div>` : '');
       donutEl.innerHTML = `
-        <svg width="104" height="104" viewBox="0 0 104 104" style="flex-shrink:0" role="img" aria-label="이번 달 지출 ${fmtShort(total)}">${svgPaths}
+        <svg class="rcl-donut" viewBox="0 0 104 104" role="img" aria-label="이번 달 지출 ${fmtShort(total)}">${svgPaths}
           <text x="52" y="56" fill="var(--text)" font-size="10.5" text-anchor="middle" font-family="Pretendard Variable,Pretendard,sans-serif" font-weight="800">${fmtShort(total)}</text>
         </svg>
         <div class="rcl-list">${legend}</div>`;
@@ -530,8 +513,7 @@ export function renderReport() {
     healthEl.innerHTML = `
       <div style="display:flex;align-items:center;gap:16px;margin-bottom:14px">
         <div class="report-health-circle" style="border-color:${scoreColor}">
-          <div style="font-size:var(--fs-title);font-weight:800;color:${scoreColor};font-family:var(--mono)">${score}</div>
-          <div style="font-size:var(--fs-micro);color:var(--text3)">/ 100</div>
+          <div class="rhs-num" style="color:${scoreColor}">${score}<small>/100</small></div>
         </div>
         <div>
           <div style="font-size:var(--fs-body-lg);font-weight:800;color:${scoreColor}">${hs.grade}등급, ${scoreLabel}</div>
@@ -567,43 +549,38 @@ export function renderReport() {
       </div>`;
   }
 
-  // ── 전월 비교 ────────────────────────────────────────
-  const momEl = document.getElementById('report-mom-compare');
-  if (momEl) {
-    const expDelta = curMonth.expense - prevMonth.expense;
-    const inDelta  = curMonth.income  - prevMonth.income;
-    const netDelta = curMonth.net     - prevMonth.net;
-    momEl.innerHTML = `
-      <div class="report-mom-grid">
-        <div class="report-mom-item">
-          <div class="report-mom-label">수입</div>
-          <div class="report-mom-value" style="color:var(--green2)">${fmtShort(curMonth.income)}</div>
-          ${_momDelta(inDelta, true)}
-        </div>
-        <div class="report-mom-item">
-          <div class="report-mom-label">지출</div>
-          <div class="report-mom-value" style="color:var(--red2)">${fmtShort(curMonth.expense)}</div>
-          ${_momDelta(expDelta, false)}
-        </div>
-        <div class="report-mom-item">
-          <div class="report-mom-label">남는 돈</div>
-          <div class="report-mom-value" style="color:${curMonth.net >= 0 ? 'var(--green2)' : 'var(--red2)'}">${fmtSigned(curMonth.net)}</div>
-          ${_momDelta(netDelta, true)}
-        </div>
-      </div>
-      <p class="report-mom-note">화살표는 지난달과 비교한 변화예요</p>`;
-  }
-
   renderWeeklyCoachingCard();
   _renderCategoryTrend();
   renderAnnualReview();
 }
 
-/** 지난달 대비 변화: 0이면 화살표 없이 '같아요' */
-function _momDelta(delta, upIsGood) {
-  if (!delta) return '<div class="report-mom-delta" style="color:var(--text3)">지난달과 같아요</div>';
-  const good = upIsGood ? delta > 0 : delta < 0;
-  return `<div class="report-mom-delta" style="color:${good ? 'var(--green2)' : 'var(--red2)'}">${delta > 0 ? '▲' : '▼'} ${fmtShort(Math.abs(delta))}</div>`;
+/** 이번 달 쌓인 지출과 지난달 같은 날까지 쌓인 지출 */
+function _renderPace(p) {
+  const el = document.getElementById('report-pace');
+  if (!el) return;
+  const curV = p.cur[p.cur.length - 1];
+  const card = el.closest('.card');
+  if (card) card.hidden = !curV && p.diff == null;
+  const W = 340, H = 132, pT = 10, pB = 20, pL = 4, pR = 4;
+  const n = Math.max(p.prev.length, p.cur.length, 28);
+  const max = Math.max(...p.cur, p.diff == null ? 0 : p.prev[p.prev.length - 1], 1) * 1.04;
+  const x = (i) => pL + (i / (n - 1)) * (W - pL - pR), y = (v) => pT + (1 - v / max) * (H - pT - pB);
+  const line = (xs) => xs.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const t = p.cur.length - 1;
+  const same = p.diff != null && Math.abs(p.diff) < 5000;
+  const head = p.diff == null ? `이번 달 지금까지 <b>${fmtShort(curV)}</b> 썼어요`
+    : same ? '지난달 이맘때와 비슷하게 쓰고 있어요'
+      : `지난달 이맘때보다 <b class="${p.diff > 0 ? 'neg' : 'pos'}">${fmtShort(Math.abs(p.diff))}</b> ${p.diff > 0 ? '더' : '덜'} 썼어요`;
+  el.innerHTML = `<p class="rp-head">${head}</p>
+    <svg viewBox="0 0 ${W} ${H}" class="rp-svg" role="img" aria-label="이번 달 ${t + 1}일까지 ${fmtShort(curV)}${p.diff == null ? '' : `, 지난달 같은 날까지 ${fmtShort(curV - p.diff)}`}">
+      <line x1="${pL}" x2="${W - pR}" y1="${H - pB}" y2="${H - pB}" stroke="var(--c-line)"/>
+      ${p.diff == null ? '' : `<path d="${line(p.prev)}" fill="none" stroke="var(--c-text3)" stroke-width="1.75" stroke-dasharray="4 4"/>`}
+      <path d="${line(p.cur)} L${x(t).toFixed(1)},${H - pB} L${x(0)},${H - pB}Z" fill="var(--c-accent)" opacity=".1"/>
+      <path d="${line(p.cur)}" fill="none" stroke="var(--c-accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${x(t).toFixed(1)}" cy="${y(curV).toFixed(1)}" r="4.5" fill="var(--c-accent)" stroke="var(--c-surface)" stroke-width="2"/>
+      ${[1, 10, 20, n].map((d) => `<text x="${x(d - 1).toFixed(1)}" y="${H - 5}" font-size="10.5" fill="var(--c-text3)" text-anchor="${d === 1 ? 'start' : d === n ? 'end' : 'middle'}">${d}일</text>`).join('')}
+    </svg>
+    <div class="rp-leg"><span><i></i>이번 달 <b>${fmtShort(curV)}</b></span>${p.diff == null ? '' : `<span><i class="old"></i>지난달 ${Math.min(p.today, p.prev.length)}일까지 <b>${fmtShort(curV - p.diff)}</b></span>`}</div>`;
 }
 
 export function renderAnnualReview() {
@@ -634,6 +611,7 @@ export function renderAnnualReview() {
   }
 
   if (yearNavEl) {
+    yearNavEl.hidden = shown.length < 2;
     yearNavEl.innerHTML = shown.length > 1 ? shown.map(y => `
       <button class="filter-tab ${_annualReviewYear === y ? 'active' : ''}" data-annual-year="${y}">${y}년</button>
     `).join('') : '';

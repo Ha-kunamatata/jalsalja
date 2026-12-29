@@ -5,7 +5,7 @@
 //  비교 기준으로 "지난 30일만큼 또 쓴다"는 단순 예측의 오차도 함께 구한다.
 // ════════════════════════════════════════════════════════
 import type { Card, Entry, LedgerData, LedgerItem } from './types';
-import { buildSpendModel, fixedMatcher, isVariable, simulateBalance, median, type SimDayInput } from './spendModel';
+import { buildSpendModel, dayWeight, fixedMatcher, isVariable, simulateBalance, median, type SimDayInput } from './spendModel';
 
 const DAY = 86400000;
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -65,7 +65,7 @@ export function backtestSpend(
     let predicted = 0;
     for (let i = 0; i < span; i++) {
       const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i);
-      const est = m.daily * m.weekday[d.getDay()];
+      const est = m.daily * dayWeight(m, d);
       predicted += est;
       days.push({ fixedDelta: 0, weekday: d.getDay(), est, bills: [] });
     }

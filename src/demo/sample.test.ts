@@ -36,15 +36,20 @@ describe('buildDemoLife', () => {
     expect(Object.keys(b.health.weights).sort().pop()).toBe(D.fmt(later));
   });
 
-  it('기록은 지난 5주 안에만 있고 미래 기록은 없다', () => {
+  it('건강과 공부 기록은 지난 5주, 돈 기록은 지난 반년 안에 있고 미래 기록은 없다', () => {
     const l = buildDemoLife(NOW);
     const first = D.add(today, -DEMO_DAYS + 1);
     const keys = [
-      ...Object.keys(l.money.ledgerData || {}),
       ...Object.keys(l.health.weights), ...Object.keys(l.health.logs), ...Object.keys(l.health.lifts),
       ...Object.keys(l.growth.sessions),
     ];
-    expect(keys.length).toBeGreaterThan(80);
+    const money = Object.keys(l.money.ledgerData || {});
+    expect(keys.length).toBeGreaterThan(60);
+    expect(money.length).toBeGreaterThan(150);
+    for (const k of money) {
+      expect(k >= D.add(today, -DEMO_DAYS - 160), k).toBe(true);
+      expect(k <= today, k).toBe(true);
+    }
     for (const k of keys) {
       expect(k >= first, k).toBe(true);
       expect(k <= today, k).toBe(true);
