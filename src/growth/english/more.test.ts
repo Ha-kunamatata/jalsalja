@@ -3,7 +3,7 @@ import * as E from './engine';
 import * as M from './memory';
 import { PATTERNS } from './patterns';
 import { CAST, STORIES } from './stories';
-import { SOUNDS } from './sounds';
+import { clearVoices, SOUNDS } from './sounds';
 import { MISSIONS, nodeOf } from './missions';
 import { UNITS, wordId } from './content';
 import { gloss } from './gloss';
@@ -44,7 +44,8 @@ describe('patterns, stories, sounds', () => {
       const q = E.buildEar(s.id, caps, E.seeded(3)).filter((x) => x.k === 'ear');
       expect(q.length).toBe(E.EAR_N);
       expect(q.filter((x) => x.k === 'ear' && x.ans === 0).length).toBe(6);
-      expect(new Set(q.map((x) => (x.k === 'ear' ? x.voice : ''))).size).toBe(4);
+      expect(new Set(q.map((x) => (x.k === 'ear' ? x.voice : ''))).size).toBeGreaterThan(2);
+      for (const pr of s.pairs) expect(clearVoices(...pr).length, pr.join()).toBeGreaterThan(0);
     }
     expect(E.buildShadow(E.emptyEng(), E.seeded(1)).length).toBe(5);
   });

@@ -9,7 +9,7 @@ import type { Deck } from './parse';
 import { gloss } from './gloss';
 import { PATTERNS, patternById } from './patterns';
 import { CAST, STORIES, storyById } from './stories';
-import { SOUNDS, soundById } from './sounds';
+import { clearVoices, SOUNDS, soundById } from './sounds';
 import { MISSIONS, missionById } from './missions';
 import { advice, type Match, type Track } from './voice';
 
@@ -465,7 +465,7 @@ function body(s: Session, x: E.Ex): { q: string; html: string } {
       const d = soundById(x.sd)!;
       return { q: '두 소리의 차이', html: `
         <div class="en-tip"><b class="en-snd big"><span>${esc(d.a)}</span><span>${esc(d.b)}</span></b><p>${esc(d.how)}</p></div>
-        <div class="en-snd-list">${d.pairs.slice(0, 4).map((p) => p.map((w) => `<button class="en-tile" data-eact="say" data-text="${esc(w)}" data-tag="f" lang="en">${icon('speaker')}${esc(w)}</button>`).join('')).join('')}</div>` };
+        <div class="en-snd-list">${d.pairs.slice(0, 4).map((p) => p.map((w) => `<button class="en-tile" data-eact="say" data-text="${esc(w)}" data-tag="${clearVoices(...p)[0]}" lang="en">${icon('speaker')}${esc(w)}</button>`).join('')).join('')}</div>` };
     }
     case 'ear': {
       return { q: '어느 쪽으로 들렸나요?', html: `

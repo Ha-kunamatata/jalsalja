@@ -9,3 +9,5 @@
 3. `node scripts/en-audio/list.mjs > list.json`
 4. 새 낱말이 있으면 `python scripts/en-audio/pick.py list.json kokoro-v1.0.onnx voices-v1.0.bin <whisper 폴더>` ([sherpa-onnx의 whisper base.en](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models))
 5. `python scripts/en-audio/make.py list.json kokoro-v1.0.onnx voices-v1.0.bin public/en-audio`
+
+소리 구별(`sounds.ts`)의 낱말 쌍은 `pick_pairs.py`로 고른다. 짝 낱말로 들리면 안 되기 때문이다. 결과의 `picks`는 `words.json`에 더하고, 또렷한 것이 없어 `rest`에 남은 낱말과 목소리는 `sounds.ts`의 `WEAK`에 적는다.

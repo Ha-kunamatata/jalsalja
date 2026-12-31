@@ -6,8 +6,7 @@ import type { Deck } from './parse';
 import * as M from './memory';
 import { PATTERNS, patternById, type Pattern } from './patterns';
 import { STORIES, storyById, type SLine, type Story } from './stories';
-import { SOUNDS, soundById } from './sounds';
-import { EAR_VOICES } from './audio';
+import { clearVoices, SOUNDS, soundById } from './sounds';
 import { MISSIONS, missionById, nodeOf, type Mission, type Way } from './missions';
 
 // ---------- 저장 모양 ----------
@@ -553,9 +552,8 @@ export const EAR_N = 12;
 export function buildEar(id: string, caps: Caps, rng: Rng = Math.random): Ex[] {
   const sd = soundById(id);
   if (!sd) return [];
-  // 쌍마다 두 번, 목소리는 바꿔 가며. 답은 반반이 되게
-  const voices = shuffle(EAR_VOICES, rng);
-  const trials = shuffle(sd.pairs.flatMap((pr, i) => [0, 1].map((j): Ex => ({ k: 'ear', sd: id, pr, ans: j as 0 | 1, voice: voices[(i * 2 + j) % voices.length] }))), rng);
+  // 쌍마다 두 번 (답은 반반). 두 낱말이 모두 또렷한 목소리 가운데 바꿔 가며 고른다: 목소리로 답을 알아채지 못하게
+  const trials = shuffle(sd.pairs.flatMap((pr) => { const vs = shuffle(clearVoices(...pr), rng); return [0, 1].map((j): Ex => ({ k: 'ear', sd: id, pr, ans: j as 0 | 1, voice: vs[j % vs.length] })); }), rng);
   return [{ k: 'sound', sd: id }, ...trials, ...(caps.speak ? [{ k: 'speak', s: sd.say, ws: [] } as Ex] : caps.rec ? [{ k: 'shadow', s: sd.say, tag: '' } as Ex] : [])];
 }
 
