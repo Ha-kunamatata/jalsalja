@@ -18,10 +18,14 @@ function sampleEnglish(day: (off: number) => string): EngData {
     for (let n = 0; n < 5; n++) e.done[`${u.id}-${n}`] = [100, 92, 88, 95, 100][n];
     u.words.forEach((w, j) => {
       const iv = i === 0 ? (j % 3 === 0 ? 21 : 8) : j % 4 === 0 ? 3 : 1;
-      e.words[wordId(u.id, w.en)] = { due: day(i === 1 && j < 5 ? 0 : 1 + (j % 4)), iv, ease: 2.5, reps: i === 0 ? 4 : 1, lapses: j === 2 ? 2 : 0, first: day(-12 + i * 5) };
+      e.words[wordId(u.id, w.en)] = { due: day(i === 1 && j < 5 ? 0 : 1 + (j % 4)), iv, reps: i === 0 ? 4 : 1, lapses: j === 2 ? 2 : 0, first: day(-12 + i * 5), s: iv, d: 4 + (j % 4), last: day(-Math.min(iv, 6 - i * 4)) };
     });
   });
   [15, 25, 10, 0, 25, 15, 30].forEach((x, i) => { if (x) { e.xp[day(i - 7)] = x; e.sec[day(i - 7)] = x * 14; } });
+  // 바로 말하기 두 판, 이야기 두 화, 소리 두 쌍
+  Object.assign(e.done, { 'pt01-0': 92, 'pt01-1': 100, 'st01-0': 100, 'st02-0': 83, 'sdrl-0': 75, 'sdpf-0': 92 });
+  e.sk = { listen: [17, 20], speak: [13, 19], write: [21, 25], know: [28, 30] };
+  e.react = [46, 41, 43, 35, 31, 28];
   return e;
 }
 import type { Entry, LedgerData, LedgerItem, Goal, Asset } from '../types';

@@ -3,6 +3,12 @@ import * as D from '../../health/date';
 import { UNITS, allWords, deckById, unitById, wordById, wordId, type Sentence, type Unit, type WordRef } from './content';
 import { TALKS, TIPS } from './content2';
 import type { Deck } from './parse';
+import * as M from './memory';
+import { PATTERNS, patternById, type Pattern } from './patterns';
+import { STORIES, storyById, type SLine, type Story } from './stories';
+import { SOUNDS, soundById } from './sounds';
+import { EAR_VOICES } from './audio';
+import { MISSIONS, missionById, nodeOf, type Mission, type Way } from './missions';
 
 // ---------- 저장 모양 ----------
 export interface EngWord {
@@ -10,14 +16,26 @@ export interface EngWord {
   due: string;
   /** 간격 (일) */
   iv: number;
-  ease: number;
   /** 연속으로 맞힌 번 */
   reps: number;
   /** 틀린 번 */
   lapses: number;
   /** 처음 배운 날 */
   first: string;
+  /** 기억이 버티는 날 수 (memory.ts) */
+  s: number;
+  /** 어려운 정도 1~10 */
+  d: number;
+  /** 마지막으로 본 날 */
+  last: string;
 }
+
+/** 실력 네 갈래 */
+export const SKILLS = ['listen', 'speak', 'write', 'know'] as const;
+export type Skill = typeof SKILLS[number];
+/** 오늘 코스의 네 칸 */
+export const SLOTS = ['review', 'learn', 'speak', 'listen'] as const;
+export type Slot = typeof SLOTS[number];
 
 export interface EngData {
   /** 끝낸 레슨: id → 최고 정답률 (0~100) */
@@ -40,6 +58,14 @@ export interface EngData {
   listen: boolean;
   speak: boolean;
   sfx: boolean;
+  /** 잊는 빠르기 (1이 보통, 크면 빨리 잊는다). 맞히고 틀린 결과로 맞춰 간다 */
+  pace: number;
+  /** 갈래마다 [맞힌 무게, 푼 무게]. 새 결과일수록 무겁다 */
+  sk: Partial<Record<Skill, [number, number]>>;
+  /** 바로 말하기 판마다 첫마디까지 걸린 평균 (0.1초), 최근 30판 */
+  react: number[];
+  /** 오늘 코스에서 끝낸 칸 */
+  course: { d: string; k: Slot[] };
 }
 
 export type Level = 1 | 2 | 3;
@@ -47,13 +73,13 @@ export const GOALS = [10, 20, 30, 50];
 export const LESSONS_PER_UNIT = 5;
 export const LESSON_XP = 10;
 export const PERFECT_XP = 5;
-const START_EASE = 2.5;
-const MIN_EASE = 1.3;
+export const COURSE_XP = 10;
+const OLD_EASE = 2.5;
 const DAY_KEEP = 400;
 const MISS_MAX = 60;
 
 export function emptyEng(): EngData {
-  return { done: {}, open: [], from: '', words: {}, miss: [], xp: {}, sec: {}, goal: 20, level: 2, listen: true, speak: true, sfx: true };
+  return { done: {}, open: [], from: '', words: {}, miss: [], xp: {}, sec: {}, goal: 20, level: 2, listen: true, speak: true, sfx: true, pace: 1, sk: {}, react: [], course: { d: '', k: [] } };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -85,15 +111,26 @@ export function normalizeEng(raw: unknown): EngData {
     const due = typeof v.due === 'string' && isDate(v.due) ? v.due : null;
     const first = typeof v.first === 'string' && isDate(v.first) ? v.first : due;
     if (!due || !first) continue;
+    const iv = Math.max(0, Math.min(3650, Math.round(Number(v.iv) || 0)));
+    // 예전 기록에는 기억 상태가 없다: 간격과 쉬운 정도에서 옮긴다
+    const old = M.fromOld(iv, Number(v.ease) || OLD_EASE);
+    const s = Number(v.s), d = Number(v.d);
     words[k] = {
-      due, first,
-      iv: Math.max(0, Math.min(3650, Math.round(Number(v.iv) || 0))),
-      ease: Math.max(MIN_EASE, Math.min(4, Number(v.ease) || START_EASE)),
+      due, first, iv,
+      s: s > 0 ? Math.min(3650, s) : old.s,
+      d: d >= 1 && d <= 10 ? d : old.d,
+      last: typeof v.last === 'string' && isDate(v.last) ? v.last : D.add(due, -iv),
       reps: Math.max(0, Math.round(Number(v.reps) || 0)),
       lapses: Math.max(0, Math.round(Number(v.lapses) || 0)),
     };
   }
-  const goal = Number(raw.goal);
+  const goal = Number(raw.goal), pace = Number(raw.pace);
+  const sk: EngData['sk'] = {};
+  if (isObj(raw.sk)) for (const k of SKILLS) {
+    const v = raw.sk[k];
+    if (Array.isArray(v) && Number(v[1]) > 0 && Number(v[0]) >= 0 && Number(v[0]) <= Number(v[1])) sk[k] = [Number(v[0]), Number(v[1])];
+  }
+  const c = isObj(raw.course) ? raw.course : {};
   return {
     done,
     open: Array.isArray(raw.open) ? raw.open.filter((x): x is string => typeof x === 'string' && !!unitById(x)) : [],
@@ -107,6 +144,10 @@ export function normalizeEng(raw: unknown): EngData {
     listen: raw.listen !== false,
     speak: raw.speak !== false,
     sfx: raw.sfx !== false,
+    pace: pace >= 0.5 && pace <= 2.5 ? pace : 1,
+    sk,
+    react: Array.isArray(raw.react) ? raw.react.map(Number).filter((x) => x > 0 && x < 1000).slice(-30) : [],
+    course: typeof c.d === 'string' && isDate(c.d) && Array.isArray(c.k) ? { d: c.d, k: SLOTS.filter((x) => (c.k as unknown[]).includes(x)) } : b.course,
   };
 }
 
@@ -280,17 +321,44 @@ export type Ex =
   | { k: 'fill'; w: string }
   /** 문장 통째로 쓰기 (audio면 받아쓰기) */
   | { k: 'write'; s: Sentence; audio: boolean; ws: string[] }
-  | { k: 'build'; s: Sentence; tiles: string[]; audio: boolean; ws: string[] }
+  | { k: 'build'; s: Sentence; tiles: string[]; audio: boolean; ws: string[]; /** 이야기 속 목소리 */ tag?: string }
   | { k: 'cloze'; s: Sentence; blank: number; opts: string[]; ans: number; ws: string[] }
   | { k: 'speak'; s: Sentence; ws: string[]; cue?: { en: string; ko: string }; /** 역할극에서 내가 말할 줄 */ role?: { u: string; at: number } }
   | { k: 'tip'; u: string }
   | { k: 'talk'; u: string }
   | { k: 'talkQ'; u: string; q: string; opts: string[]; ans: number }
   /** 대화에서 상대 말(at번째 줄)에 답하기 */
-  | { k: 'reply'; u: string; at: number; opts: string[]; ans: number };
+  | { k: 'reply'; u: string; at: number; opts: string[]; ans: number }
+  /** 문장 패턴 소개 */
+  | { k: 'pattern'; p: string }
+  /** 해석을 보고 sec초 안에 바로 말하기 */
+  | { k: 'quick'; s: Sentence; sec: number; ws: string[] }
+  | { k: 'story'; st: string; sc: number }
+  | { k: 'storyQ'; st: string; sc: number; q: string; opts: string[]; ans: number }
+  /** 소리 쌍 소개와 듣고 가려내기 */
+  | { k: 'sound'; sd: string }
+  | { k: 'ear'; sd: string; pr: [string, string]; ans: 0 | 1; voice: string }
+  /** 본보기를 듣고 따라 말해 억양 견주기 */
+  | { k: 'shadow'; s: Sentence; tag: string }
+  | { k: 'mission'; ms: string; at: string };
 
 /** 채점하는 문제인가 (새 단어 소개, 표현 설명, 대화 듣기는 아니다) */
-export const graded = (x: Ex) => x.k !== 'learn' && x.k !== 'tip' && x.k !== 'talk';
+export const graded = (x: Ex) => !['learn', 'tip', 'talk', 'pattern', 'story', 'sound', 'shadow'].includes(x.k) && !(x.k === 'mission' && missionNode(x).end);
+export const missionNode = (x: { ms: string; at: string }) => nodeOf(missionById(x.ms)!, x.at);
+
+/** 이 문제로 재는 실력. 재지 않으면 null */
+export function skillOf(x: Ex): Skill | null {
+  if (!graded(x)) return null;
+  switch (x.k) {
+    case 'listen': case 'ear': case 'storyQ': case 'talkQ': return 'listen';
+    case 'build': case 'write': return x.audio ? 'listen' : 'write';
+    case 'type': case 'fill': return 'write';
+    case 'speak': case 'quick': case 'mission': return 'speak';
+    default: return 'know';
+  }
+}
+/** 보기 없이 스스로 떠올려 쓰는 문제 (기억을 더 단단하게 한다) */
+export const recalled = (x: Ex) => x.k === 'type' || x.k === 'fill' || x.k === 'write';
 
 /** 이 문제가 다루는 단어 id */
 export function wordsOf(x: Ex): string[] {
@@ -375,7 +443,7 @@ function clozeEx(s: Sentence, unit: Unit, rng: Rng): Ex | null {
   return { k: 'cloze', s, blank, opts: all, ans: all.indexOf(ans.toLowerCase()), ws: sentenceWords(s, unit) };
 }
 
-export interface Caps { listen: boolean; speak: boolean; lv?: Level }
+export interface Caps { listen: boolean; speak: boolean; lv?: Level; /** 녹음할 수 있나 */ rec?: boolean }
 
 const fillEx = (w: WordRef): Ex => ({ k: gapParts(w) ? 'fill' : 'type', w: w.id });
 const exSentence = (w: WordRef): Sentence => ({ en: w.ex, ko: w.exKo });
@@ -443,6 +511,87 @@ function talkLesson(unit: Unit, caps: Caps, rng: Rng): Ex[] {
   return out;
 }
 
+// ---------- 바로 말하기 (문장 패턴) ----------
+export const PATTERN_ROUNDS = 2;
+const patternUnit = (p: Pattern): Unit => ({ id: p.id, title: p.ko, mark: '', level: p.level, words: [], sentences: p.sentences });
+/** 떠올려 첫마디를 뗄 시간: 긴 문장일수록 조금 더 */
+export const quickSec = (s: Sentence, lv: Level = 2) => Math.round((tokens(s.en).length * 0.35 + 3) * [1.6, 1.2, 0.9][lv - 1]);
+const quickEx = (s: Sentence, caps: Caps): Ex => ({ k: 'quick', s, sec: quickSec(s, caps.lv), ws: [] });
+/** 한 판: 틀을 보고 만들어 본 다음 해석만 보고 말한다. 둘째 판은 여섯 문장을 모두 섞어 말한다 */
+export function buildPattern(id: string, round: number, caps: Caps, rng: Rng = Math.random): Ex[] {
+  const p = patternById(id);
+  if (!p) return [];
+  const u = patternUnit(p), [a, b, c, d, e, f] = p.sentences, q = (s: Sentence) => quickEx(s, caps);
+  if (!round) return [{ k: 'pattern', p: id }, buildEx(a, u, false, rng), q(a), buildEx(b, u, caps.listen, rng), q(b), sentEx(c, u, false, caps, rng), q(c), ...shuffle([a, b, c], rng).map(q)];
+  return [buildEx(d, u, false, rng), q(d), buildEx(e, u, caps.listen, rng), q(e), sentEx(f, u, false, caps, rng), q(f), ...shuffle(p.sentences, rng).map(q)];
+}
+/** 이 패턴에서 다음에 할 판 (0, 1). 다 했으면 null */
+export const patternNext = (e: EngData, id: string) => { for (let n = 0; n < PATTERN_ROUNDS; n++) if (e.done[lessonId(id, n)] == null) return n; return null; };
+
+// ---------- 이야기 ----------
+/** 앞 화를 끝내면 다음 화가 열린다 */
+export const storyOpen = (e: EngData, i: number) => i === 0 || e.done[lessonId(STORIES[i - 1].id, 0)] != null || e.done[lessonId(STORIES[i].id, 0)] != null;
+export function buildStory(id: string, caps: Caps, rng: Rng = Math.random): Ex[] {
+  const st = storyById(id);
+  if (!st) return [];
+  const out: Ex[] = [];
+  st.scenes.forEach((sc, i) => {
+    out.push({ k: 'story', st: id, sc: i });
+    for (const { q, opts } of sc.qs) { const all = shuffle(opts, rng); out.push({ k: 'storyQ', st: id, sc: i, q, opts: all, ans: all.indexOf(opts[0]) }); }
+  });
+  // 마지막에 들은 문장 하나를 만들고, 하나를 따라 말한다
+  const fit = shuffle(st.scenes.flatMap((s) => s.lines).filter((l) => { const n = tokens(l.en).length; return n >= 5 && n <= 11; }), rng);
+  const x = buildEx({ en: fit[0].en, ko: fit[0].ko }, storyUnit(st), caps.listen, rng);
+  out.push(x.k === 'build' ? { ...x, tag: fit[0].voice } : x);
+  if (caps.rec) out.push({ k: 'shadow', s: { en: fit[1].en, ko: fit[1].ko }, tag: fit[1].voice });
+  return out;
+}
+const storyUnit = (st: Story): Unit => ({ id: st.id, title: st.ko, mark: '', level: st.level, words: [], sentences: st.scenes.flatMap((s) => s.lines).map((l: SLine) => ({ en: l.en, ko: l.ko })) });
+
+// ---------- 소리 구별 ----------
+export const EAR_N = 12;
+export function buildEar(id: string, caps: Caps, rng: Rng = Math.random): Ex[] {
+  const sd = soundById(id);
+  if (!sd) return [];
+  // 쌍마다 두 번, 목소리는 바꿔 가며. 답은 반반이 되게
+  const voices = shuffle(EAR_VOICES, rng);
+  const trials = shuffle(sd.pairs.flatMap((pr, i) => [0, 1].map((j): Ex => ({ k: 'ear', sd: id, pr, ans: j as 0 | 1, voice: voices[(i * 2 + j) % voices.length] }))), rng);
+  return [{ k: 'sound', sd: id }, ...trials, ...(caps.speak ? [{ k: 'speak', s: sd.say, ws: [] } as Ex] : caps.rec ? [{ k: 'shadow', s: sd.say, tag: '' } as Ex] : [])];
+}
+
+// ---------- 따라 말하기 ----------
+/** 배운 단원과 패턴의 문장에서 다섯 개 (아직 없으면 첫 단원) */
+export function buildShadow(e: EngData, rng: Rng = Math.random): Ex[] {
+  const pool = [...UNITS.filter((u) => unitDone(e, u) >= 3).slice(-6), ...PATTERNS.filter((p) => e.done[lessonId(p.id, 0)] != null).slice(-6)].flatMap((x) => x.sentences);
+  const from = (pool.length ? pool : UNITS[0].sentences).filter((s) => tokens(s.en).length >= 4);
+  return shuffle(from, rng).slice(0, 5).map((s) => ({ k: 'shadow', s, tag: '' }));
+}
+
+// ---------- 상황 미션 ----------
+export const buildMission = (id: string): Ex[] => { const m = missionById(id); return m ? [{ k: 'mission', ms: id, at: m.nodes[0].id }] : []; };
+/** 이 장면부터 끝까지 가장 긴 길 (진행 막대) */
+export function missionLeft(m: Mission, at: string, seen: string[] = []): number {
+  const n = nodeOf(m, at);
+  if (n.end) return 1;
+  return 1 + Math.max(...n.ways.map((w) => (seen.includes(w.to) ? 0 : missionLeft(m, w.to, [...seen, at]))));
+}
+/** 자유롭게 한 말이 어느 뜻인지: 꼭 필요한 말이 들어 있거나 모범 문장과 충분히 비슷하면 통한다. 여럿이면 더 비슷한 쪽 */
+export function understand(said: string[], ways: Way[]): { way: Way; heard: string } | null {
+  let best: { way: Way; heard: string; v: number } | null = null;
+  for (const raw of said) {
+    const t = ` ${loose(raw)} `;
+    if (!t.trim()) continue;
+    for (const way of ways) {
+      const near = speechScore(raw, way.model);
+      const hits = way.keys.filter((g) => g.some((k) => t.includes(` ${loose(k)} `))).length;
+      const ok = hits === way.keys.length || near >= SPEAK_PASS;
+      const v = near + hits / way.keys.length;
+      if (ok && (!best || v > best.v + 1e-9)) best = { way, heard: raw, v };
+    }
+  }
+  return best && { way: best.way, heard: best.heard };
+}
+
 let sentMap: Map<string, { s: Sentence; u: Unit }> | null = null;
 /** 영어로 문장 찾기 (단원 문장과 대화) */
 export function sentenceOf(en: string): { s: Sentence; u: Unit } | undefined {
@@ -452,6 +601,7 @@ export function sentenceOf(en: string): { s: Sentence; u: Unit } | undefined {
       for (const l of TALKS[u.id]?.lines || []) if (l.who === 'B') sentMap.set(l.en, { s: { en: l.en, ko: l.ko }, u });
       for (const s of u.sentences) sentMap.set(s.en, { s, u });
     }
+    for (const u of [...PATTERNS.map(patternUnit), ...STORIES.map(storyUnit)]) for (const s of u.sentences) if (!sentMap.has(s.en)) sentMap.set(s.en, { s, u });
   }
   return sentMap.get(en);
 }
@@ -577,22 +727,25 @@ export function buildDeck(e: EngData, id: string, caps: Caps, rng: Rng = Math.ra
 }
 
 // ---------- 단어 복습 ----------
-/** 레슨에서 처음 본 단어를 단어장에 넣는다 (다음 날 복습) */
-export function learnWord(e: EngData, id: string, today: string) {
+/** 레슨에서 처음 본 단어를 단어장에 넣는다. 첫 복습은 늘 다음 날 (자고 나서 한 번 떠올리기) */
+export function learnWord(e: EngData, id: string, today: string, ok = true) {
   if (e.words[id]) return;
-  e.words[id] = { due: D.add(today, 1), iv: 1, ease: START_EASE, reps: 0, lapses: 0, first: today };
+  const m = M.firstMem(ok ? 3 : 1);
+  e.words[id] = { due: D.add(today, 1), iv: 1, reps: 0, lapses: ok ? 0 : 1, first: today, last: today, ...m };
 }
 
-/** 레슨 한 번의 결과로 단어 간격을 고친다. 한 번이라도 틀리면 다시, 아니면 알아 */
-export function gradeWord(w: EngWord, ok: boolean, today: string): EngWord {
-  if (!ok) {
-    return { ...w, iv: 1, reps: 0, lapses: w.lapses + 1, ease: Math.max(MIN_EASE, Math.round((w.ease - 0.2) * 100) / 100), due: D.add(today, 1) };
-  }
-  // 아직 때가 안 된 단어를 또 맞힌 건 간격을 크게 늘리지 않는다
-  const early = w.due > today;
-  const iv = early ? w.iv : w.reps === 0 ? Math.max(1, w.iv) + 1 : w.reps === 1 ? Math.max(3, w.iv + 1) : Math.max(w.iv + 1, Math.round(w.iv * w.ease));
-  return { ...w, iv, reps: early ? w.reps : w.reps + 1, due: D.add(today, iv) };
+/** 레슨 한 번의 결과로 기억 상태와 다음 복습일을 고친다. hard는 보기에서 고르기만 한 것 */
+export function gradeWord(w: EngWord, ok: boolean, today: string, pace = 1, hard = false): EngWord {
+  const t = Math.max(0, D.diff(w.last, today));
+  const m = M.review({ s: w.s, d: w.d }, !ok ? 1 : hard ? 2 : 3, t, pace);
+  const iv = ok ? M.nextIv(m, pace) : 1;
+  return { ...w, ...m, iv, reps: ok ? (t ? w.reps + 1 : w.reps) : 0, lapses: w.lapses + (ok ? 0 : 1), last: today, due: D.add(today, iv) };
 }
+
+/** 지금 이 단어를 기억할 확률 */
+export const recallNow = (e: EngData, w: EngWord, today: string) => M.recall(D.diff(w.last, today), w.s, e.pace);
+/** 배운 단어 가운데 지금 (또는 days일 뒤에) 기억할 것으로 보이는 수 */
+export const remembered = (e: EngData, today: string, days = 0) => Math.round(Object.values(e.words).reduce((s, w) => s + M.recall(D.diff(w.last, today) + days, w.s, e.pace), 0));
 
 /** 오늘 복습할 단어 (밀린 순) */
 export function dueWords(e: EngData, today: string): string[] {
@@ -643,6 +796,54 @@ export function buildPractice(e: EngData, today: string, caps: Caps, rng: Rng = 
   return [...shuffle(out, rng), ...tail];
 }
 
+// ---------- 실력 ----------
+const SK_KEEP = 0.975;
+/** 갈래별 최근 정답률 (0~100). 아직 몇 문제 안 풀었으면 null */
+export const skillPct = (e: EngData, k: Skill) => { const v = e.sk[k]; return v && v[1] >= 5 ? Math.round((v[0] / v[1]) * 100) : null; };
+
+// ---------- 오늘 코스 ----------
+export const slotsFor = (e: EngData): Slot[] => SLOTS.filter((s) => s !== 'review' || Object.keys(e.words).length > 0 || e.miss.length > 0);
+export const slotDone = (e: EngData, s: Slot, today: string) => e.course.d === today && e.course.k.includes(s);
+export const nextSlot = (e: EngData, today: string): Slot | null => slotsFor(e).find((s) => !slotDone(e, s, today)) || null;
+/** 칸을 채운다. 이번에 마지막 칸을 채웠으면 true */
+export function tickCourse(e: EngData, s: Slot, today: string): boolean {
+  if (e.course.d !== today) e.course = { d: today, k: [] };
+  if (e.course.k.includes(s)) return false;
+  // 첫날에는 복습할 것이 없어 세 칸이 전부다: 이번 레슨에서 배운 단어 때문에 칸이 늘지 않게
+  if (s !== 'review' && !e.course.k.length && !Object.values(e.words).some((w) => w.first < today)) e.course.k.push('review');
+  e.course.k.push(s);
+  return SLOTS.every((x) => e.course.k.includes(x));
+}
+
+export type Pick = { kind: 'pattern' | 'mission' | 'story' | 'ear'; id: string; n: number; title: string };
+const LV = ['A1', 'A2', 'B1', 'B2'];
+/** 지금 배우는 단원의 난이도에서 시작해, 그 위가 끝나면 아래로 */
+const fromLevel = <T extends { level: string }>(e: EngData, xs: T[]): T[] => {
+  const at = LV.indexOf(unitById(e.from)?.level || 'A1');
+  return [...xs.filter((x) => LV.indexOf(x.level) >= at), ...xs.filter((x) => LV.indexOf(x.level) < at)];
+};
+/** 말하기 칸: 패턴 두 판마다 상황 미션 하나 */
+export function nextSpeak(e: EngData): Pick {
+  const rounds = PATTERNS.reduce((s, p) => s + (e.done[lessonId(p.id, 0)] != null ? 1 : 0) + (e.done[lessonId(p.id, 1)] != null ? 1 : 0), 0);
+  const ms = fromLevel(e, MISSIONS).find((m) => e.done[lessonId(m.id, 0)] == null);
+  const played = MISSIONS.filter((m) => e.done[lessonId(m.id, 0)] != null).length;
+  const p = fromLevel(e, PATTERNS).find((x) => patternNext(e, x.id) != null);
+  if (ms && (!p || played < Math.floor(rounds / 2))) return { kind: 'mission', id: ms.id, n: 0, title: ms.title };
+  if (p) return { kind: 'pattern', id: p.id, n: patternNext(e, p.id)!, title: p.en };
+  // 다 했으면 가장 낮은 점수부터 다시
+  const low = [...PATTERNS].sort((a, b) => e.done[lessonId(a.id, 1)] - e.done[lessonId(b.id, 1)])[0];
+  return { kind: 'pattern', id: low.id, n: 1, title: low.en };
+}
+/** 듣기 칸: 이야기와 소리 구별을 번갈아 */
+export function nextListen(e: EngData): Pick {
+  const sn = STORIES.filter((s) => e.done[lessonId(s.id, 0)] != null).length, dn = SOUNDS.filter((s) => e.done[lessonId(s.id, 0)] != null).length;
+  const st = STORIES.find((s) => e.done[lessonId(s.id, 0)] == null);
+  const sd = SOUNDS.find((s) => e.done[lessonId(s.id, 0)] == null);
+  if (st && (sn <= dn || !sd)) return { kind: 'story', id: st.id, n: 0, title: `${STORIES.indexOf(st) + 1}화 ${st.ko}` };
+  const s = sd || [...SOUNDS].sort((a, b) => e.done[lessonId(a.id, 0)] - e.done[lessonId(b.id, 0)])[0];
+  return { kind: 'ear', id: s.id, n: 0, title: s.title };
+}
+
 // ---------- 경험치, 연속 학습 ----------
 export function lessonXp(accuracy: number): number {
   return LESSON_XP + (accuracy >= 100 ? PERFECT_XP : 0);
@@ -666,19 +867,30 @@ export function totalXp(e: EngData): number {
 }
 
 /** 레슨을 마치면 기록한다. 바뀐 단어 결과는 wordOk(id → 한 번도 안 틀림) */
-export function finishLesson(e: EngData, opts: { id: string | null; accuracy: number; sec: number; wordOk: Record<string, boolean>; sentOk?: Record<string, boolean>; today: string }): number {
+export function finishLesson(e: EngData, opts: {
+  id: string | null; accuracy: number; sec: number; wordOk: Record<string, boolean>; sentOk?: Record<string, boolean>; today: string;
+  /** 스스로 떠올려 쓴 단어. 주지 않으면 모두 그렇다고 본다 */ wrote?: string[]; skills?: { k: Skill; ok: boolean }[]; slot?: Slot; react?: number[];
+}): number {
   const { id, accuracy, sec, wordOk, today } = opts;
+  for (const { k, ok } of opts.skills || []) {
+    const [a, n] = e.sk[k] || [0, 0];
+    e.sk[k] = [Math.round((a * SK_KEEP + (ok ? 1 : 0)) * 1000) / 1000, Math.round((n * SK_KEEP + 1) * 1000) / 1000];
+  }
+  if (opts.react?.length) e.react = [...e.react, Math.round((opts.react.reduce((s, x) => s + x, 0) / opts.react.length) * 10)].filter((x) => x > 0).slice(-30);
   if (id) e.done[id] = Math.max(e.done[id] ?? 0, Math.round(accuracy));
   for (const [wid, ok] of Object.entries(wordOk)) {
     if (!wordById(wid)) continue;
-    if (!e.words[wid]) { learnWord(e, wid, today); if (!ok) e.words[wid] = gradeWord(e.words[wid], false, today); continue; }
-    e.words[wid] = gradeWord(e.words[wid], ok, today);
+    const w = e.words[wid];
+    if (!w) { learnWord(e, wid, today, ok); continue; }
+    const next = gradeWord(w, ok, today, e.pace, !!opts.wrote && !opts.wrote.includes(wid));
+    e.pace = M.tunePace(e.pace, ok, D.diff(w.last, today), w.s);
+    e.words[wid] = next;
   }
   for (const [en, ok] of Object.entries(opts.sentOk || {})) {
     e.miss = e.miss.filter((x) => x !== en);
     if (!ok && sentenceOf(en)) e.miss = [...e.miss, en].slice(-MISS_MAX);
   }
-  const xp = lessonXp(accuracy);
+  const xp = lessonXp(accuracy) + (opts.slot && tickCourse(e, opts.slot, today) ? COURSE_XP : 0);
   e.xp[today] = (e.xp[today] || 0) + xp;
   e.sec[today] = Math.min(86400, (e.sec[today] || 0) + Math.max(0, Math.round(sec)));
   return xp;

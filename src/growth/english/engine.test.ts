@@ -222,14 +222,14 @@ describe('words and xp', () => {
     E.finishLesson(e, { id: 'hello-0', accuracy: 100, sec: 120, wordOk: { [id]: true }, today: T });
     expect(e.words[id].due).toBe('2026-12-21');
     const w2 = E.gradeWord(e.words[id], true, '2026-12-21');
-    expect(w2.iv).toBe(2);
+    expect(w2.iv).toBeGreaterThan(3);
     const w3 = E.gradeWord(w2, true, w2.due);
-    expect(w3.iv).toBe(3);
+    expect(w3.iv).toBeGreaterThan(w2.iv);
     const miss = E.gradeWord(w3, false, w3.due);
     expect(miss.iv).toBe(1);
     expect(miss.lapses).toBe(1);
-    // 때가 안 된 단어를 또 맞혀도 간격은 그대로
-    expect(E.gradeWord(w3, true, T).iv).toBe(3);
+    // 같은 날 또 맞혀도 간격은 그대로
+    expect(E.gradeWord(w3, true, w3.last).iv).toBe(w3.iv);
   });
   it('counts xp and streak', () => {
     const e = E.emptyEng();
